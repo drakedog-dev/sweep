@@ -114,6 +114,10 @@ per_system! {
         = crate::win::http::get, else Err(io::ErrorKind::Unsupported.into());
     /// Seconds since Windows started.
     pub fn uptime() -> u64 = crate::win::hardware::uptime, else 0;
+    /// A Windows notification; says whether the user pressed it. For starts without a window.
+    pub fn notice(title: &str, text: &str, seconds: u32) -> io::Result<bool> = crate::win::notice::show, else Ok(false);
+    /// The picture of a program: `size` x `size` points of red, green, blue and how solid they are.
+    pub fn icon(file: &str, size: u16) -> Option<Vec<u8>> = crate::win::icon::read, else None;
     /// Show changed visual effects without signing out.
     pub fn refresh_desktop() -> () = crate::win::shell::refresh_desktop, else ();
     /// Stop a service and wait for it. Returns whether it was running before.
@@ -243,6 +247,16 @@ pub fn hidden(program: &str) -> Command {
         c.creation_flags(CREATE_NO_WINDOW);
     }
     c
+}
+
+/// Open a web page, a page of Microsoft Store or a folder. Explorer does it, so the browser does not get the
+/// administrator rights Sweep has.
+pub fn open(what: &str) -> io::Result<()> {
+    let link = ["https://", "http://", "ms-windows-store://"].iter().any(|s| what.starts_with(s));
+    if !link && !Path::new(what).is_dir() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    hidden("explorer.exe").arg(what).spawn().map(drop)
 }
 
 /// Run a hidden program to its end; an exit code other than 0 is an error with what the program printed.

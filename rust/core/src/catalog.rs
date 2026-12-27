@@ -45,7 +45,7 @@ impl Offer {
     }
 }
 
-pub const PROGRAMS: [Offer; 45] = [
+pub const PROGRAMS: [Offer; 42] = [
     Offer::new(
         "Google.Chrome",
         "Google Chrome",
@@ -57,24 +57,6 @@ pub const PROGRAMS: [Offer; 45] = [
         "Firefox",
         Category::Browsers,
         Text::new("Браузер, который бережёт приватность", "A privacy-minded browser"),
-    ),
-    Offer::new(
-        "Yandex.Browser",
-        "Яндекс Браузер",
-        Category::Browsers,
-        Text::new("Браузер Яндекса", "Yandex's browser"),
-    ),
-    Offer::new(
-        "Brave.Brave",
-        "Brave",
-        Category::Browsers,
-        Text::new("Сам блокирует рекламу и трекеры", "Blocks ads and trackers by itself"),
-    ),
-    Offer::new(
-        "Opera.Opera",
-        "Opera",
-        Category::Browsers,
-        Text::new("Браузер с панелью мессенджеров", "A browser with a messenger sidebar"),
     ),
     Offer::new("Telegram.TelegramDesktop", "Telegram", Category::Chat, Text::new("Мессенджер", "Messenger")),
     Offer::new(

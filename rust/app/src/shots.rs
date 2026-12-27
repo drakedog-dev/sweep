@@ -79,7 +79,10 @@ pub fn take(folder: &Path, wallpaper: Option<&Path>) -> Result<(), Box<dyn std::
         };
         show(Tab::Overview, 0);
         shot(&format!("{tag}-start"), full, 1.0)?;
-        state::with(|a| a.look_now());
+        state::with(|a| {
+            a.look_now();
+            a.market_now();
+        });
         for (name, tab, chosen) in [("overview", Tab::Overview, 0), ("junk", Tab::Junk, 6), ("drives", Tab::Drives, 1)]
         {
             show(tab, chosen);
@@ -92,6 +95,28 @@ pub fn take(folder: &Path, wallpaper: Option<&Path>) -> Result<(), Box<dyn std::
             show(tab, usize::from(tab == Tab::Privacy));
             shot(&format!("{tag}-{tab:?}").to_lowercase(), full, 1.0)?;
             shot(&format!("{tag}-{tab:?}-small").to_lowercase(), (900, 600), 1.0)?;
+        }
+        // The sections that go through several states
+        for (name, tab, set) in [
+            (
+                "programs-several",
+                Tab::Programs,
+                (|a| [0, 2, 5].map(|n| a.tick_program(n)).into_iter().collect()) as fn(&mut App),
+            ),
+            ("removal-ask", Tab::Programs, |a| a.removal_now(&["Steam", "Discord", "Zoom Workplace"], 0)),
+            ("removal-going", Tab::Programs, |a| a.removal_now(&["Steam", "Discord", "Zoom Workplace"], 1)),
+            ("removal-choice", Tab::Programs, |a| a.removal_now(&["Steam", "Discord", "Zoom Workplace"], 3)),
+            ("removal-over", Tab::Programs, |a| a.removal_now(&["Steam", "Discord", "Zoom Workplace"], 5)),
+            ("updates-ticked", Tab::Updates, |a| [0, 2].map(|n| a.tick_update(n)).into_iter().collect()),
+            ("queue", Tab::Updates, |a| a.queue_now(false)),
+            ("queue-over", Tab::Updates, |a| a.queue_now(true)),
+            ("install-ticked", Tab::Install, |a| a.act("preset-games")),
+            ("install-search", Tab::Install, |a| a.searched("note".into())),
+        ] {
+            show(tab, 0);
+            state::with(set);
+            shot(&format!("{tag}-{name}"), full, 1.0)?;
+            shot(&format!("{tag}-{name}-small"), (900, 600), 1.0)?;
         }
         ui.global::<Theme>().set_light(true);
         for (name, tab, chosen) in [("overview", Tab::Overview, 0), ("junk", Tab::Junk, 6)] {

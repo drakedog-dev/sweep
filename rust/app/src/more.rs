@@ -247,7 +247,7 @@ pub fn gone_page(app: &App) -> View {
     v
 }
 
-fn kind(w: Words, k: Kind) -> String {
+pub fn kind(w: Words, k: Kind) -> String {
     match k {
         Kind::Folder => w.t("папка", "folder"),
         Kind::Shortcut => w.t("ярлык", "shortcut"),

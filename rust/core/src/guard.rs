@@ -13,6 +13,8 @@ use crate::{Ctx, apps, ctx, pc, privacy, settings};
 /// The word that makes Sweep look without a window: `sweep.exe --guard`.
 pub const LOOK: &str = "--guard";
 const KEEP: usize = 20;
+/// Two looks a day for a month.
+const LOOKS: usize = 60;
 
 /// Part of the settings.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -29,9 +31,18 @@ pub struct State {
     pub last_build: String,
     /// What Windows brought back, newest first.
     pub events: Vec<Event>,
+    /// When Guard looked and how many things had come back, newest first.
+    pub looks: Vec<Look>,
     /// What waits for the user's answer.
     #[serde(deserialize_with = "not_empty")]
     pub pending: Option<Drift>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Look {
+    /// Local time, `2026-12-27T12:00:03`.
+    pub t: String,
+    pub back: usize,
 }
 
 /// What Windows has switched back on since the user's choice.
@@ -137,6 +148,8 @@ pub fn fix(ctx: &Ctx, drift: &Drift, reg: &impl Registry, host: &impl Host) -> V
 pub fn record(state: &mut State, found: &Found, fixed: bool) {
     state.last_run = settings::now();
     state.last_build.clone_from(&found.drift.build);
+    state.looks.insert(0, Look { t: state.last_run.clone(), back: found.drift.count() });
+    state.looks.truncate(LOOKS);
     let same = |a: &Drift, b: &Drift| (&a.privacy, &a.apps) == (&b.privacy, &b.apps);
     let known = state.pending.as_ref().is_some_and(|p| same(p, &found.drift));
     let drifted = found.drift.count() > 0;
@@ -208,6 +221,7 @@ mod tests {
         assert_eq!(found.drift.count(), 0);
         record(&mut s, &found, false);
         assert!(s.events.is_empty() && s.pending.is_none() && !s.last_run.is_empty());
+        assert_eq!(s.looks.len(), 1);
 
         // an update of Windows
         r.set(BUILD, "CurrentBuild", &Value::Text("26200".into())).unwrap();
