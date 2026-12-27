@@ -5,6 +5,8 @@ pub mod disk;
 pub mod events;
 pub mod hardware;
 pub mod http;
+pub mod icon;
+pub mod notice;
 pub mod packages;
 pub mod process;
 pub mod registry;

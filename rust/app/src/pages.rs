@@ -6,10 +6,10 @@ use sweep_core::junk::CATEGORIES;
 
 use crate::state::{App, Busy, Outcome, TABS, Tab, list, sync};
 use crate::words::{Text, Words, cell_size};
-use crate::{Act, Cell, Column, Main, Mark, Nav, Page, Pair, Row, Run, Section, Tool, icons, lists};
+use crate::{Act, Block, Cell, Column, Main, Mark, Nav, Page, Pair, Row, Run, Section, Toggle, Tool, icons, lists};
 
 /// The rows of the overview lead to these sections.
-pub const OVERVIEW: [&str; 6] = ["junk", "drives", "registry", "startup", "privacy", "boot"];
+pub const OVERVIEW: [&str; 7] = ["junk", "drives", "registry", "startup", "privacy", "updates", "boot"];
 
 /// Everything one page shows.
 #[derive(Default)]
@@ -38,6 +38,37 @@ pub struct View {
     pub remark: String,
     /// The page as text, for the clipboard.
     pub copy: String,
+    /// Words at the right end of the line above.
+    pub corner: String,
+    pub search: Option<Search>,
+    /// What stands behind the tool with an arrow.
+    pub menu: Vec<Act>,
+    /// The cell with a frame around it.
+    pub framed: Option<usize>,
+    /// Cells stand for rows and can be pressed.
+    pub cells_press: bool,
+    /// Groups of cells instead of one field.
+    pub blocks: Vec<BlockOf>,
+    pub block_columns: usize,
+    pub block_lines: usize,
+    pub blocks_press: bool,
+    /// Rows end with a button that removes.
+    pub bins: bool,
+    /// Rows begin with pictures of programs.
+    pub pictures: bool,
+}
+
+/// A group of cells with its name below.
+#[derive(Default)]
+pub struct BlockOf {
+    pub label: String,
+    pub strong: bool,
+    pub cells: Vec<i32>,
+}
+
+pub struct Search {
+    pub text: String,
+    pub hint: String,
 }
 
 #[derive(Default)]
@@ -47,6 +78,8 @@ pub struct Pane {
     pub pairs: Vec<Pair>,
     pub note: String,
     pub acts: Vec<Act>,
+    pub picture: Option<slint::Image>,
+    pub toggles: Vec<Toggle>,
 }
 
 // Tones of a cell in the list, see `ui/page.slint`
@@ -54,6 +87,7 @@ pub const DIM: i32 = 0;
 pub const PLAIN: i32 = 1;
 pub const WARN: i32 = 2;
 pub const LINK: i32 = 3;
+pub const GOOD: i32 = 4;
 
 pub fn show(app: &App, ui: &Main) {
     menu(app, ui);
@@ -73,7 +107,28 @@ pub fn show(app: &App, ui: &Main) {
     sync(&app.shown.marks, v.marks);
     sync(&app.shown.runs, v.runs);
     page.set_average(v.average);
-    page.set_marks_room(matches!(app.tab, Tab::Overview | Tab::Privacy | Tab::Boot));
+    page.set_marks_room(
+        !v.blocks.is_empty() || matches!(app.tab, Tab::Overview | Tab::Privacy | Tab::Boot | Tab::Programs),
+    );
+    page.set_block_columns(v.block_columns.max(1) as i32);
+    page.set_block_lines(v.block_lines.max(1) as i32);
+    page.set_blocks_press(v.blocks_press);
+    let block = |b: BlockOf| Block { label: b.label.into(), strong: b.strong, cells: list(b.cells) };
+    sync(&app.shown.blocks, v.blocks.into_iter().map(block).collect());
+    page.set_framed(v.framed.map_or(-1, |n| n as i32));
+    page.set_cells_press(v.cells_press);
+    page.set_corner(v.corner.into());
+    sync(&app.shown.menu, v.menu);
+    page.set_has_search(v.search.is_some());
+    if let Some(search) = v.search {
+        page.set_search_hint(search.hint.into());
+        // Only what differs: the cursor must not jump while the user types
+        if page.get_search() != search.text.as_str() {
+            page.set_search(search.text.into());
+        }
+    }
+    page.set_has_bins(v.bins);
+    page.set_pictures(v.pictures);
     // While the eraser is on this page, the number and the cells are its own
     let wiping = matches!(&app.busy, Some(Busy::Cleaning { tab, .. }) if *tab == app.tab);
     if let (true, Some(Busy::Cleaning { cells, columns, .. })) = (wiping, &app.busy) {
@@ -94,6 +149,9 @@ pub fn show(app: &App, ui: &Main) {
     page.set_empty(v.empty.into());
     page.set_has_pane(v.pane.is_some());
     let pane = v.pane.unwrap_or_default();
+    page.set_pane_pictured(pane.picture.is_some());
+    page.set_pane_picture(pane.picture.unwrap_or_default());
+    sync(&app.shown.toggles, pane.toggles);
     page.set_pane_title(pane.title.into());
     page.set_pane_text(pane.text.into());
     sync(&app.shown.pairs, pane.pairs);
@@ -126,6 +184,7 @@ fn menu(app: &App, ui: &Main) {
     let none = String::new;
     let boot = app.overall.boot.map(|(last, _)| format!("{}\u{a0}{}", last.round(), w.t("с", "s"))).unwrap_or_default();
     let allowed = app.overall.privacy.map(|(off, all)| all - off);
+    let updates = app.market.count(true).unwrap_or_else(|| number(app.market.updates_found()));
     let sections = vec![
         item("overview", icons::LAYOUT_GRID, "Обзор", "Overview", none()),
         head("Очистка", "Clean-up"),
@@ -134,15 +193,15 @@ fn menu(app: &App, ui: &Main) {
         item("registry", icons::DATABASE, "Реестр", "Registry", number(app.overall.registry)),
         item("gone", icons::FOLDER_X, "Остатки программ", "Traces of programs", none()),
         head("Программы", "Programs"),
-        item("programs", icons::BOX, "Установленные", "Installed", none()),
-        item("updates", icons::CIRCLE_ARROW_UP, "Обновления", "Updates", none()),
-        item("install", icons::DOWNLOAD, "Установка", "Install", none()),
+        item("programs", icons::BOX, "Установленные", "Installed", number(app.installed.count())),
+        item("updates", icons::CIRCLE_ARROW_UP, "Обновления", "Updates", updates),
+        item("install", icons::DOWNLOAD, "Установка", "Install", app.market.count(false).unwrap_or_default()),
         item("builtin", icons::BLOCKS, "Встроенные", "Built-in", none()),
         head("Windows", "Windows"),
         item("startup", icons::POWER, "Автозагрузка", "Startup", number(app.overall.startup)),
         item("boot", icons::TIMER, "Запуск Windows", "Windows start", boot),
         item("privacy", icons::EYE_OFF, "Слежка и реклама", "Tracking and ads", number(allowed)),
-        item("guard", icons::RADAR, "Страж", "Guard", none()),
+        item("guard", icons::RADAR, "Страж", "Guard", number(app.watch.as_ref().map(|g| g.back.count()))),
         item("services", icons::COG, "Службы", "Services", none()),
         item("speed", icons::SLIDERS_HORIZONTAL, "Скорость", "Speed", none()),
         item("system", icons::CPU, "Система", "System", none()),
@@ -191,7 +250,7 @@ pub fn act(id: &str, label: String, main: bool) -> Act {
 }
 
 pub fn tool(id: &str, icon: &str, label: String, enabled: bool) -> Tool {
-    Tool { id: id.into(), icon: icon.into(), text: label.into(), enabled }
+    Tool { id: id.into(), icon: icon.into(), text: label.into(), enabled, menu: false }
 }
 
 /// Ticks everything, and once everything is ticked, nothing.
@@ -348,7 +407,12 @@ fn overview(app: &App) -> View {
             // A short share leaves no room for the words of the next one
             let at =
                 if v.marks.is_empty() { start as f32 } else { (start as f32).max(170.0 / app.field * columns as f32) };
-            v.marks.push(Mark { text: w.size(share.0).into(), note: name.into(), at: at / columns as f32 });
+            v.marks.push(Mark {
+                text: w.size(share.0).into(),
+                note: name.into(),
+                at: at / columns as f32,
+                ..Mark::default()
+            });
         }
     }
     let o = &app.overall;
@@ -393,6 +457,15 @@ fn overview(app: &App) -> View {
                 o.privacy
                     .map(|(off, all)| format!("{} {} {} {}", all - off, w.t("из", "of"), all, w.t("включено", "on"))),
             ),
+        ),
+        (
+            icons::CIRCLE_ARROW_UP,
+            w.t("Обновления", "Updates"),
+            w.t("новые версии программ", "newer versions of programs"),
+            match app.market.updates_found() {
+                Some(0) => (w.t("всё обновлено", "up to date"), DIM),
+                n => value(n.map(programs)),
+            },
         ),
         (
             icons::TIMER,
@@ -628,8 +701,26 @@ fn drives(app: &App) -> View {
 
 // ---- small things ----
 
+/// `share` of `cells` cells of one kind, the rest empty.
+pub fn filled(cells: usize, share: f32, kind: i32) -> Vec<i32> {
+    let full = (share.clamp(0.0, 1.0) * cells as f32).round() as usize;
+    (0..cells).map(|n| if n < full { kind } else { 0 }).collect()
+}
+
+/// What the colours of the cells mean: kind, number, words, one next to the other.
+pub fn legend(app: &App, of: Vec<(i32, String, String)>) -> Vec<Mark> {
+    let mut at = 0.0;
+    of.into_iter()
+        .map(|(kind, text, note)| {
+            let mark = Mark { text: text.into(), note: note.into(), at: at / app.field, kind };
+            at += 158.0;
+            mark
+        })
+        .collect()
+}
+
 /// How much is free on every drive, for the line below.
-fn free_space(app: &App) -> Vec<Pair> {
+pub fn free_space(app: &App) -> Vec<Pair> {
     let w = app.words;
     let one = |d: &crate::state::Drive| {
         pair(
@@ -646,7 +737,7 @@ pub fn amount(w: Words, bytes: u64) -> (String, i32) {
 }
 
 pub fn column(title: &str, width: f32, right: bool) -> Column {
-    Column { title: title.into(), width, right }
+    Column { title: title.into(), width, right, sort: 0 }
 }
 
 pub fn cell(s: String, tone: i32) -> Cell {

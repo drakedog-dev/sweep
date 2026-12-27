@@ -4,13 +4,16 @@
 mod bench;
 mod glass;
 mod icons;
+mod installed;
 mod lists;
+mod market;
 mod more;
 mod pages;
 mod pc;
 mod shots;
 mod state;
 mod wall;
+mod watch;
 mod win;
 mod wipe;
 mod words;
@@ -26,7 +29,9 @@ use std::time::Duration;
 
 use slint::ComponentHandle;
 use slint::winit_030::WinitWindowAccessor;
-use ui::{Act, Ask, Cell, Column, Main, Mark, Nav, Page, Pair, Row, Run, Section, Theme, Tool};
+use sweep_core::host::ThisPc;
+use sweep_core::{Ctx, automatic, guard, sys, tuning};
+use ui::{Act, Ask, Block, Cell, Column, Main, Mark, Nav, Page, Pair, Row, Run, Section, Theme, Toggle, Tool};
 
 use crate::pc::Pc;
 use crate::state::App;
@@ -47,6 +52,12 @@ fn main() -> ExitCode {
     if let Some(file) = value("--bench") {
         return if bench::run(&file).is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
     }
+    if let Some(folder) = value(sweep_core::winget::user::HELPER) {
+        return if sweep_core::winget::user::helper(&folder).is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
+    if let Some(quiet) = args.iter().find(|a| [guard::LOOK, tuning::AUTO].contains(&a.as_str())) {
+        return without_a_window(quiet);
+    }
     let demo = args.iter().any(|a| a == "--demo");
     let pc = if demo { Ok(Pc::Demo { slow: true }) } else { Pc::this() };
     // Made-up figures must never stand in for the real ones
@@ -63,7 +74,8 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let log = pc.clone();
-    match run(pc) {
+    let page = args.iter().position(|a| a == "--page").and_then(|i| args.get(i + 1)).cloned();
+    match run(pc, page) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             log.log(&format!("the window did not open: {e}"));
@@ -73,7 +85,32 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(pc: Pc) -> Result<(), slint::PlatformError> {
+/// What the scheduled tasks start: a look for what Windows has brought back, or the weekly cleaning.
+fn without_a_window(what: &str) -> ExitCode {
+    let Ok(ctx) = Ctx::system() else { return ExitCode::FAILURE };
+    let reg = sys::registry();
+    if what == tuning::AUTO {
+        automatic::clean(&ctx, &reg);
+        return ExitCode::SUCCESS;
+    }
+    if let Some(notice) = automatic::watch(&ctx, &reg, &ThisPc::new(&ctx)) {
+        match sys::notice(notice.title, &notice.text, 25) {
+            Ok(true) => {
+                let sweep = std::env::current_exe()
+                    .map(|exe| std::process::Command::new(exe).args(["--page", "guard"]).spawn());
+                if let Ok(Err(e)) | Err(e) = sweep {
+                    ctx.log(&format!("guard: the window did not open: {e}"));
+                }
+            }
+            Ok(false) => {}
+            Err(e) => ctx.log(&format!("guard: no notification: {e}")),
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+/// `page` opens at once instead of the overview.
+fn run(pc: Pc, page: Option<String>) -> Result<(), slint::PlatformError> {
     slint::BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name("software".into())
@@ -133,6 +170,15 @@ fn run(pc: Pc) -> Result<(), slint::PlatformError> {
                 std::thread::spawn(move || pc.purge_old());
             }
             a.look();
+            a.glance_at_guard();
+            a.read(state::Tab::Programs);
+            if let Some(page) = page {
+                a.go(&page);
+            }
+            let updates = &a.settings.prog_updates;
+            if updates.auto && sweep_core::settings::is_older(&updates.last_check, 24) {
+                a.check_updates();
+            }
         });
     });
     state::watch_load(measured);
@@ -166,6 +212,31 @@ fn setup(ui: &Main) {
     });
     page.on_link(|n, _| {
         state::with(|a| a.press_link(n as usize));
+    });
+    page.on_bin(|n| {
+        state::with(|a| {
+            a.bin(n as usize);
+            a.show();
+        });
+    });
+    // A cell stands for the row with the same number
+    page.on_cell(|n| {
+        state::with(|a| a.pick(n as usize));
+    });
+    page.on_block(|n| {
+        state::with(|a| a.choose_group(n as usize));
+    });
+    page.on_sort(|n| {
+        state::with(|a| a.sort(n as usize));
+    });
+    page.on_toggle(|n| {
+        state::with(|a| a.toggle_guard(n as usize));
+    });
+    page.on_searched(|text| {
+        state::with(|a| a.searched(text.into()));
+    });
+    page.on_search_enter(|| {
+        state::with(App::search_enter);
     });
     page.on_field_width(|w| state::later(move |a| a.field_width(w)));
     ui.global::<Nav>().on_go(|id| {
