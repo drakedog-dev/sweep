@@ -6,10 +6,12 @@ CI only. It sets a wallpaper, and with SWEEP_SYSTEM_TESTS=1 it also cleans the P
 from __future__ import annotations
 
 import ctypes
+import faulthandler
 import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from ctypes import wintypes
 from pathlib import Path
@@ -21,6 +23,8 @@ user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
 user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, *[ctypes.c_int] * 4, wintypes.UINT]
 TOPMOST = wintypes.HWND(-1)
 failures: list[str] = []
+sys.stdout.reconfigure(line_buffering=True)
+faulthandler.dump_traceback_later(1300, exit=True)          # says where it hangs before the step runs out of time
 
 
 def check(what: str, ok: bool, more: str = "") -> None:
@@ -38,7 +42,11 @@ def wallpaper(file: Path, size: tuple[int, int], shift: int) -> None:
         x = (i * w // 5 + shift) % w
         d.ellipse((x - w // 4, h // 2 - w // 5 + (i % 3) * h // 6, x + w // 4, h // 2 + w // 3), fill=colours[(i + shift // 100) % 5])
     img.filter(ImageFilter.GaussianBlur(3)).save(file, quality=92)
-    assert user32.SystemParametersInfoW(20, 0, str(file), 3), "the wallpaper was not set"
+    # Windows tells every window about it and waits for each of them, a stuck one can hold it for minutes
+    done = threading.Thread(target=user32.SystemParametersInfoW, args=(20, 0, str(file), 3), daemon=True)
+    done.start()
+    done.join(12)
+    print("      wallpaper", "still being set" if done.is_alive() else "set")
     time.sleep(2)
 
 

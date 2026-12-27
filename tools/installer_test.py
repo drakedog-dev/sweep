@@ -159,6 +159,9 @@ def over_old(setup: Path, version: str) -> None:
     stop()
     uninstall()
     check("its tasks are gone", not is_task("Sweep Guard") and not is_task("Sweep Auto Clean"))
+    end = time.time() + 30
+    while time.time() < end and APP.exists():                # the uninstaller removes itself last
+        time.sleep(1)
     check("its folder is gone", not APP.exists(), str([x.name for x in APP.iterdir()] if APP.exists() else ""))
     check("quarantine and settings stay", (DATA / "settings.json").exists())
 
