@@ -96,6 +96,11 @@ py_secs = time.time() - t
 rs = rust("programs")
 print(f"     1.x {py_secs:.1f} s, Rust {rs['seconds']:.2f} s")
 line = "{} {} quiet={} msi={} at {} icon {}".format
+# 2.0 finds pictures where Windows names none
+no_icon = {(p["name"], p["version"]) for p in progs if not p["icon"]}
+for p in rs["programs"]:
+    if (p["name"], p["version"]) in no_icon:
+        p["icon"] = ""
 report("installed programs", {line(p["name"], p["version"], p["quiet"], p["msi"], p["location"], p["icon"]).lower() for p in progs},
        {line(p["name"], p["version"], p["quiet"], p["msi"], p["location"], p["icon"]).lower() for p in rs["programs"]})
 report("Store apps", {a["name"].lower() for a in apps}, {a["name"].lower() for a in rs["store"]})

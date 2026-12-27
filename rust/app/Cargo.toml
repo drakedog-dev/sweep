@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 chrono.workspace = true
+serde_json.workspace = true
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
 # Only the renderer that draws on the processor: no graphics card is used
 slint = { version = "1.19.1", default-features = false, features = [

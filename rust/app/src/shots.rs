@@ -79,6 +79,9 @@ pub fn take(folder: &Path, wallpaper: Option<&Path>) -> Result<(), Box<dyn std::
         };
         show(Tab::Overview, 0);
         shot(&format!("{tag}-start"), full, 1.0)?;
+        state::with(App::ask_for_terms);
+        shot(&format!("{tag}-terms"), full, 1.0)?;
+        state::with(|a| a.answer(true));
         state::with(|a| {
             a.look_now();
             a.market_now();
@@ -118,6 +121,11 @@ pub fn take(folder: &Path, wallpaper: Option<&Path>) -> Result<(), Box<dyn std::
             shot(&format!("{tag}-{name}"), full, 1.0)?;
             shot(&format!("{tag}-{name}-small"), (900, 600), 1.0)?;
         }
+        show(Tab::Settings, 0);
+        state::with(crate::own::show_one);
+        shot(&format!("{tag}-new-version"), full, 1.0)?;
+        shot(&format!("{tag}-new-version-small"), (900, 600), 1.0)?;
+        state::with(|a| a.own = Default::default());
         ui.global::<Theme>().set_light(true);
         for (name, tab, chosen) in [("overview", Tab::Overview, 0), ("junk", Tab::Junk, 6)] {
             show(tab, chosen);

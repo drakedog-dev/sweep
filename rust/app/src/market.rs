@@ -794,7 +794,7 @@ fn update_pane(app: &App, u: &Update) -> Pane {
     let mut pairs = vec![
         pair(w.t("Сейчас", "Now"), u.current.clone()),
         pair(w.t("Новая", "New"), u.available.clone()),
-        pair(w.t("Источник", "Source"), u.host.clone()),
+        pair(w.t("Источник", "Source"), u.host.split('/').next().unwrap_or_default().into()),
     ];
     pairs.retain(|p| !p.value.is_empty());
     let note = match doubtful {
@@ -826,7 +826,7 @@ fn update_pane(app: &App, u: &Update) -> Pane {
             "The program is open. Close it, or the update may not take.",
         ),
         None => {
-            let notes: String = u.package.notes.chars().take(360).collect();
+            let notes: String = u.package.notes.chars().take(700).collect();
             if notes.len() < u.package.notes.len() { notes + "…" } else { notes }
         }
     };
@@ -962,7 +962,7 @@ pub fn install_page(app: &App) -> View {
             ..row(name.to_string(), -1)
         }
     };
-    let head = |name: String| Row { head: true, cells: about("", (String::new(), DIM)), ..row(name, -1) };
+    let head = |name: String| Row { head: true, ..row(name, -1) };
     v.rows = rows
         .iter()
         .map(|r| match r {

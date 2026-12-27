@@ -208,15 +208,23 @@ fn menu(app: &App, ui: &Main) {
     ];
     let nav = ui.global::<Nav>();
     sync(&app.shown.sections, sections);
-    sync(
-        &app.shown.below,
-        vec![
-            item("history", icons::HISTORY, "История", "History", none()),
-            item("quarantine", icons::ARCHIVE, "Карантин", "Quarantine", none()),
-            item("backups", icons::ARCHIVE_RESTORE, "Копии реестра", "Registry backups", none()),
-            item("settings", icons::SETTINGS, "Настройки", "Settings", none()),
-        ],
-    );
+    let mut below = Vec::new();
+    if let Some(new) = app.own.new_version() {
+        below.push(Section {
+            id: "new-version".into(),
+            icon: icons::CIRCLE_ARROW_UP.into(),
+            text: format!("Sweep {}", new.version).into(),
+            count: w.t("новая", "new").into(),
+            ready: true,
+        });
+    }
+    below.extend([
+        item("history", icons::HISTORY, "История", "History", none()),
+        item("quarantine", icons::ARCHIVE, "Карантин", "Quarantine", none()),
+        item("backups", icons::ARCHIVE_RESTORE, "Копии реестра", "Registry backups", none()),
+        item("settings", icons::SETTINGS, "Настройки", "Settings", none()),
+    ]);
+    sync(&app.shown.below, below);
     let current = TABS.iter().find(|(tab, _)| *tab == app.tab).map_or("", |(_, name)| name);
     nav.set_current(current.into());
 }

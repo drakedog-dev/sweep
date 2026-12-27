@@ -239,6 +239,9 @@ def main() -> None:
     check("the cross closes it", p.poll() is not None)
 
     p, hwnd = start()
+    time.sleep(1.5)
+    shot("real-terms")
+    check("the terms are accepted", accept(hwnd))
     log = Path(os.environ["ProgramData"]) / "Sweep Beta" / "log.txt"
     t0 = time.time()
     while time.time() - t0 < 300 and p.poll() is None and not can_clean(hwnd):
@@ -281,6 +284,18 @@ def main() -> None:
         print("      left in quarantine:", [x.name for x in (log.parent / "Quarantine").iterdir()] or "nothing")
     check("it is still alive", p.poll() is None)
     p.kill()
+
+
+def accept(hwnd: int) -> bool:
+    """Presses the violet button of the question in the middle of the window."""
+    left, top, _, bottom = rect(hwnd)
+    img = ImageGrab.grab()
+    for y in range(top + 380, bottom - 100, 4):
+        r, g, b = img.getpixel((left + 850, y))[:3]
+        if abs(r - 173) < 12 and abs(g - 145) < 12 and b > 240:
+            press(hwnd, 820, y - top + 12, 1)
+            return ImageGrab.grab().getpixel((left + 850, y))[:3] != (r, g, b)
+    return False
 
 
 def can_clean(hwnd: int) -> bool:

@@ -169,7 +169,7 @@ pub fn page(app: &App) -> View {
     );
     if !state.events.is_empty() {
         let head = row(w.t("Что возвращала Windows", "What Windows brought back"), -1);
-        v.rows.push(Row { head: true, cells: list(vec![cell(String::new(), DIM)]), ..head });
+        v.rows.push(Row { head: true, ..head });
         for e in state.events.iter().take(10) {
             let names: Vec<String> = e
                 .drift
@@ -248,11 +248,12 @@ impl App {
 
     /// A look at the start, so the menu can say when something came back.
     pub fn glance_at_guard(&mut self) {
-        if !self.settings.guard.enabled {
-            return;
-        }
-        let pc = self.pc.clone();
+        let (pc, on) = (self.pc.clone(), self.settings.guard.enabled);
         std::thread::spawn(move || {
+            pc.keep_tasks();
+            if !on {
+                return;
+            }
             let watch = pc.guard(false);
             later(move |a| {
                 a.watch = Some(watch);
