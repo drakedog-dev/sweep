@@ -127,6 +127,11 @@ pub fn weekly(host: &impl Host) -> Option<DateTime<Local>> {
     (!host::is_switched_off(&xml)).then(|| next_sunday(Local::now()))
 }
 
+/// The task starts this program, see [`crate::guard::starts`].
+pub fn weekly_starts(host: &impl Host, program: &str) -> bool {
+    host.task(&weekly_task()).is_some_and(|xml| xml.contains(&host::escaped(program)))
+}
+
 fn next_sunday(now: DateTime<Local>) -> DateTime<Local> {
     let days = (7 - now.weekday().days_since(Weekday::Sun)) % 7;
     let mut day = now.date_naive() + Days::new(days.into());

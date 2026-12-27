@@ -171,6 +171,11 @@ pub fn is_scheduled(host: &impl Host) -> bool {
     host.task(&task()).is_some_and(|xml| !host::is_switched_off(&xml))
 }
 
+/// The task starts this program: a portable Sweep may have been moved to another folder.
+pub fn starts(host: &impl Host, program: &str) -> bool {
+    host.task(&task()).is_some_and(|xml| xml.contains(&host::escaped(program)))
+}
+
 /// Three minutes after sign-in and every day at noon, with administrator rights.
 pub fn schedule(host: &impl Host, program: &str, on: bool) -> io::Result<()> {
     let name = task();
@@ -267,6 +272,7 @@ mod tests {
         schedule(&h, r"C:\Program Files\Sweep\sweep.exe", true).unwrap();
         assert!(is_scheduled(&h));
         let xml = h.task(&task()).unwrap();
+        assert!(starts(&h, r"C:\Program Files\Sweep\sweep.exe") && !starts(&h, r"D:\sweep.exe"));
         assert!(xml.contains("<Delay>PT3M</Delay>") && xml.contains("<Arguments>--guard</Arguments>"));
         schedule(&h, "", false).unwrap();
         schedule(&h, "", false).unwrap();

@@ -76,6 +76,34 @@ jobs:
           Get-Content out/bench.txt | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\look.txt"
           python rust/tools/look.py out/sweep.exe out/screen 2>&1 | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\look.txt"
           exit $LASTEXITCODE
+      - name: Installer
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          $version = (Select-String -Path rust/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $numbers = ($version -replace '-[a-z]+\.', '.')
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppVersion=$version" "/DNumbers=$numbers" rust\installer\Sweep.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = Get-Item "rust/target/installer/Sweep-Setup-$version.exe"
+          Copy-Item $setup out/Sweep-Setup.exe
+          $say = { param($ok, $what) "$(if ($ok) { 'ok    ' } else { 'FAIL  ' })$what"; if (-not $ok) { $script:bad = $true } }
+          $lines = @("installer: $([math]::Round($setup.Length / 1MB, 2)) MB")
+          $folder = "$env:ProgramFiles\Sweep Beta"
+          Start-Process -Wait $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          $lines += & $say (Test-Path "$folder\Sweep.exe") 'it installs'
+          $lines += & $say (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Sweep Beta.lnk") 'it is in the Start menu'
+          $p = Start-Process -PassThru "$folder\Sweep.exe"; Start-Sleep 4
+          $lines += & $say (-not $p.HasExited) 'the installed program opens'
+          # an update over the open program
+          Start-Process -Wait $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/RELAUNCH=1'
+          Start-Sleep 4
+          $lines += & $say $p.HasExited 'an update closes it'
+          $lines += & $say ([bool](Get-Process Sweep -ErrorAction Ignore)) 'and opens it again'
+          Get-Process Sweep -ErrorAction Ignore | Stop-Process -Force; Start-Sleep 1
+          Start-Process -Wait "$folder\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES'
+          Start-Sleep 2
+          $lines += & $say (-not (Test-Path "$folder\Sweep.exe")) 'it uninstalls'
+          $lines | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\look.txt"
+          if ($bad) { exit 1 }
       - name: Hand over
         if: always()
         shell: bash

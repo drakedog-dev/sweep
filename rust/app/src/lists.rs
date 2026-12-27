@@ -9,6 +9,7 @@ use sweep_core::privacy::{self, Group, ITEMS};
 use sweep_core::quarantine::{KEEP, Session};
 use sweep_core::regclean::{self, Backup, Found};
 use sweep_core::services::SERVICES;
+use sweep_core::settings::UpdateMode;
 use sweep_core::sys;
 
 use crate::pages::{DIM, LINK, PLAIN, Pane, View, act, amount, cell, column, day, field, pair, tool};
@@ -16,7 +17,7 @@ use crate::pc::programs::Watch;
 use crate::pc::{Speed, StartItem, Trace};
 use crate::state::{App, Busy, Tab, Wish, later, list};
 use crate::words::{Lang, Text, Words};
-use crate::{Cell, Mark, Row, Run, icons, installed, market, more, watch};
+use crate::{Cell, Mark, Row, Run, icons, installed, market, more, own, watch};
 
 /// What one page has read.
 pub enum Read {
@@ -257,6 +258,10 @@ impl App {
                 return;
             }
             5 => self.settings.prog_updates.auto = !self.settings.prog_updates.auto,
+            6 => {
+                let off = self.settings.update_mode == UpdateMode::Off;
+                self.settings.update_mode = if off { UpdateMode::Ask } else { UpdateMode::Off };
+            }
             _ => return,
         }
         self.pc.save(&self.settings);
@@ -1051,6 +1056,10 @@ fn settings_page(app: &App) -> View {
             w.t("Искать обновления программ раз в день", "Look for program updates once a day"),
             Some(s.prog_updates.auto),
         ),
+        (
+            w.t("Сообщать о новых версиях Sweep", "Tell about new versions of Sweep"),
+            Some(s.update_mode != UpdateMode::Off),
+        ),
         (w.t("О программе", "About"), None),
     ];
     let hints = [
@@ -1065,7 +1074,9 @@ fn settings_page(app: &App) -> View {
             "Sundays at 12:00, without a window, with the ticks of the Junk page. The Recycle Bin is left alone, files go to quarantine."),
         w.t("Когда Sweep открыт, он раз в день спрашивает каталог winget. Что обновлять, решаете вы.",
             "While Sweep is open, it asks the winget catalogue once a day. You decide what to update."),
-        w.t("Бесплатная программа с открытым кодом.", "Free and open source."),
+        w.t("Раз в день Sweep спрашивает у GitHub, нет ли новой версии. Скачивает и ставит только когда вы нажмёте.",
+            "Once a day Sweep asks GitHub for a new version. It downloads and installs one only when you press the button."),
+        String::new(),
     ];
     let mark = |s: String, tone| list(vec![cell(s, tone)]);
     v.rows = rows
@@ -1083,19 +1094,9 @@ fn settings_page(app: &App) -> View {
     v.pane = hints.get(app.chosen).map(|text| Pane {
         title: v.rows[app.chosen].name.to_string(),
         text: text.clone(),
-        pairs: if app.chosen == 6 {
-            vec![
-                pair(w.t("Автор", "Author"), "Alex (Drakedog)".into()),
-                pair(w.t("Лицензия", "Licence"), "MIT".into()),
-                pair(w.t("Интерфейс", "Interface"), "Made with Slint".into()),
-                pair(w.t("Значки", "Icons"), "Lucide".into()),
-            ]
-        } else {
-            Vec::new()
-        },
         acts: match app.chosen {
             0 => vec![act("language", "English / Русский".into(), false)],
-            1..=5 => vec![act(
+            1..=6 => vec![act(
                 "flip",
                 if v.rows[app.chosen].flip == 1 {
                     w.t("Выключить", "Switch off")
@@ -1108,6 +1109,9 @@ fn settings_page(app: &App) -> View {
         },
         ..Pane::default()
     });
+    if app.chosen == own::ABOUT {
+        v.pane = Some(own::pane(app));
+    }
     v
 }
 

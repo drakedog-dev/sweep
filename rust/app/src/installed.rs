@@ -249,11 +249,24 @@ impl App {
             self.lists.note = Some((Tab::Programs, wait));
             return;
         }
-        let open = programs.iter().filter(|p| self.pc.is_running(p)).map(|p| p.name.clone()).collect();
+        let (pc, wanted) = (self.pc.clone(), programs.clone());
+        std::thread::spawn(move || {
+            let found: Vec<String> = wanted.iter().filter(|p| pc.is_running(p)).map(|p| p.name.clone()).collect();
+            later(move |a| {
+                if let Some(Flow { step: Step::Asking { open }, .. }) = &mut a.installed.flow {
+                    *open = found;
+                    a.show();
+                }
+            });
+        });
         self.lists.note = None;
         self.chosen = 0;
-        self.installed.flow =
-            Some(Flow { programs, gone: HashSet::new(), stayed: HashSet::new(), step: Step::Asking { open } });
+        self.installed.flow = Some(Flow {
+            programs,
+            gone: HashSet::new(),
+            stayed: HashSet::new(),
+            step: Step::Asking { open: Vec::new() },
+        });
     }
 
     /// Back to the list, which is read again.
@@ -653,7 +666,10 @@ fn flow_page(app: &App, flow: &Flow) -> View {
                 )
             };
             pane.note = if open.is_empty() {
-                w.t("Если штатное удаление не работает:", "If the uninstaller does not work:")
+                w.t(
+                    "Кнопка внизу нужна, только если деинсталлятор программы сломан.",
+                    "The button below is only for a broken uninstaller.",
+                )
             } else {
                 match w.0 {
                     Lang::Ru => format!("Сейчас открыто: {}. Sweep закроет, сохраните свою работу.", w.list(open)),
@@ -853,7 +869,7 @@ fn choice(app: &App, items: &[Left], ticks: &[bool], v: &mut View, pane: &mut Pa
         .map(|(at, n)| match n {
             None => {
                 let name = rows[at + 1].map(|n| items[n].program.clone()).unwrap_or_default();
-                Row { head: true, cells: list(vec![cell(String::new(), DIM); 3]), ..row(name, -1) }
+                Row { head: true, ..row(name, -1) }
             }
             Some(n) => {
                 let l = &items[*n];

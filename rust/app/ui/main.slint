@@ -19,6 +19,8 @@ export global Ask {
     in property <string> text;
     in property <string> yes;
     in property <string> no;
+    // The text is long: a wider box with smaller letters
+    in property <bool> wide;
     callback answer(bool);
 }
 
@@ -35,7 +37,7 @@ component Question inherits Rectangle {
         }
     }
     Rectangle {
-        width: 440px;
+        width: Ask.wide ? 600px : 440px;
         height: box.preferred-height;
         border-radius: 9px;
         background: Theme.dialog;
@@ -45,7 +47,7 @@ component Question inherits Rectangle {
             padding: 24px;
             spacing: 10px;
             Text { text: Ask.title; color: Theme.ink; font-size: 19px; font-weight: 600; wrap: word-wrap; }
-            Text { text: Ask.text; color: Theme.sub; font-size: 15px; wrap: word-wrap; }
+            Text { text: Ask.text; color: Theme.sub; font-size: Ask.wide ? 14px : 15px; wrap: word-wrap; }
             Rectangle { height: 8px; }
             HorizontalLayout {
                 alignment: end;
@@ -128,7 +130,7 @@ export component Main inherits Window {
     }
 
     // On a low window the rows move closer together, so the whole menu always fits
-    private property <length> line: min(29px, Math.floor((root.height - 63px) / 23.6px) * 1px);
+    private property <length> line: min(29px, Math.floor((root.height - 63px) / ((19.6 + Nav.below.length) * 1px)) * 1px);
     VerticalLayout {
         x: 8px;
         y: 46px;

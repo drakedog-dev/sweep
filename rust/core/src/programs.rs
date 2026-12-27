@@ -78,13 +78,20 @@ fn read(reg: &impl Registry, key: String) -> Option<Program> {
         let rest = &command.as_bytes()[at + 5..];
         rest.len() >= 7 && rest[..3].iter().all(u8::is_ascii_digit) && rest[3..].starts_with(b".exe")
     });
+    let mut icon = icon(&text("DisplayIcon"));
+    if icon.is_empty() && msi {
+        icon = msi_icon(reg, &key);
+    }
+    if icon.is_empty() {
+        icon = own_program(&location, &name);
+    }
     Some(Program {
         publisher: text("Publisher"),
         version: text("DisplayVersion"),
         bytes: get("EstimatedSize").and_then(Value::number).unwrap_or(0) * 1024,
         date,
         location: if !location.is_empty() && Path::new(&location).is_dir() { location } else { String::new() },
-        icon: icon(&text("DisplayIcon")),
+        icon,
         quiet: !quiet_uninstall.is_empty() || msi || inno,
         msi,
         no_remove: is_one("NoRemove"),
@@ -94,6 +101,42 @@ fn read(reg: &impl Registry, key: String) -> Option<Program> {
         uninstall,
         quiet_uninstall,
     })
+}
+
+/// Windows Installer keeps the picture under the product code written in its own way: parts one to three backwards,
+/// the rest in pairs of swapped digits.
+fn msi_icon(reg: &impl Registry, key: &str) -> String {
+    let code: Vec<char> = key.rsplit('\\').next().unwrap_or_default().chars().filter(char::is_ascii_hexdigit).collect();
+    if code.len() != 32 {
+        return String::new();
+    }
+    let mut packed: String = [&code[..8], &code[8..12], &code[12..16]].iter().flat_map(|p| p.iter().rev()).collect();
+    packed.extend(code[16..].chunks(2).flat_map(|pair| pair.iter().rev()));
+    let places = [r"HKLM\SOFTWARE\Classes\Installer\Products", r"HKCU\Software\Microsoft\Installer\Products"];
+    let found = places.iter().find_map(|p| reg.value(&format!(r"{p}\{packed}"), "ProductIcon"));
+    found.and_then(|v| v.text().map(icon)).unwrap_or_default()
+}
+
+/// The program in its folder that is called like the entry; the only one there, if there is just one.
+fn own_program(location: &str, name: &str) -> String {
+    let letters = |s: &str| s.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+    let wanted = letters(name);
+    if location.is_empty() || wanted.is_empty() {
+        return String::new();
+    }
+    let helper = |n: &str| ["unins", "setup", "update", "crash", "helper", "install"].iter().any(|w| n.contains(w));
+    let mut found: Vec<(String, PathBuf)> = [PathBuf::from(location), Path::new(location).join("bin")]
+        .iter()
+        .flat_map(|folder| fs::read_dir(folder).into_iter().flatten().flatten())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")))
+        .map(|p| (letters(&p.file_stem().unwrap_or_default().to_string_lossy()), p))
+        .filter(|(n, _)| !helper(n))
+        .collect();
+    found.sort();
+    let named = found.iter().filter(|(n, _)| n.len() > 2 && (wanted.contains(n) || n.contains(&wanted)));
+    let best = named.max_by_key(|(n, _)| n.len()).or(if let [one] = found.as_slice() { Some(one) } else { None });
+    best.map(|(_, p)| p.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 /// `"C:\App\app.exe",0` is the first icon inside app.exe.
@@ -213,6 +256,28 @@ mod tests {
         assert!(!got[1].msi && got[1].quiet, "Inno Setup can work silently");
         assert_eq!((got[1].date.as_str(), got[1].bytes), ("2026-11-14", 1 << 20));
         assert_eq!(got[1].urls, ["https://git-scm.com"]);
+    }
+
+    #[test]
+    fn a_picture_where_the_entry_names_none() {
+        let t = tempfile::tempdir().unwrap();
+        let at = |n: &str| t.path().join(n).to_string_lossy().into_owned();
+        for f in ["uninstall.exe", "obs64.exe", "obs-ffmpeg-mux.exe", "readme.txt", "chrome.ico"] {
+            fs::write(t.path().join(f), "").unwrap();
+        }
+        let folder = t.path().to_string_lossy().into_owned();
+        assert_eq!(own_program(&folder, "OBS Studio"), "", "two programs, and neither is called like the entry");
+        assert_eq!(own_program(&folder, "OBS64 Studio"), at("obs64.exe"));
+        fs::remove_file(t.path().join("obs64.exe")).unwrap();
+        assert_eq!(own_program(&folder, "OBS Studio"), at("obs-ffmpeg-mux.exe"), "the only one");
+        assert_eq!(own_program("", "OBS"), "");
+
+        let r = MemoryRegistry::default();
+        let packed = r"HKLM\SOFTWARE\Classes\Installer\Products\87654321CBA9FED0214365870921BADC";
+        r.set(packed, "ProductIcon", &Value::Text(at("chrome.ico"))).unwrap();
+        let key = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{12345678-9ABC-0DEF-1234-56789012ABCD}";
+        assert_eq!(msi_icon(&r, key), at("chrome.ico"));
+        assert_eq!(msi_icon(&r, r"HKLM\x\Git_is1"), "");
     }
 
     #[test]

@@ -19,6 +19,7 @@ use crate::installed::Installed;
 use crate::lists::Lists;
 use crate::market::Market;
 use crate::more::More;
+use crate::own::Own;
 use crate::pc::programs::Watch;
 use crate::pc::{Done, Overall, Part, Pc};
 use crate::wipe::Wipe;
@@ -118,7 +119,12 @@ pub enum Wish {
     Delete(String),
     Restart,
     RemoveApps,
+    /// Agree to the terms of use; "no" closes Sweep.
+    Terms,
 }
+
+/// Raised when the terms change, then everybody is asked again. The number and the text are those of Sweep 1.x.
+const TERMS: u32 = 3;
 
 pub struct App {
     pub ui: Weak<Main>,
@@ -142,6 +148,7 @@ pub struct App {
     pub installed: Installed,
     pub market: Market,
     pub watch: Option<Watch>,
+    pub own: Own,
     /// Pictures of programs by the file they come from.
     pub pictures: HashMap<String, slint::Image>,
     /// Width of the field of cells in logical pixels.
@@ -211,6 +218,7 @@ impl App {
             installed: Installed::default(),
             market: Market::default(),
             watch: None,
+            own: Own::default(),
             pictures: HashMap::new(),
             field: 880.0,
             cells,
@@ -224,6 +232,9 @@ impl App {
 
     /// Close Sweep. Files on their way to quarantine or back get there first: cleaning stops after the file at hand.
     pub fn leave(&mut self) {
+        if !self.leaving {
+            self.remember_window();
+        }
         self.leaving = true;
         // An installer at work is waited for, the ones after it are not started
         self.market.stop();
@@ -243,6 +254,30 @@ impl App {
         }
     }
 
+    /// The next time the window opens as large as it was.
+    fn remember_window(&mut self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let window = ui.window();
+        let was = Self::window_size(&self.settings);
+        let size = window.size().to_logical(window.scale_factor());
+        // Maximised it says nothing about the size before
+        let (w, h) = if window.is_maximized() {
+            was.map_or((1160, 760), |s| (s.0, s.1))
+        } else {
+            (size.width as u32, size.height as u32)
+        };
+        let now = (w, h, window.is_maximized());
+        if was != Some(now) && w > 0 && h > 0 {
+            self.settings.other.insert("window".into(), serde_json::json!([w, h, now.2]));
+            self.pc.save(&self.settings);
+        }
+    }
+
+    /// Width, height and whether it was maximised.
+    pub fn window_size(settings: &Settings) -> Option<(u32, u32, bool)> {
+        serde_json::from_value(settings.other.get("window")?.clone()).ok()
+    }
+
     pub fn is_leaving(&self) -> bool {
         self.leaving
     }
@@ -259,6 +294,9 @@ impl App {
     }
 
     pub fn go(&mut self, id: &str) {
+        if id == "new-version" {
+            return self.show_new_version();
+        }
         let Some((to, _)) = TABS.iter().find(|(_, name)| *name == id) else { return };
         if *to != self.tab {
             (self.tab, self.chosen) = (*to, 0);
@@ -533,10 +571,14 @@ impl App {
             "free" => self.ask_to_free(),
             "all" => self.tick_all(),
             other => {
-                let _ = self.installed_act(other) || self.market_act(other) || self.watch_act(other) || {
-                    self.list_act(other);
-                    true
-                };
+                let _ = self.installed_act(other)
+                    || self.own_act(other)
+                    || self.market_act(other)
+                    || self.watch_act(other)
+                    || {
+                        self.list_act(other);
+                        true
+                    };
             }
         }
     }
@@ -628,14 +670,58 @@ impl App {
             ask.set_text(text.into());
             ask.set_yes(yes.into());
             ask.set_no(self.words.t("Отмена", "Cancel").into());
+            ask.set_wide(false);
             ask.set_shown(true);
         }
+    }
+
+    /// The terms of use, shown over the window at the first start.
+    pub fn ask_for_terms(&mut self) {
+        let w = self.words;
+        let text = [
+            w.t(
+                "Sweep бесплатная программа с открытым кодом под лицензией MIT. Она предоставляется «как есть», без гарантий, вы используете её на свой риск.",
+                "Sweep is free, open-source software under the MIT licence. It is provided as is, without warranty; you use it at your own risk.",
+            ),
+            w.t(
+                "Sweep меняет настройки Windows, службы и автозагрузку и убирает файлы только когда вы сами нажимаете кнопку или переключатель.",
+                "Sweep changes Windows settings, services and startup and removes files only when you press a button or flip a switch yourself.",
+            ),
+            w.t(
+                "Файлы сначала попадают в карантин, реестр сохраняется в резервную копию, переключатели возвращаются обратно, так что почти всё можно отменить.",
+                "Files go to quarantine first, the registry is backed up and switches can be turned back, so almost everything can be undone.",
+            ),
+            w.t(
+                "Sweep не собирает и не отправляет личные данные и телеметрию. В интернет он обращается к GitHub за своими обновлениями, а когда вы проверяете обновления программ, ищете или устанавливаете программы, winget обращается к каталогу Microsoft и сайтам производителей.",
+                "Sweep collects and sends no personal data and no telemetry. It contacts GitHub for its own updates; when you check for program updates or search for and install programs, winget contacts the Microsoft catalogue and the vendors' sites.",
+            ),
+        ];
+        let title = w.t("Условия использования", "Terms of use");
+        self.ask(Wish::Terms, title, text.join("\n\n"), w.t("Принимаю", "I accept"));
+        if let Some(ui) = self.ui.upgrade() {
+            let ask = ui.global::<Ask>();
+            ask.set_no(w.t("Не принимаю", "Decline").into());
+            ask.set_wide(true);
+        }
+    }
+
+    pub fn needs_terms(&self) -> bool {
+        matches!(self.pc, Pc::This(_)) && self.settings.terms_accepted < TERMS
     }
 
     pub fn answer(&mut self, yes: bool) {
         let wish = self.wish.take();
         if let Some(ui) = self.ui.upgrade() {
             ui.global::<Ask>().set_shown(false);
+        }
+        if matches!(wish, Some(Wish::Terms)) {
+            if yes {
+                self.settings.terms_accepted = TERMS;
+                self.pc.save(&self.settings);
+            } else {
+                self.leave();
+            }
+            return;
         }
         match wish.filter(|_| yes) {
             Some(Wish::Clean) if self.can_clean() => self.clean(self.parts()),
