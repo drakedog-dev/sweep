@@ -1,0 +1,354 @@
+rust-windows: failure
+run: https://github.com/drakedog-dev/sweep/actions/runs/52067125243
+commit: 84fe7695d86442a9cd82def0d9a2d1fce7f6b06d
+
+--- lint.txt (last 81 of 81 lines)
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded autocfg v1.5.2
+  Downloaded cfg-if v1.0.5
+  Downloaded fallible-streaming-iterator v0.1.9
+  Downloaded windows-link v0.101.0
+  Downloaded windows-link v0.2.1
+  Downloaded fallible-iterator v0.3.0
+  Downloaded itoa v1.0.19
+  Downloaded quote v1.0.47
+  Downloaded zmij v1.0.23
+  Downloaded shlex v2.0.1
+  Downloaded pkg-config v0.3.34
+  Downloaded fastrand v2.5.0
+  Downloaded find-msvc-tools v0.1.18
+  Downloaded foldhash v0.2.0
+  Downloaded once_cell v1.21.4
+  Downloaded smallvec v1.16.7
+  Downloaded hashlink v0.12.3
+  Downloaded bitflags v2.13.2
+  Downloaded serde_derive v1.0.230
+  Downloaded serde_core v1.0.230
+  Downloaded hashbrown v0.17.2
+  Downloaded unicode-ident v1.0.27
+  Downloaded getrandom v0.4.4
+  Downloaded num-traits v0.2.19
+  Downloaded tempfile v3.27.0
+  Downloaded proc-macro2 v1.0.112
+  Downloaded serde v1.0.230
+  Downloaded memchr v2.8.4
+  Downloaded regex-lite v0.1.9
+  Downloaded serde_json v1.0.157
+  Downloaded cc v1.16.0
+  Downloaded rusqlite v0.44.0
+  Downloaded chrono v0.4.46
+  Downloaded vcpkg v0.2.15
+  Downloaded syn v3.0.10
+  Downloaded windows-sys v0.61.2
+  Downloaded windows-sys v0.101.0
+  Downloaded libsqlite3-sys v0.41.0
+   Compiling proc-macro2 v1.0.112
+   Compiling find-msvc-tools v0.1.18
+   Compiling shlex v2.0.1
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling autocfg v1.5.2
+   Compiling cc v1.16.0
+   Compiling serde_core v1.0.230
+   Compiling pkg-config v0.3.34
+   Compiling vcpkg v0.2.15
+   Compiling num-traits v0.2.19
+    Checking windows-link v0.2.1
+   Compiling zmij v1.0.23
+    Checking foldhash v0.2.0
+    Checking hashbrown v0.17.2
+   Compiling syn v3.0.10
+   Compiling serde v1.0.230
+   Compiling serde_json v1.0.157
+    Checking hashlink v0.12.3
+    Checking windows-link v0.101.0
+    Checking bitflags v2.13.2
+    Checking itoa v1.0.19
+    Checking memchr v2.8.4
+    Checking fallible-streaming-iterator v0.1.9
+    Checking smallvec v1.16.7
+    Checking fallible-iterator v0.3.0
+    Checking chrono v0.4.46
+    Checking windows-sys v0.101.0
+   Compiling libsqlite3-sys v0.41.0
+    Checking regex-lite v0.1.9
+   Compiling getrandom v0.4.4
+    Checking cfg-if v1.0.5
+    Checking windows-sys v0.61.2
+    Checking fastrand v2.5.0
+    Checking once_cell v1.21.4
+    Checking tempfile v3.27.0
+   Compiling serde_derive v1.0.230
+    Checking rusqlite v0.44.0
+    Checking sweep-core v2.0.0-alpha.1 (D:\a\sweep\sweep\rust\core)
+    Checking sweep-cli v2.0.0-alpha.1 (D:\a\sweep\sweep\rust\cli)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 39.98s
+
+--- tests.txt (last 212 of 212 lines)
+   Compiling cfg-if v1.0.5
+   Compiling windows-sys v0.61.2
+   Compiling fastrand v2.5.0
+   Compiling once_cell v1.21.4
+   Compiling getrandom v0.4.4
+   Compiling sweep-cli v2.0.0-alpha.1 (D:\a\sweep\sweep\rust\cli)
+   Compiling tempfile v3.27.0
+   Compiling sweep-core v2.0.0-alpha.1 (D:\a\sweep\sweep\rust\core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.03s
+     Running unittests src\main.rs (target\debug\build\sweep-cli/b6dc0fee1452ef29\out\sweep_cli-b6dc0fee1452ef29.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\build\sweep-core/1ca5058b9e094627\out\sweep_core-1ca5058b9e094627.exe)
+
+running 73 tests
+test drives::tests::a_cancelled_scan_stops ... ok
+test drives::tests::a_deeper_folder_named_windows_is_an_ordinary_one ... ok
+test drives::tests::stale_leftovers_yes_todays_downloads_and_databases_no ... ok
+test firefox::tests::an_open_or_unknown_database_is_left_alone ... ok
+test firefox::tests::history_goes_bookmarks_stay_and_all_of_it_can_return ... ok
+test fsx::tests::a_failed_move_to_another_disk_changes_nothing ... ok
+test fsx::tests::a_move_to_another_disk_is_whole ... ok
+test fsx::tests::age_of_a_folder_looks_at_what_is_directly_inside ... ok
+test fsx::tests::measures_moves_and_removes ... ok
+test history::tests::newest_first_and_limited ... ok
+test history::tests::reads_what_sweep_1_wrote_and_survives_rubbish ... ok
+test junk::tests::browsers_lose_history_and_keep_everything_else ... ok
+test junk::tests::every_place_is_safe_and_the_icon_cache_is_not_among_them ... ok
+test junk::tests::the_update_cache_waits_for_the_restart ... ok
+test junk::tests::todays_temporary_files_and_those_waiting_for_a_restart_stay ... ok
+test programs::tests::only_programs_the_user_can_remove ... ok
+test programs::tests::store_packages_with_their_logo ... ok
+test quarantine::tests::a_folder_that_exists_again_is_kept_in_quarantine ... ok
+test quarantine::tests::a_foreign_manifest_cannot_move_anything ... ok
+test quarantine::tests::a_stale_journal_does_not_meet_the_restored_database ... ok
+test quarantine::tests::old_sessions_go_and_fresh_ones_stay ... ok
+test quarantine::tests::stopping_keeps_what_is_done_and_leaves_the_rest ... ok
+test quarantine::tests::there_and_back_again ... ok
+test regclean::tests::file_types_and_default_programs_are_out_of_reach ... ok
+test regclean::tests::finds_only_leftovers_of_missing_programs ... ok
+test regclean::tests::history_lists_are_not_problems_and_are_emptied_whole ... ok
+test regclean::tests::nothing_is_removed_without_a_backup ... ok
+test regclean::tests::only_what_is_surely_missing_is_gone ... ok
+test regclean::tests::programs_in_command_lines ... ok
+test registry::tests::memory_registry_behaves_like_the_real_one ... ok
+test sys::tests::command_lines ... ok
+test sys::tests::files_in_both_encodings ... ok
+test sys::tests::letters_cut_in_half ... ok
+test wild::tests::finds_files_and_takes_brackets_literally ... ok
+test wild::tests::unsafe_places_are_refused ... ok
+test wild::tests::wildcards ... ok
+test winget::identity::tests::a_fork_is_not_the_original ... ok
+test winget::identity::tests::a_program_that_is_already_here_from_the_store ... ok
+test winget::identity::tests::addresses ... ok
+test winget::identity::tests::another_author_is_suspect ... ok
+test winget::identity::tests::rows_find_their_programs ... ok
+test winget::identity::tests::rows_find_their_store_apps ... ok
+test winget::identity::tests::titles ... ok
+test winget::parse::tests::a_package_card ... ok
+test winget::parse::tests::a_russian_table_and_the_second_one_after_it ... ok
+test winget::parse::tests::a_table_with_the_source_column ... ok
+test winget::parse::tests::an_english_table ... ok
+test winget::parse::tests::nothing_to_update ... ok
+test winget::parse::tests::search_results ... ok
+test winget::parse::tests::the_installed_version ... ok
+test winget::progress::tests::a_pseudo_console_with_the_taskbar ... ok
+test winget::progress::tests::a_real_update_through_a_pipe ... ok
+test winget::progress::tests::a_store_package_shows_its_percentage ... ok
+test winget::progress::tests::pieces_of_any_size_give_the_same ... ok
+test winget::progress::tests::russian_units ... ok
+test winget::reason::tests::codes ... ok
+test winget::screen::tests::a_pipe_keeps_the_last_state_of_a_line ... ok
+test winget::screen::tests::broken_sequences_do_no_harm ... ok
+test winget::screen::tests::cursor_moves_and_erasing ... ok
+test winget::screen::tests::editing_inside_a_line ... ok
+test winget::screen::tests::scrolling_keeps_what_went_up ... ok
+test winget::tests::a_broken_catalogue_is_repaired_once ... ok
+test winget::tests::a_search_is_never_a_flag ... ok
+test winget::tests::an_old_winget_does_not_get_young_flags ... ok
+test winget::tests::versions ... ok
+test winget::updates::tests::a_dropped_connection_gets_a_second_try ... ok
+test winget::updates::tests::a_failed_list_is_not_up_to_date ... ok
+test winget::updates::tests::an_update_that_changed_nothing_is_not_called_done ... ok
+test winget::updates::tests::installing_over_the_old_version ... ok
+test winget::updates::tests::shortened_ids_are_completed_or_left_out ... ok
+test winget::updates::tests::the_list_with_everything_known_about_a_program ... ok
+test winget::user::tests::names_with_special_characters ... ok
+test winget::user::tests::the_answer_is_read_when_it_is_complete ... ok
+
+test result: ok. 73 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.58s
+
+     Running tests\windows.rs (target\debug\build\sweep-core/282b4ac033ca1df2\out\windows-282b4ac033ca1df2.exe)
+
+running 15 tests
+test a_folder_with_an_open_file_stays_whole ... ok
+test a_move_between_drives ... ok
+test a_scheduled_task_comes_back_from_its_backup ... SUCCESS: The scheduled task "\SweepRustTest\Задача" has successfully been created.
+
+ok
+test a_service_stops_and_starts ... the spooler was running: true
+ok
+test junctions_are_never_entered ... Junction created for C:\Users\RUNNER~1\AppData\Local\Temp\.tmpMkQOid\cache\link <<===>> C:\Users\RUNNER~1\AppData\Local\Temp\.tmpMkQOid\documents
+
+ok
+test junk_on_the_drive_for_real ... C: 91957 bytes in 124.8976137s: 17 tmp, 4 logs
+ok
+test only_administrators_can_add_to_the_quarantine ... C:\Users\RUNNER~1\AppData\Local\Temp\.tmpMgIO6B\data\Quarantine NT AUTHORITY\SYSTEM:(OI)(CI)(F)
+                                                                BUILTIN\Administrators:(OI)(CI)(F)
+                                                                BUILTIN\Users:(OI)(CI)(RX)
+
+Successfully processed 1 files; Failed processing 0 files
+
+ok
+test read_only_and_deeply_nested_files_are_deleted ... ok
+test registry_cleaning_for_real ... muicache: 1 found
+apppaths: 1 found
+deadrun: 1 found
+ok
+test registry_reads_and_writes_every_kind_of_value ... ok
+test store_apps_are_those_windows_lists ... 36 here, 40 there
+missing Microsoft.Windows.NarratorQuickStart_10.0.26100.1_neutral_neutral_8wekyb3d8bbwe: keys [], folder None, manifest None
+missing Microsoft.WindowsFeedbackHub_1.2512.16303.0_x64__8wekyb3d8bbwe: keys [], folder None, manifest None
+missing MicrosoftCorporationII.WindowsSubsystemForLinux_3.0.5.0_x64__8wekyb3d8bbwe: keys [], folder None, manifest None
+missing Microsoft.MicrosoftEdge.Stable_159.0.4402.55_neutral__8wekyb3d8bbwe: keys ["Microsoft.MicrosoftEdge.Stable_159.0.4402.55_neutral__8wekyb3d8bbwe"], folder Some(Text("C:\\Program Files (x86)\\Microsoft\\Edge\\Application")), manifest Some(Err(Os { code: 2, kind: NotFound, message: "The system cannot find the file specified." }))
+
+thread 'store_apps_are_those_windows_lists' (4460) panicked at core\tests\windows.rs:440:5:
+["Microsoft.Windows.NarratorQuickStart_10.0.26100.1_neutral_neutral_8wekyb3d8bbwe", "Microsoft.WindowsFeedbackHub_1.2512.16303.0_x64__8wekyb3d8bbwe", "MicrosoftCorporationII.WindowsSubsystemForLinux_3.0.5.0_x64__8wekyb3d8bbwe", "Microsoft.MicrosoftEdge.Stable_159.0.4402.55_neutral__8wekyb3d8bbwe"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test temporary_files_for_real ... temp: 343571518 bytes found, Moved { bytes: 343571518, items: 19, skipped: 0 }
+thumbs: 1056304 bytes found, Moved { bytes: 1056304, items: 15, skipped: 0 }
+wu: 21235432 bytes found, Moved { bytes: 21235432, items: 5, skipped: 0 }
+dumps: 0 bytes found, Moved { bytes: 0, items: 0, skipped: 0 }
+logs: 0 bytes found, Moved { bytes: 0, items: 0, skipped: 0 }
+cache: 144 bytes found, Moved { bytes: 144, items: 4, skipped: 0 }
+restored 42 of 43, kept ["C:\\Windows\\SoftwareDistribution\\Download\\SharedFileCache"]
+ok
+test the_log_is_readable ... ok
+test the_recycle_bin_for_real ... BinInfo { bytes: 5, items: 1 }, everywhere BinInfo { bytes: 5, items: 1 }
+ok
+test the_system_answers ... admin: true
+volumes: [Volume { letter: 'C', label: "Windows", total: 160939618304, free: 26701316096 }, Volume { letter: 'D', label: "Temp", total: 236205371392, free: 235757404160 }]
+ok
+
+failures:
+
+failures:
+    store_apps_are_those_windows_lists
+
+test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 130.70s
+
+error: test failed, to rerun pass `-p sweep-core --test windows`
+     Running tests\winget.rs (target\debug\build\sweep-core/26b39092faa3d582\out\winget-26b39092faa3d582.exe)
+
+running 1 test
+test winget_for_real ... winget [1, 11, 510]
+21 updates in 6.2379649s
+  ImageMagick.ImageMagick 7.1.2.25 -> 7.1.2.38 @github.com/ImageMagick None
+  ShiningLight.OpenSSL.Dev 3.6.5 -> 4.1.1 @slproweb.com None
+  Amazon.AWSCLI 2.43.7.0 -> 2.44.8 @awscli.amazonaws.com None
+  Microsoft.msodbcsql.17 17.10.6.1 -> 17.11.1.1 @download.microsoft.com None
+  StrawberryPerl.StrawberryPerl 5.42.1 -> 5.42.3.2 @github.com/StrawberryPerl None
+  MongoDB.Server 7.0.50 -> 9.0.9 @fastdl.mongodb.org None
+  Kitware.CMake 4.5.0 -> 4.5.2 @github.com/Kitware None
+  Microsoft.PowerShell 7.6.11.0 -> 7.7.1.0 @download.microsoft.com None
+  Google.Chrome 159.0.8154.59 -> 159.0.8154.113 @dl.google.com None
+  Microsoft.SQLServer.OLEDBDriver.19 19.4.1.0 -> 19.4.3.0 @download.microsoft.com None
+  GitHub.cli 2.107.0 -> 2.108.0 @github.com/cli None
+  Amazon.SAM-CLI 1.175.0 -> 1.176.0 @github.com/aws None
+  Microsoft.VisualStudio.Enterprise 18.13.0 -> 18.13.2 @download.microsoft.com None
+  JRSoftware.InnoSetup 6.7.1 -> 6.7.3 @github.com/jrsoftware None
+  LLVM.LLVM 20.1.8 -> 23.1.7 @github.com/llvm None
+  Microsoft.EdgeWebView2Runtime 158.0.4370.61 -> 159.0.4402.72 @msedge.sf.dl.delivery.mp.microsoft.com None
+  Microsoft.Edge 159.0.4402.55 -> 159.0.4402.70 @download.microsoft.com None
+  sbt.sbt 1.12.12 -> 2.1.4 @github.com/sbt None
+  Microsoft.VCRedist.2013.x64 12.0.40660.0 -> 12.0.40664.0 @download.visualstudio.microsoft.com None
+  Microsoft.AppInstaller 1.26.510.0 -> 1.29.380 @github.com/microsoft None
+  Microsoft.WindowsTerminal 1.23.20211.0 -> 1.25.3551.0 @github.com/microsoft None
+a source that is not there: Exit(2316632082) Some("  winget")
+GitHub.cli: Done { ok: true, reason: None, code: 0, after: "2.108.0", over: false }, 4 steps, last Some(State { phase: Install, got: 15623782.4, total: 15623782.4 })
+SumatraPDF.SumatraPDF: Done { ok: true, reason: None, code: 0, after: "", over: false }, 4 steps
+again: Done { ok: true, reason: Some(Already), code: 2316632107, after: "", over: false }
+as Some("runnervm8z2it\\runneradmin"): Exit(0) "v1.11.510\r\n"
+--- log
+2026-12-27 06:14:29  winget [1, 11, 510] at C:\Users\runneradmin\AppData\Local\Microsoft\WindowsApps\winget.exe
+2026-12-27 06:14:31  updates: Exit(0), 21 rows, 2 s
+2026-12-27 06:14:41  winget upgrade GitHub.cli: Exit(0) in 5 s, drawn: true   nor does it grant any licenses to, third-party packages. | Downloading https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_windows_amd64.msi | ██████████████████████████████  14.9 MB / 14.9 MB | Successfully verified installer hash | Starting package install... | Successfully installed
+2026-12-27 06:14:43  updates: GitHub.cli 2.107.0 -> 2.108.0, None, over: false
+2026-12-27 06:14:44  winget upgrade GitHub.cli: Exit(2316632107) in 2 s, drawn: true  No available upgrade found. | No newer package versions are available from the configured sources.
+2026-12-27 06:14:48  updates: GitHub.cli 2.107.0 -> 2.108.0, Some(UpToDate), over: false
+2026-12-27 06:14:49  winget search: Exit(0), 12 found
+2026-12-27 06:14:49  winget search: Exit(2316632084), 0 found
+2026-12-27 06:14:53  winget install SumatraPDF.SumatraPDF: Exit(0) in 4 s, drawn: true   for, nor does it grant any licenses to, third-party packages. | Downloading https://www.sumatrapdfreader.org/dl/rel/3.6.1/SumatraPDF-3.6.1-64-install.exe | ██████████████████████████████  10.5 MB / 10.5 MB | Successfully verified installer hash | Starting package install... | Successfully installed
+2026-12-27 06:15:00  winget install SumatraPDF.SumatraPDF: Exit(2316632107) in 1 s, drawn: true  Found an existing package already installed. Trying to upgrade the installed package... | No available upgrade found. | No newer package versions are available from the configured sources.
+2026-12-27 06:15:01  winget: runnervm8z2it\runneradmin runs ["--version"]
+
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 32.23s
+
+   Doc-tests sweep_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 1 target failed:
+    `-p sweep-core --test windows`
+
+--- compare.txt (last 53 of 53 lines)
+sweep-cli.exe: 0.85 MB
+== junk
+     1.x 0.35 s, Rust 0.03 s
+OK   junk temp: 17 and 17 items (327.7 and 327.7 MB)
+OK   junk bin: 0 and 0 items (0.0 and 0.0 MB)
+OK   junk thumbs: 15 and 15 items (1.0 and 1.0 MB)
+OK   junk wu: 5 and 5 items (20.3 and 20.3 MB)
+OK   junk dumps: 0 and 0 items (0.0 and 0.0 MB)
+OK   junk logs: 0 and 0 items (0.0 and 0.0 MB)
+OK   junk cache: 4 and 4 items (0.0 and 0.0 MB)
+OK   junk history: 4 and 4 items (0.3 and 0.3 MB)
+OK   junk cookies: 0 and 0 items (0.0 and 0.0 MB)
+== registry
+     1.x 1.78 s, Rust 0.00 s
+OK   registry mru: 1 and 1 items
+OK   registry muicache: 0 and 0 items
+OK   registry apppaths: 0 and 0 items
+OK   registry deadrun: 0 and 0 items
+== drives
+     1.x ['C', 'D'], Rust ['C', 'D']
+     C: 1.x 9.8 s, Rust 1.3 s
+OK   drive C tmp: 16 and 16 items (0.1 and 0.1 MB)
+OK   drive C logs: 3 and 3 items (0.0 and 0.0 MB)
+OK   drive C thumbs: 0 and 0 items (0.0 and 0.0 MB)
+OK   drive C oldwin: 0 and 0 items (0.0 and 0.0 MB)
+== programs
+     1.x 0.6 s, Rust 0.04 s
+OK   installed programs: 58 and 58 items
+DIFF Store apps: 41 and 37 items
+       only 1.x  microsoft.microsoftedge.stable
+       only 1.x  microsoft.windows.narratorquickstart
+       only 1.x  microsoft.windowsfeedbackhub
+       only 1.x  microsoftcorporationii.windowssubsystemforlinux
+DIFF Store icons: 41 and 37 items
+       only 1.x  Microsoft.MicrosoftEdge.Stable c:\program files\windowsapps\microsoft.microsoftedge.stable_159.0.4402.55_neutral__8wekyb3d8bbwe\smalllogo.png
+       only 1.x  Microsoft.Windows.NarratorQuickStart c:\windows\systemapps\microsoft.windows.narratorquickstart_8wekyb3d8bbwe\assets\narratorapplist.targetsize-64_altform-unplated.png
+       only 1.x  Microsoft.WindowsFeedbackHub c:\program files\windowsapps\microsoft.windowsfeedbackhub_1.2512.16303.0_x64__8wekyb3d8bbwe\assets\feedbackhubapplist.targetsize-64_altform-unplated.png
+       only 1.x  MicrosoftCorporationII.WindowsSubsystemForLinux c:\program files\windowsapps\microsoftcorporationii.windowssubsystemforlinux_3.0.5.0_x64__8wekyb3d8bbwe\images\square44x44logo.altform-unplated_targetsize-48.png
+== updates (winget)
+     1.x 7 s, Rust 5 s, winget [1, 11, 510]
+OK   programs to update: 20 and 20 items
+OK   title
+OK   versions
+OK   host
+OK   checksum
+OK   publisher
+OK   notes
+OK   Windows entry
+OK   Store app
+OK   look-alike
+OK   Store only
+OK   search vlc: 12 and 12 items
+differences: 2
