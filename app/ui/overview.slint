@@ -211,7 +211,7 @@ export component OverviewView inherits Rectangle {
     private property <length> inner: root.width - 2 * root.gutter;
     private property <length> top: round(max(250px, min(540px, root.window-height * (root.window-height < 700px ? 0.44 : 0.447))) / 1px) * 1px;
     private property <length> foot: round(max(40px, min(60px, root.window-height * 0.063)) / 1px) * 1px;
-    private property <float> words: root.window-width < 1000px ? 0.465 : root.window-width < 1130px ? 0.42 : 0.40;
+    private property <float> words: root.window-width < 1000px ? 0.50 : root.window-width < 1130px ? 0.44 : 0.40;
     private property <length> number-size: max(70px, min(140px, min(root.window-width * 0.087, root.window-height * 0.144)))
         * (Overview.number.character-count < 4 ? 1 : Overview.number.character-count == 4 ? 0.86 : 0.72);
 
@@ -353,8 +353,11 @@ export component OverviewView inherits Rectangle {
         BoardHead { title: Overview.notes-title; }
         Rectangle {
             vertical-stretch: 1;
-            private property <length> line: min(94px, self.height / max(3, Overview.notes.length));
+            // The last ones give way in a low window: two lines of text need their room
+            private property <int> fit: max(3, min(Overview.notes.length, Math.floor(self.height / 44px)));
+            private property <length> line: min(94px, self.height / self.fit);
             for n[i] in Overview.notes: NoteRow {
+                visible: i < parent.fit;
                 y: i * parent.line;
                 height: parent.line;
                 data: n;

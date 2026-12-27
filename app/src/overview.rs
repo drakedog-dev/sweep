@@ -226,7 +226,15 @@ struct Head {
 fn head(app: &App, stage: Stage, parts: &[Part]) -> Head {
     let w = app.words;
     let ticked: u64 = parts.iter().map(|p| p.ticked).sum();
-    let again = || quiet("look", w.t("Проверить снова", "Check again"), icons::REFRESH_CW);
+    let again = || {
+        let first = app.checked_at.is_empty();
+        let name = if first {
+            w.t("Проверить", "Check")
+        } else {
+            w.t("Проверить снова", "Check again")
+        };
+        quiet("look", name, icons::REFRESH_CW)
+    };
     let clean = || Act { icon: icons::ERASER.into(), ..act("clean", w.t("Очистить", "Clean"), true) };
     let stop = || act("stop", w.t("Остановить", "Stop"), false);
     let mut h = Head {
@@ -347,8 +355,8 @@ fn notes(app: &App) -> Vec<Note> {
         None => w.t("Проверить новые версии программ", "Check for newer versions"),
         Some(0) => w.t("Все программы обновлены", "Every program is up to date"),
         Some(n) => {
-            w.count(n, ["программа ждёт", "программы ждут", "программ ждут"], ["program has", "programs have"])
-                + &w.t(" обновления", " an update")
+            let programs = w.count(n, ["программы", "программ", "программ"], ["program", "programs"]);
+            w.t("Есть для ", "Ready for ") + &programs
         }
     };
     all.push(Note {

@@ -1140,7 +1140,7 @@ fn queue_page(app: &App, q: &Queue) -> View {
         v.say_more = if restart {
             w.t("перезагрузите компьютер, когда будет удобно", "restart the PC when it suits you")
         } else if failed > 0 {
-            w.t("причина видна справа, когда строка выбрана", "choose a row to see the reason on the right")
+            w.t("причина рядом с программой", "the reason stands next to the program")
         } else {
             w.t("всё готово", "all done")
         };
