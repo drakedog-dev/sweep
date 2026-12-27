@@ -382,7 +382,7 @@ pub fn system_page(app: &App) -> View {
     let p = profile(info);
     v.number = match p.class {
         Class::Weak => w.t("Слабый", "Modest"),
-        Class::Mid => w.t("Средний", "Middling"),
+        Class::Mid => w.t("Средний", "Average"),
         Class::Strong => w.t("Мощный", "Fast"),
     };
     v.say = if info.laptop { w.t("ноутбук", "laptop") } else { w.t("компьютер", "PC") };
