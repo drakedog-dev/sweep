@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+import winreg
 from ctypes import wintypes
 from pathlib import Path
 
@@ -202,6 +203,51 @@ def programs(hwnd: int, log: Path) -> None:
     check("Windows does not list them any more", len(gone) == 2 and all("still_listed: false" in g for g in gone), str(gone))
 
 
+def drives(hwnd: int, log: Path) -> None:
+    """The box in front of drive C: off and on again."""
+    chosen = lambda: json.loads((log.parent / "settings.json").read_text("utf-8")).get("searchDrives", {}).get("C")
+    press(hwnd, 100, 244, 1.5)                               # Drives
+    press(hwnd, 355, 88, 1)
+    shot("real-drives-without-c")
+    check("drive C is left out", chosen() is False, str(chosen()))
+    press(hwnd, 100, 131, 1)
+    shot("real-overview-without-c")
+    press(hwnd, 100, 244, 1.5)
+    press(hwnd, 355, 88, 1)
+    shot("real-drives-with-c")
+    check("and is looked at again", chosen() is True, str(chosen()))
+
+
+def registry(hwnd: int) -> None:
+    """A startup entry of a program that is gone, and one that is easy to take for it: cleaned, then put back."""
+    run = winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0,
+                             winreg.KEY_ALL_ACCESS | winreg.KEY_WOW64_64KEY)
+    names = lambda: {winreg.EnumValue(run, n)[0] for n in range(winreg.QueryInfoKey(run)[1])}
+    here = next(Path(os.environ["ProgramFiles"]).glob("*/*.exe")).with_suffix("")
+    winreg.SetValueEx(run, "SweepLook here", 0, winreg.REG_SZ, f"{here} -tray")    # no quotes and no .exe
+    winreg.SetValueEx(run, "SweepLook gone", 0, winreg.REG_SZ, r"C:\Program Files (x86)\Sweep Gone\gone one.exe -tray")
+    press(hwnd, 100, 280, 4)                                 # Leftovers, the registry
+    shot("real-registry-found")
+    press(hwnd, -90, 159, 1.5)                               # Clean
+    shot("real-registry-cleaning")
+    t = time.time()
+    while time.time() - t < 330 and "SweepLook gone" in names():
+        time.sleep(1)
+    time.sleep(6)
+    shot("real-registry-cleaned")
+    check("a dead entry goes, a live one stays", "SweepLook gone" not in names() and "SweepLook here" in names(), f"{here}, {time.time() - t:.0f} s")
+    press(hwnd, -90, 159, 1)                                 # Put back
+    t = time.time()
+    while time.time() - t < 60 and "SweepLook gone" not in names():
+        time.sleep(1)
+    time.sleep(3)
+    shot("real-registry-returned")
+    check("the copy brings it back", {"SweepLook gone", "SweepLook here"} <= names())
+    for name in ("SweepLook gone", "SweepLook here"):
+        if name in names():
+            winreg.DeleteValue(run, name)
+
+
 def guard(hwnd: int, log: Path) -> None:
     press(hwnd, 100, 576, 2)
     press(hwnd, 1183, 305, 4)                                # on
@@ -327,6 +373,8 @@ def main() -> None:
         shot("real-returned")
         press(hwnd, 100, 698, 1.5)
         shot("real-history-full")
+        drives(hwnd, log)
+        registry(hwnd)
         guard(hwnd, log)
         programs(hwnd, log)
         memory(p.pid)
