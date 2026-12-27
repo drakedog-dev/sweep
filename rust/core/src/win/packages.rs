@@ -15,7 +15,7 @@ pub fn list() -> Vec<(String, PathBuf)> {
         }
         // InstalledPath came with Windows 10 2004; before that only the folder object knows the path
         let folder = package.InstalledPath().or_else(|_| package.InstalledLocation()?.Path())?;
-        Ok(Some((package.Id()?.Name()?.to_string(), PathBuf::from(folder.to_string()))))
+        Ok(Some((package.Id()?.Name()?.to_string_lossy(), folder.to_os_string().into())))
     }
 
     // An empty name means the current user
