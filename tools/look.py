@@ -253,6 +253,8 @@ def one_back(hwnd: int, log: Path) -> None:
     last = json.loads((log.parent / "history.json").read_text("utf-8"))
     back = [e for e in last if e["kind"] == "restored"]
     check("one file goes back, the rest stays", len(back) == 1 and back[0].get("n") == 1, str(back))
+    kept = json.loads((log.parent / "settings.json").read_text("utf-8")).get("keep", [])
+    check("and is never touched again", len(kept) == 1 and Path(kept[0]).exists(), str(kept))
 
 
 def drives(hwnd: int, log: Path) -> None:

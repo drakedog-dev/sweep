@@ -45,5 +45,9 @@ mod tests {
         for no in [r"D:\Music\Session 2\old.tmp", r"D:\Other", r"C:\Music\Session"] {
             assert!(!keep.has(Path::new(no)), "{no}");
         }
+        // A whole drive, the way the dialog of Windows gives it
+        let drive = Keep::of(&[r"D:\".into()]);
+        assert!(drive.covers(Path::new(r"D:\")) && drive.covers(Path::new(r"D:\Music\old.tmp")));
+        assert!(!drive.has(Path::new(r"C:\Music\old.tmp")));
     }
 }

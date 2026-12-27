@@ -8,7 +8,7 @@ See every file before it goes, take back a single one, and tell Sweep what it mu
 ### New
 - **Show the files.** Every kind of junk, on the Junk page and on the drives, opens into a list: what would go, where it lies and how much it takes. A search finds a file by its name or folder, and a button shows it in Explorer
 - **Never touch.** A file or a folder from that list, or any folder you choose in Settings, is left alone for good: Sweep does not look into it and takes nothing from it, whatever the rules say. That goes for junk, drives, leftovers of programs and the weekly cleaning alike
-- **One file out of quarantine.** A cleaning in quarantine opens into the same list: tick what should go back, the rest stays where it is
+- **One file out of quarantine.** A cleaning in quarantine opens into the same list: tick what should go back, the rest stays where it is. What was taken back this way is never junk again
 
 ### Better
 - While Windows makes a restore point before a removal, the page says so, and the removal can still be cancelled

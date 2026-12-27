@@ -244,16 +244,28 @@ impl App {
             return;
         }
         let (w, session) = (self.words, session.clone());
+        // Whoever takes a file back does not want it gone again next week
+        let is_wanted = |i: &&Item| copies.contains(&i.copy);
+        let back: Vec<String> = items.iter().flatten().filter(is_wanted).map(|i| i.path.clone()).collect();
         // The overview offers to put the last cleaning back as long as something of it is there
         if items.as_ref().is_some_and(|i| i.len() == copies.len()) {
             self.outcome = None;
         }
         self.work(None, move |pc| {
             let done = pc.restore_some(&session, &copies);
-            later(App::peek_read);
+            let returned = done.as_ref().is_ok_and(|d| d.kept.is_empty());
+            later(move |a| {
+                if returned {
+                    let new = back.into_iter().filter(|p| !a.settings.keep.contains(p)).collect::<Vec<_>>();
+                    a.settings.keep.extend(new);
+                    a.pc.save(&a.settings);
+                }
+                a.peek_read();
+            });
             Some(match done {
                 Ok(back) if back.kept.is_empty() => {
-                    w.t("Возвращено на место: ", "Returned: ") + &w.number(back.items as u64)
+                    let n = w.number(back.items as u64);
+                    w.t("Возвращено и больше не считается мусором: ", "Returned, and never junk again: ") + &n
                 }
                 Ok(back) => w.t("Не удалось вернуть: ", "Left here: ") + &w.number(back.kept.len() as u64),
                 Err(e) => w.t("Не получилось: ", "Did not work: ") + &e.to_string(),
@@ -359,7 +371,10 @@ pub fn page(app: &App, peek: &Peek) -> View {
             text: item.path.clone(),
             pairs: if kept { Vec::new() } else { vec![pair(w.t("Размер", "Size"), w.size(item.bytes))] },
             note: if stored {
-                w.t("Вернётся туда, где был.", "Goes back to where it was.")
+                w.t(
+                    "Вернётся туда, где был, и Sweep больше его не тронет.",
+                    "Goes back to where it was, and Sweep never touches it again.",
+                )
             } else {
                 String::new()
             },
