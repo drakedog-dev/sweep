@@ -291,7 +291,9 @@ def main() -> None:
     check("junk can be cleaned", can_clean(hwnd), f"after {time.time() - t0:.0f} s")
     shot("real-overview")
     memory(p.pid)
-    press(hwnd, 700, 470, 0.5)                               # the pointer over the map and the shares
+    left, top, *_ = rect(hwnd)
+    user32.SetCursorPos(left + 400, top + 505)               # only the pointer over a share, its blocks rise
+    time.sleep(0.7)
     shot("real-pointed")
     for name, y in {"guard": 576, "junk": 208, "drives": 244, "registry": 280, "programs-first": 356, "boot": 504, "privacy": 540, "speed": 612,
                     "system": 648, "history": 698, "quarantine": 734, "settings": 770}.items():
@@ -309,6 +311,7 @@ def main() -> None:
         shot("real-privacy-switched")
         press(hwnd, 920, 439, 3)
         press(hwnd, 100, 131, 1)
+        check("the overview offers to clean", can_clean(hwnd))
         press(hwnd, 347, 286, 0.8)                           # Clean
         shot("real-cleaning")
         t0 = time.time()
