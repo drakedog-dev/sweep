@@ -15,3 +15,7 @@ core/tests/fixtures/** -text
 *.ico   binary
 *.ttf   binary
 *.mp4   binary
+
+# The languages GitHub shows beside the repository: Sweep itself, not the scripts that make its pictures and test it
+tools/**    linguist-vendored
+*.slint     linguist-detectable
