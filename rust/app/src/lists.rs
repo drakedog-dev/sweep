@@ -11,7 +11,7 @@ use sweep_core::regclean::{self, Backup, Found};
 use sweep_core::services::SERVICES;
 use sweep_core::sys;
 
-use crate::pages::{DIM, PLAIN, Pane, View, act, amount, cell, column, day, field, pair, tool};
+use crate::pages::{DIM, LINK, PLAIN, Pane, View, act, amount, cell, column, day, field, pair, tool};
 use crate::pc::{Speed, StartItem, Trace};
 use crate::state::{App, Busy, Tab, Wish, later, list};
 use crate::words::{Lang, Text, Words};
@@ -27,7 +27,8 @@ pub enum Read {
     Boot(Report),
     /// One list for each of the registry categories.
     Registry(Vec<Vec<Found>>),
-    History(Vec<Entry>),
+    /// With what can still be taken back.
+    History(Vec<Entry>, Vec<Session>, Vec<Backup>),
     Quarantine(Vec<Session>),
     Backups(Vec<Backup>),
     Gone(Vec<Trace>),
@@ -124,7 +125,9 @@ impl App {
                 self.overall.registry = Some(errors);
                 l.registry = Some(v);
             }
-            Read::History(v) => l.history = Some(v),
+            Read::History(history, sessions, backups) => {
+                (l.history, l.sessions, l.backups) = (Some(history), Some(sessions), Some(backups));
+            }
             Read::Quarantine(v) => l.sessions = Some(v),
             Read::Backups(v) => l.backups = Some(v),
             Read::Gone(v) => self.more.take_gone(v),
@@ -249,6 +252,13 @@ impl App {
         });
     }
 
+    /// Words in a row that can be pressed.
+    pub fn press_link(&mut self, row: usize) {
+        if self.tab == Tab::Settings {
+            self.set(row);
+        }
+    }
+
     // ---- buttons ----
 
     pub fn list_act(&mut self, id: &str) {
@@ -286,6 +296,22 @@ impl App {
             }
             "to-startup" => self.go("startup"),
             "to-services" => self.go("services"),
+            "history-files" | "history-keys" => {
+                let entry = self.lists.history.as_ref().and_then(|h| h.get(self.chosen));
+                let Some(session) = entry.map(|e| e.session.clone()) else { return };
+                let files = id == "history-files";
+                self.outcome = None;
+                self.work(Some(self.chosen), move |pc| {
+                    Some(if files {
+                        match pc.restore(&session) {
+                            Ok(back) => w.t("Возвращено на место: ", "Returned: ") + &w.number(back.items as u64),
+                            Err(e) => w.t("Не получилось: ", "Did not work: ") + &e.to_string(),
+                        }
+                    } else {
+                        restored(w.0, pc.restore_registry(&session))
+                    })
+                });
+            }
             "registry-back" => {
                 let Some((session, _)) = self.lists.cleaned.take() else { return };
                 self.work(None, move |pc| Some(restored(w.0, pc.restore_registry(&session))));
@@ -423,7 +449,13 @@ pub fn view(app: &App) -> View {
     };
     let w = app.words;
     let idle = app.lists.working.is_none();
-    v.tools.insert(0, tool("look", icons::REFRESH_CW, w.t("Обновить", "Refresh"), idle));
+    // Searching for something is "check", reading a list anew is "refresh"
+    let again = if matches!(app.tab, Tab::Registry | Tab::Gone) {
+        w.t("Проверить снова", "Check again")
+    } else {
+        w.t("Обновить", "Refresh")
+    };
+    v.tools.insert(0, tool("look", icons::REFRESH_CW, again, idle));
     if !idle {
         v.acts.iter_mut().for_each(|a| a.main = false);
     }
@@ -988,7 +1020,7 @@ fn settings_page(app: &App) -> View {
         .enumerate()
         .map(|(n, (name, on))| {
             let cells = match (n, on) {
-                (0, _) => mark(w.t("Русский", "English"), PLAIN),
+                (0, _) => mark(w.t("Русский", "English"), LINK),
                 (_, Some(on)) => list(vec![state(w, on)]),
                 _ => mark(sweep_core::VERSION.into(), DIM),
             };
@@ -1046,15 +1078,38 @@ fn history_page(app: &App) -> View {
         remark: w.t("Список хранится только на этом компьютере", "The list stays on this PC"),
         ..View::default()
     };
+    let time =
+        |e: &Entry| day(w, &e.t).map(|d| format!("{d}, {}", e.t.get(11..16).unwrap_or_default())).unwrap_or_default();
     v.rows = rows
         .iter()
         .map(|e| {
             let (text, icon) = said(app, e);
-            let time =
-                day(w, &e.t).map(|d| format!("{d}, {}", e.t.get(11..16).unwrap_or_default())).unwrap_or_default();
-            Row { icon: icon.into(), cells: list(vec![cell(time, DIM)]), ..row(text, -1) }
+            Row { icon: icon.into(), cells: list(vec![cell(time(e), DIM)]), ..row(text, -1) }
         })
         .collect();
+    v.pane = rows.get(app.chosen).map(|e| {
+        let is_here = |name: &String| !e.session.is_empty() && *name == e.session;
+        let mut acts = Vec::new();
+        if app.lists.sessions.iter().flatten().any(|s| is_here(&s.name)) {
+            acts.push(act("history-files", w.t("Вернуть файлы", "Put the files back"), false));
+        }
+        if app.lists.backups.iter().flatten().any(|b| is_here(&b.session)) {
+            acts.push(act("history-keys", w.t("Вернуть записи реестра", "Return the registry entries"), false));
+        }
+        let note = match e.kind.as_str() {
+            _ if !acts.is_empty() => w.t("Это ещё можно вернуть.", "This can still be taken back."),
+            "clean" | "found" | "drives" => w.t(
+                "Файлов в карантине уже нет: их вернули или место освобождено.",
+                "The files are not in quarantine any more: they went back or the space was freed.",
+            ),
+            "privacy" => w.t("Изменить можно в разделе «Слежка и реклама».", "Change it on the Tracking and ads page."),
+            "startup" => w.t("Изменить можно в разделе «Автозагрузка».", "Change it on the Startup page."),
+            "service" => w.t("Изменить можно в разделе «Службы».", "Change it on the Services page."),
+            _ => String::new(),
+        };
+        let pairs = e.names.iter().map(|n| pair(n.clone(), String::new())).collect();
+        Pane { title: said(app, e).0, text: time(e), pairs, note, acts }
+    });
     v
 }
 

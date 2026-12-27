@@ -94,3 +94,13 @@ pub fn is_open_already() -> bool {
     #[cfg(not(windows))]
     false
 }
+
+/// This thread gives way to everything else: looking through a drive must not make the mouse stutter.
+pub fn give_way() {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+        // SAFETY: the handle of the current thread is always good and needs no closing
+        let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+    }
+}

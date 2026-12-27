@@ -19,7 +19,7 @@ use crate::more::More;
 use crate::pc::{Done, Overall, Part, Pc};
 use crate::wipe::Wipe;
 use crate::words::Words;
-use crate::{Ask, Main, Page, pages};
+use crate::{Act, Ask, Column, Main, Mark, Nav, Page, Pair, Row, Run, Section, Tool, pages};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -130,8 +130,8 @@ pub struct App {
     /// Width of the field of cells in logical pixels.
     pub field: f32,
     pub cells: Rc<VecModel<i32>>,
+    pub shown: Shown,
     timer: slint::Timer,
-    monitor: Monitor,
     /// Number of the last look: an older one that is still on its way out has nothing to say any more.
     look: u64,
     /// The window is closed and only waits for work that must not be cut in half.
@@ -171,7 +171,9 @@ impl App {
             let c = &CATEGORIES[n];
             *settings.junk.get(c.id).unwrap_or(&c.ticked)
         });
+        let cells = Rc::new(VecModel::default());
         let app = Self {
+            shown: Shown::new(ui, &cells),
             ui: ui.as_weak(),
             words: Words(lang),
             settings,
@@ -190,14 +192,12 @@ impl App {
             lists: Lists::default(),
             more: More::default(),
             field: 880.0,
-            cells: Rc::new(VecModel::default()),
+            cells,
             timer: slint::Timer::default(),
-            monitor: Monitor::default(),
             look: 0,
             leaving: false,
             pc,
         };
-        ui.global::<Page>().set_cells(ModelRc::from(Rc::clone(&app.cells)));
         APP.with(|a| *a.borrow_mut() = Some(app));
     }
 
@@ -235,6 +235,11 @@ impl App {
             (self.tab, self.chosen) = (*to, 0);
             self.show();
             self.read(*to);
+            if let Some(ui) = self.ui.upgrade() {
+                // The new page comes up softly
+                ui.global::<Page>().set_fresh(true);
+                slint::Timer::single_shot(Duration::from_millis(1), move || ui.global::<Page>().set_fresh(false));
+            }
         }
     }
 
@@ -264,6 +269,7 @@ impl App {
         self.look += 1;
         let (pc, words, look) = (self.pc.clone(), self.words, self.look);
         std::thread::spawn(move || {
+            crate::win::give_way();
             let tell = |f: Box<dyn FnOnce(&mut Self) + Send>| {
                 later(move |a| {
                     if a.look == look {
@@ -431,21 +437,29 @@ impl App {
         self.show();
     }
 
+    /// Everything on this page is ticked.
+    pub fn all_ticked(&self) -> bool {
+        match self.tab {
+            Tab::Junk => self.ticks.iter().all(|t| *t),
+            _ => self.drives.iter().all(|d| d.ticks.iter().all(|t| *t)),
+        }
+    }
+
     pub fn tick_all(&mut self) {
         if matches!(self.busy, Some(Busy::Cleaning { .. })) {
             return;
         }
         match self.tab {
             Tab::Junk => {
-                let all = self.ticks.iter().all(|t| *t);
+                let all = self.all_ticked();
                 for (t, c) in self.ticks.iter_mut().zip(&CATEGORIES) {
-                    *t = !all || c.ticked;
+                    *t = !all;
                     self.settings.junk.insert(c.id.into(), *t);
                 }
                 self.pc.save(&self.settings);
             }
             Tab::Drives => {
-                let all = self.drives.iter().all(|d| d.ticks.iter().all(|t| *t));
+                let all = self.all_ticked();
                 self.drives.iter_mut().for_each(|d| d.ticks = [!all; ROWS.len()]);
             }
             _ => {}
@@ -613,7 +627,8 @@ impl App {
                 }
             });
         });
-        self.timer.start(slint::TimerMode::Repeated, Duration::from_millis(16), || {
+        // More often than any screen shows pictures: Slint draws only as many as the screen can show
+        self.timer.start(slint::TimerMode::Repeated, Duration::from_millis(7), || {
             with(App::frame);
         });
         self.show();
@@ -781,11 +796,98 @@ impl App {
         }
     }
 
-    /// Every two seconds while the overview is open.
-    pub fn measure(&mut self) {
-        self.load = if matches!(self.pc, Pc::This(_)) { self.monitor.sample() } else { Pc::demo_load() };
-        if let Some(ui) = self.ui.upgrade().filter(|_| self.tab == Tab::Overview) {
-            ui.global::<Page>().set_facts(pages::overview_facts(self));
+    /// The load of the PC, measured somewhere else: asking a sleeping disk can take a second.
+    pub fn take_load(&mut self, load: Load) {
+        self.load = load;
+        if self.tab == Tab::Overview {
+            let facts = pages::overview_facts(self);
+            sync(&self.shown.facts, facts);
+        }
+    }
+}
+
+/// Measures the load every two seconds for as long as the program runs.
+pub fn watch_load(pc: Pc) {
+    std::thread::spawn(move || {
+        let mut monitor = Monitor::default();
+        loop {
+            std::thread::sleep(Duration::from_secs(2));
+            let load = if matches!(pc, Pc::This(_)) { monitor.sample() } else { Pc::demo_load() };
+            later(move |a| a.take_load(load));
+        }
+    });
+}
+
+/// The lists on the screen. They are changed in place, so only what is different is drawn again, and a switch or a cell
+/// glides from its old state to the new one.
+pub struct Shown {
+    pub sections: Rc<VecModel<Section>>,
+    pub below: Rc<VecModel<Section>>,
+    pub tools: Rc<VecModel<Tool>>,
+    pub acts: Rc<VecModel<Act>>,
+    pub marks: Rc<VecModel<Mark>>,
+    pub runs: Rc<VecModel<Run>>,
+    pub columns: Rc<VecModel<Column>>,
+    pub rows: Rc<VecModel<Row>>,
+    pub pairs: Rc<VecModel<Pair>>,
+    pub pane_acts: Rc<VecModel<Act>>,
+    pub facts: Rc<VecModel<Pair>>,
+}
+
+impl Shown {
+    fn new(ui: &Main, cells: &Rc<VecModel<i32>>) -> Self {
+        fn made<T: Clone + 'static>(set: impl FnOnce(ModelRc<T>)) -> Rc<VecModel<T>> {
+            let model = Rc::new(VecModel::default());
+            set(ModelRc::from(Rc::clone(&model)));
+            model
+        }
+        let (page, nav) = (ui.global::<Page>(), ui.global::<Nav>());
+        page.set_cells(ModelRc::from(Rc::clone(cells)));
+        Self {
+            sections: made(|m| nav.set_sections(m)),
+            below: made(|m| nav.set_below(m)),
+            tools: made(|m| page.set_tools(m)),
+            acts: made(|m| page.set_acts(m)),
+            marks: made(|m| page.set_marks(m)),
+            runs: made(|m| page.set_runs(m)),
+            columns: made(|m| page.set_columns(m)),
+            rows: made(|m| page.set_rows(m)),
+            pairs: made(|m| page.set_pane_pairs(m)),
+            pane_acts: made(|m| page.set_pane_acts(m)),
+            facts: made(|m| page.set_facts(m)),
+        }
+    }
+}
+
+/// Whether two things look the same on the screen.
+pub trait Same {
+    fn same(&self, other: &Self) -> bool;
+}
+
+macro_rules! same_when_equal {
+    ($($t:ty),*) => { $(impl Same for $t { fn same(&self, other: &Self) -> bool { self == other } })* };
+}
+same_when_equal!(i32, Section, Tool, Act, Mark, Run, Column, Pair);
+
+impl Same for Row {
+    fn same(&self, other: &Self) -> bool {
+        // The list inside a row is a new one every time, what counts is what stands in it
+        let plain = |r: &Self| (r.tick, r.flip, r.head, r.busy, r.leads, r.icon.clone(), r.name.clone());
+        plain(self) == plain(other) && self.cells.iter().eq(other.cells.iter())
+    }
+}
+
+/// Make the list on the screen the same as `new`, touching only what differs.
+pub fn sync<T: Same + Clone + 'static>(model: &VecModel<T>, new: Vec<T>) {
+    while model.row_count() > new.len() {
+        model.remove(model.row_count() - 1);
+    }
+    let there = model.row_count();
+    for (n, item) in new.into_iter().enumerate() {
+        if n >= there {
+            model.push(item);
+        } else if model.row_data(n).is_some_and(|old| !old.same(&item)) {
+            model.set_row_data(n, item);
         }
     }
 }

@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use slint::winit_030::winit::event::WindowEvent;
@@ -11,7 +12,7 @@ use slint::winit_030::winit::window::Window;
 use slint::winit_030::{EventResult, WinitWindowAccessor};
 use slint::{ComponentHandle, Weak};
 
-use crate::glass::{Fit, Glass, Wall};
+use crate::glass::{Fit, Glass, Pictures, Wall};
 use crate::{Main, Theme};
 
 /// What Windows shows on one screen.
@@ -50,6 +51,7 @@ struct View {
     wall: Arc<Wall>,
     desk: Option<Desk>,
     glass: Option<(Glass, f32)>,
+    pictures: Pictures,
     /// Corner of the window on its screen, as last drawn.
     at: Option<(i32, i32)>,
 }
@@ -61,18 +63,20 @@ thread_local! {
 /// From now on the glass follows the window and the desktop.
 pub fn follow(ui: &Main, light: bool) {
     let wall = Arc::new(Wall::plain([26, 26, 30], light));
-    let view = View { ui: ui.as_weak(), light, wall, desk: None, glass: None, at: None };
+    let view = View { ui: ui.as_weak(), light, wall, desk: None, glass: None, pictures: Pictures::default(), at: None };
     VIEW.with(|v| *v.borrow_mut() = Some(view));
     ui.window().on_winit_window_event(|window, event| {
         match event {
-            WindowEvent::Moved(_) | WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+            // A mouse reports up to a thousand moves a second. Windows asks for a picture only once it has nothing else
+            // to say, so the glass is made there, once for every frame and for the newest place
+            WindowEvent::Moved(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                window.with_winit_window(Window::request_redraw);
+            }
+            WindowEvent::RedrawRequested => {
                 window.with_winit_window(|w| redraw(w, false));
             }
             WindowEvent::Focused(true) => {
-                window.with_winit_window(|w| {
-                    check(w);
-                    redraw(w, false);
-                });
+                window.with_winit_window(check);
             }
             _ => {}
         }
@@ -98,33 +102,41 @@ pub fn set_light(ui: &Main, light: bool) {
         }
     });
     ui.window().with_winit_window(check);
+    // If a look for the old glass was still going on, this one comes after it
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(400), move || {
+        if let Some(ui) = weak.upgrade().filter(|ui| ui.global::<Theme>().get_light() != light) {
+            ui.window().with_winit_window(check);
+        }
+    });
 }
 
-/// Look whether the desktop has another picture now, or the window is on another screen.
+/// Look whether the desktop has another picture now, or the window is on another screen. Asking Windows takes a while,
+/// sometimes a long one, so the window does not wait for it.
 pub fn check(window: &Window) {
+    static ASKING: AtomicBool = AtomicBool::new(false);
     let Some(monitor) = window.current_monitor() else { return };
-    let (at, size) = (monitor.position(), monitor.size());
-    let mut desk = desk_of((at.x, at.y), (size.width, size.height));
-    let new = VIEW.with(|v| {
-        let mut v = v.borrow_mut();
-        let Some(v) = v.as_mut() else { return false };
-        desk.light = v.light;
-        let new = v.desk.as_ref() != Some(&desk);
-        if new {
-            v.desk = Some(desk.clone());
-        }
-        new
-    });
-    if !new {
+    let known = VIEW.with(|v| v.borrow().as_ref().map(|v| (v.desk.clone(), v.light)));
+    let Some((known, light)) = known else { return };
+    if ASKING.swap(true, Ordering::Relaxed) {
         return;
     }
+    let (at, size) = (monitor.position(), monitor.size());
     std::thread::spawn(move || {
-        let (wall, light) = (Arc::new(desk.prepare()), desk.light);
+        let mut desk = desk_of((at.x, at.y), (size.width, size.height));
+        desk.light = light;
+        let new = known.as_ref() != Some(&desk);
+        let wall = new.then(|| Arc::new(desk.prepare()));
+        ASKING.store(false, Ordering::Relaxed);
+        let Some(wall) = wall else { return };
         let _ = slint::invoke_from_event_loop(move || {
             let ui = VIEW.with(|v| {
                 let mut v = v.borrow_mut();
-                let v = v.as_mut().filter(|v| v.desk.as_ref() == Some(&desk))?;
-                v.wall = wall;
+                let v = v.as_mut()?;
+                if v.light != light {
+                    return None; // switched meanwhile, the next look has the right one
+                }
+                (v.wall, v.desk) = (wall, Some(desk));
                 v.ui.upgrade()
             });
             if let Some(ui) = ui {
@@ -160,7 +172,7 @@ fn redraw(window: &Window, always: bool) {
         }
         v.at = Some(at);
         let (glass, _) = v.glass.as_ref()?;
-        Some((v.ui.upgrade()?, glass.draw(&v.wall, at)))
+        Some((v.ui.upgrade()?, glass.draw(&v.wall, at, &mut v.pictures)))
     });
     if let Some((ui, picture)) = picture {
         ui.set_glass(slint::Image::from_rgb8(picture));

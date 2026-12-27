@@ -8,7 +8,8 @@ export struct Cell { text: string, tone: int }
 // width 0 takes the room that is left
 export struct Column { title: string, width: length, right: bool }
 // tick is a box and flip a switch at the end of the row: -1 none, 0 off, 1 on. A head is the name of a group of rows
-export struct Row { tick: int, flip: int, head: bool, busy: bool, icon: string, name: string, cells: [Cell] }
+// leads: the row opens another page
+export struct Row { tick: int, flip: int, head: bool, busy: bool, leads: bool, icon: string, name: string, cells: [Cell] }
 export struct Pair { name: string, value: string }
 export struct Mark { text: string, note: string, at: float }
 
@@ -17,6 +18,9 @@ export struct Run { label: string, first: int, second: int, chosen: bool }
 
 // What the page shows. Every page is the same frame: tools, one big number with a field of cells, a list, a pane, a line below.
 export global Page {
+    // Set for a moment when another page is opened
+    in property <bool> fresh;
+    out property <length> row-height: 36px;
     in property <string> title;
     in property <[Tool]> tools;
 
@@ -84,6 +88,7 @@ component Cells inherits Rectangle {
         width: size;
         height: size;
         border-radius: 3px;
+        animate background { duration: 200ms; }
         background: kind == 1 ? Theme.cell : kind == 2 ? Theme.cell-pale
             : kind == 3 ? Theme.cell.with-alpha(0.32) : kind == 4 ? Theme.cell-pale.with-alpha(0.32)
             : kind == 5 ? Theme.cell-found : kind == 6 ? Theme.cell-found-chosen : Theme.cell-off;
@@ -103,7 +108,7 @@ component Cells inherits Rectangle {
 component Runs inherits Rectangle {
     private property <length> step: (self.width + 14px) / max(1, Page.runs.length);
     private property <length> bar: self.height - 25px;
-    height: 145px;
+    height: 146px;
     for r[n] in Page.runs: Rectangle {
         x: round(n * step / 1px) * 1px;
         width: min(step - 14px, 90px);
@@ -142,7 +147,7 @@ component Runs inherits Rectangle {
 }
 
 component Hero inherits Rectangle {
-    private property <length> picture: Page.runs.length > 0 ? 145px : field.height;
+    private property <length> picture: Page.runs.length > 0 ? 146px : field.height;
     height: 24px + 46px + 18px + self.picture + (Page.marks-room ? 27px : 0px) + 20px;
     HorizontalLayout {
         x: 20px;
@@ -173,8 +178,8 @@ component Hero inherits Rectangle {
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
-            Label { text: Page.say; font-size: 15px; font-weight: 600; height: 22px; }
-            Label { text: Page.say-more; color: Theme.sub; height: 20px; }
+            Label { text: Page.say; font-size: 16px; font-weight: 600; height: 23px; }
+            Label { text: Page.say-more; color: Theme.sub; height: 21px; }
         }
         VerticalLayout {
             alignment: center;
@@ -214,7 +219,7 @@ component Head inherits Rectangle {
         for c in Page.columns: Label {
             text: c.title;
             color: Theme.sub;
-            font-size: 12px;
+            font-size: 13px;
             horizontal-stretch: c.width == 0px ? 1 : 0;
             min-width: c.width;
             max-width: c.width == 0px ? 10000px : c.width;
@@ -236,27 +241,30 @@ component Switch inherits Rectangle {
     border-width: root.on ? 0px : 1px;
     border-color: root.hover ? Theme.ink : Theme.dim;
     opacity: root.busy ? 0.45 : 1;
+    animate background { duration: 150ms; }
     Rectangle {
         x: root.on ? root.width - 13px : 4px;
         width: 9px;
         height: 9px;
         border-radius: 4.5px;
         background: root.on ? Theme.on-primary : Theme.sub;
-        animate x { duration: 140ms; easing: ease-out; }
+        animate x, background { duration: 150ms; easing: ease-out; }
     }
 }
 
 component ListRow inherits Rectangle {
     in property <Row> data;
     in property <int> index;
-    height: 33px;
+    height: Page.row-height;
     border-radius: 5px;
     background: root.data.head ? transparent : Page.chosen-row == root.index ? Theme.chosen : touch.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.quick; }
     accessible-role: list-item;
     accessible-label: root.data.name;
 
     touch := TouchArea {
         enabled: !root.data.head;
+        mouse-cursor: root.data.leads ? pointer : default;
         clicked => { Page.pick(root.index); }
         double-clicked => { if (root.data.tick >= 0) { Page.tick(root.index); } }
     }
@@ -270,12 +278,12 @@ component ListRow inherits Rectangle {
             min-width: Page.columns[0].width;
             max-width: Page.columns[0].width == 0px ? 10000px : Page.columns[0].width;
             if root.data.tick >= 0: Rectangle {
-                width: 15px;
+                width: 16px;
                 Check { on: root.data.tick == 1; hover: box.has-hover; }
                 box := TouchArea {
                     x: -10px;
-                    width: 34px;
-                    height: 33px;
+                    width: 36px;
+                    height: Page.row-height;
                     clicked => { Page.tick(root.index); }
                     accessible-role: checkbox;
                     accessible-label: root.data.name;
@@ -292,8 +300,8 @@ component ListRow inherits Rectangle {
                 text: root.data.name;
                 horizontal-stretch: 1;
                 color: root.data.head ? Theme.sub : Theme.ink;
-                font-size: root.data.head ? 12px : 13px;
-                font-weight: root.data.head ? 600 : 400;
+                font-size: root.data.head ? 13px : 14px;
+                font-weight: root.data.head ? 600 : Theme.weight;
             }
         }
         for c[i] in root.data.cells: Label {
@@ -304,6 +312,10 @@ component ListRow inherits Rectangle {
             max-width: Page.columns[i + 1].width == 0px ? 10000px : Page.columns[i + 1].width;
             horizontal-alignment: Page.columns[i + 1].right ? right : left;
             if c.tone == 3: TouchArea { mouse-cursor: pointer; clicked => { Page.link(root.index, i); } }
+        }
+        if root.data.leads: VerticalLayout {
+            alignment: center;
+            Icon { size: 15px; commands: "M9 18l6-6-6-6"; stroke: touch.has-hover ? Theme.ink : Theme.dim; }
         }
         if root.data.flip >= 0: VerticalLayout {
             alignment: center;
@@ -335,7 +347,7 @@ component Pane inherits Rectangle {
         padding: 18px;
         padding-top: 16px;
         spacing: 6px;
-        Text { text: Page.pane-title; color: Theme.ink; font-size: 14px; font-weight: 600; wrap: word-wrap; vertical-stretch: 0; }
+        Text { text: Page.pane-title; color: Theme.ink; font-size: 15px; font-weight: 600; wrap: word-wrap; vertical-stretch: 0; }
         Text { text: Page.pane-text; color: Theme.sub; wrap: word-wrap; vertical-stretch: 0; }
         if Page.pane-pairs.length > 0: Rectangle {
             vertical-stretch: 0;
@@ -361,12 +373,19 @@ component Pane inherits Rectangle {
 
 export component PageView inherits Rectangle {
     private property <bool> pane: Page.has-pane && Page.pane-open && self.width > 720px;
-    background: Theme.panel;
+    // The colour of the panel is part of the glass, see src/glass.rs
     border-radius: 7px;
     border-width: 1px;
     border-color: Theme.line;
 
-    VerticalLayout {
+    states [
+        fresh when Page.fresh: {
+            content.opacity: 0;
+            out { animate content.opacity { duration: 140ms; easing: ease-out; } }
+        }
+    ]
+
+    content := VerticalLayout {
         padding: 1px;
         Rectangle {
             height: 43px;
@@ -374,7 +393,7 @@ export component PageView inherits Rectangle {
                 padding-left: 15px;
                 padding-right: 10px;
                 spacing: 4px;
-                Label { text: Page.title; font-size: 14px; font-weight: 600; horizontal-stretch: 0; }
+                Label { text: Page.title; font-size: 15px; font-weight: 600; horizontal-stretch: 0; }
                 Rectangle { width: 12px; Line { width: 1px; height: 18px; } }
                 for t in Page.tools: VerticalLayout {
                     alignment: center;
@@ -400,10 +419,10 @@ export component PageView inherits Rectangle {
                 if Page.columns[0].title != "": Head { }
                 Scroll {
                     vertical-stretch: 1;
-                    full-height: Page.rows.length * 33px + 8px;
+                    full-height: Page.rows.length * Page.row-height + 8px;
                     for r[i] in Page.rows: ListRow {
                         x: 6px;
-                        y: 4px + i * 33px;
+                        y: 4px + i * Page.row-height;
                         width: parent.width - 12px;
                         data: r;
                         index: i;
@@ -429,10 +448,10 @@ export component PageView inherits Rectangle {
                 spacing: 20px;
                 for f in Page.facts: HorizontalLayout {
                     spacing: 5px;
-                    if f.name != "": Label { text: f.name; color: Theme.dim; font-size: 12px; }
-                    Label { text: f.value; color: Theme.sub; font-size: 12px; }
+                    if f.name != "": Label { text: f.name; color: Theme.dim; font-size: 13px; }
+                    Label { text: f.value; color: Theme.sub; font-size: 13px; }
                 }
-                Label { text: Page.remark; color: Theme.sub; font-size: 12px; horizontal-stretch: 1; horizontal-alignment: right; }
+                Label { text: Page.remark; color: Theme.sub; font-size: 13px; horizontal-stretch: 1; horizontal-alignment: right; }
                 if with-acts: HorizontalLayout {
                     spacing: 8px;
                     padding-top: 7px;

@@ -350,7 +350,7 @@ impl Pc {
             }
             Tab::Boot => Read::Boot(boot::report()),
             Tab::Registry => Read::Registry(regclean::CATEGORIES.iter().map(|c| regclean::scan(c, &reg)).collect()),
-            Tab::History => Read::History(history::load(ctx)),
+            Tab::History => Read::History(history::load(ctx), quarantine::sessions(ctx), regclean::backups(ctx)),
             Tab::Quarantine => Read::Quarantine(quarantine::sessions(ctx)),
             Tab::Backups => Read::Backups(regclean::backups(ctx)),
             Tab::Gone => {
@@ -675,6 +675,21 @@ fn demo_info() -> pc::Info {
 }
 
 impl Demo {
+    fn sessions(&self, now: i64) -> Vec<quarantine::Session> {
+        let s = |n: usize, days: i64, mb: u64| quarantine::Session {
+            name: if n == 0 { "demo".into() } else { format!("demo {n}") },
+            path: Default::default(),
+            time: now - days * 86400,
+            bytes: mb << 20,
+        };
+        vec![s(0, 0, 7987), s(1, 9, 1240), s(2, 24, 2253)]
+    }
+
+    fn backups(&self, now: i64) -> Vec<Backup> {
+        let b = |n: usize, days: i64, files| Backup { session: format!("demo {n}"), time: now - days * 86400, files };
+        vec![b(3, 0, 5), b(4, 24, 3)]
+    }
+
     fn read(&self, tab: Tab) -> Option<Read> {
         let now = chrono::Local::now().timestamp();
         let entry = |t: &str, kind: &str| Entry { t: t.into(), ..Entry::new(kind) };
@@ -717,27 +732,24 @@ impl Demo {
                 };
                 Read::Registry(self.registry.iter().map(|n| (1..=*n).map(found).collect()).collect())
             }
-            Tab::History => Read::History(vec![
-                Entry { freed: Some(8_375_186_227.0), ..entry("2026-12-27T14:05:09", "found") },
-                Entry { n: Some(3), ..entry("2026-12-20T19:41:00", "updates") },
-                Entry { what: "adid".into(), on: Some(true), ..entry("2026-12-20T19:32:00", "privacy") },
-                Entry { what: "OneDrive".into(), on: Some(false), ..entry("2026-12-14T10:11:00", "startup") },
-                Entry { freed: Some(2_362_232_012.0), ..entry("2026-12-03T14:05:09", "clean") },
-                Entry { n: Some(24), ..entry("2026-12-03T14:01:30", "registry") },
-            ]),
-            Tab::Quarantine => {
-                let s = |days: i64, mb: u64| quarantine::Session {
-                    name: "demo".into(),
-                    path: Default::default(),
-                    time: now - days * 86400,
-                    bytes: mb << 20,
-                };
-                Read::Quarantine(vec![s(0, 7987), s(9, 1240), s(24, 2253)])
-            }
-            Tab::Backups => {
-                let b = |days: i64, files| Backup { session: "demo".into(), time: now - days * 86400, files };
-                Read::Backups(vec![b(0, 5), b(24, 3)])
-            }
+            Tab::History => Read::History(
+                vec![
+                    Entry {
+                        freed: Some(8_375_186_227.0),
+                        session: "demo".into(),
+                        ..entry("2026-12-27T14:05:09", "found")
+                    },
+                    Entry { n: Some(3), ..entry("2026-12-20T19:41:00", "updates") },
+                    Entry { what: "adid".into(), on: Some(true), ..entry("2026-12-20T19:32:00", "privacy") },
+                    Entry { what: "OneDrive".into(), on: Some(false), ..entry("2026-12-14T10:11:00", "startup") },
+                    Entry { freed: Some(2_362_232_012.0), ..entry("2026-12-03T14:05:09", "clean") },
+                    Entry { n: Some(24), ..entry("2026-12-03T14:01:30", "registry") },
+                ],
+                self.sessions(now),
+                self.backups(now),
+            ),
+            Tab::Quarantine => Read::Quarantine(self.sessions(now)),
+            Tab::Backups => Read::Backups(self.backups(now)),
             Tab::Gone => Read::Gone(self.gone.clone()),
             Tab::Builtin => Read::Builtin(self.builtin.clone()),
             Tab::System => Read::System(Box::new(demo_info())),

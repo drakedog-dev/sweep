@@ -344,7 +344,6 @@ pub fn system_page(app: &App) -> View {
         title: w.t("Система", "System"),
         columns: vec![column("", 230.0, false), column("", 0.0, false)],
         columns_of_cells: 1,
-        chosen: Some(app.chosen),
         ..View::default()
     };
     let Some(info) = &app.more.info else {
@@ -422,10 +421,13 @@ pub fn speed_page(app: &App) -> View {
     v.number = w.size(s.memory.free);
     v.say = w.t("памяти свободно", "of memory is free");
     v.say_more = format!("{} {}", w.t("всего", "of"), w.size(s.memory.total));
-    let used = (s.memory.used_percent() as usize * 80).div_ceil(100);
-    // Column after column: what is in use, then what is free
-    v.cells = (0..80).map(|i| if (i % 40) * 2 + i / 40 < used { 1 } else { 0 }).collect();
+    let free = 80 - (s.memory.used_percent() as usize * 80).div_ceil(100).min(80);
+    // Column after column: bright is what the number says, the free memory
+    v.cells = (0..80).map(|i| if (i % 40) * 2 + i / 40 < free { 1 } else { 5 }).collect();
     let busy = working_row(app);
+    if busy.is_none() {
+        v.acts = vec![act("memory", w.t("Освободить память", "Free the memory"), true)];
+    }
     let working = |n: usize| busy == Some(n);
     let flip = |n: usize, name: String, on: bool| Row {
         busy: working(n),
