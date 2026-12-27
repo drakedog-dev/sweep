@@ -110,7 +110,7 @@ Windows 10 or 11, 64-bit. If you have Sweep 1.x, it will offer the update by its
 Sweep is not signed with a certificate yet, so SmartScreen does not know it. Press **More info**, then **Run anyway**. To be sure the file is the one built here, compare its checksum with the one on the release page:
 
 ```powershell
-Get-FileHash .\Sweep-Setup-2.0.0.exe
+Get-FileHash .\Sweep-Setup-2.0.1.exe
 ```
 
 </details>
