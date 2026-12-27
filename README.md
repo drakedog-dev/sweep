@@ -174,7 +174,7 @@ cargo run --release -p sweep-app
 
 `--demo` opens the window with a made-up PC that nothing can harm. On Linux it is the only mode, which is handy for work on the interface. More in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Every release is built from this repository by GitHub Actions. Before it is published, the installer is tried on a real Windows: a fresh start, an update over 1.0.31 with settings and quarantine, and a removal without a trace.
+Every release is built from this repository by GitHub Actions. Before it is published, the installer is tried on a real Windows: a fresh start, an update over 1.0.31 with settings and quarantine, and a clean removal.
 
 ## Code signing policy
 
