@@ -55,6 +55,9 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if !demo && win::is_open_already() {
+        return ExitCode::SUCCESS;
+    }
     let log = pc.clone();
     match run(pc) {
         Ok(()) => ExitCode::SUCCESS,
@@ -102,7 +105,12 @@ fn run(pc: Pc) -> Result<(), slint::PlatformError> {
         }
     });
     ui.on_leave(|| {
-        let _ = slint::quit_event_loop();
+        state::with(App::leave);
+    });
+    // Alt+F4, and Windows itself when it shuts down
+    ui.window().on_close_requested(|| {
+        state::with(App::leave);
+        slint::CloseRequestResponse::KeepWindowShown
     });
 
     ui.show()?;
@@ -126,7 +134,7 @@ fn run(pc: Pc) -> Result<(), slint::PlatformError> {
     load.start(slint::TimerMode::Repeated, Duration::from_secs(2), || {
         state::with(App::measure);
     });
-    slint::run_event_loop()
+    slint::run_event_loop_until_quit()
 }
 
 /// Fonts, and what every press leads to.
