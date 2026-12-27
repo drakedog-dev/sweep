@@ -328,6 +328,7 @@ fn head(app: &App, stage: Stage, parts: &[Part]) -> Head {
             h.caption = w.t("Новых файлов для очистки нет", "There is nothing new to clean");
             h.icon = icons::CIRCLE_CHECK;
         }
+        None if ticked == 0 => h.caption = w.t("Отметьте ниже, что очистить", "Tick below what to clean"),
         None => {}
     }
     h.acts = if ticked > 0 { vec![clean(), again()] } else { vec![again()] };
