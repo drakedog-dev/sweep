@@ -3,12 +3,16 @@ use std::path::Path;
 use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS};
+use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION};
+use windows_sys::Win32::Storage::FileSystem::{WRITE_DAC, WRITE_OWNER};
 use windows_sys::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_ALL_ACCESS, KEY_READ, KEY_SET_VALUE, KEY_WOW64_64KEY, REG_DWORD,
-    REG_EXPAND_SZ, REG_MULTI_SZ, REG_OPTION_NON_VOLATILE, REG_QWORD, REG_SZ, RegCloseKey, RegCreateKeyExW,
-    RegDeleteTreeW, RegDeleteValueW, RegEnumKeyExW, RegEnumValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
+    REG_EXPAND_SZ, REG_MULTI_SZ, REG_OPTION_NON_VOLATILE, REG_OPTION_OPEN_LINK, REG_QWORD, REG_SZ, RegCloseKey,
+    RegCreateKeyExW, RegDeleteTreeW, RegDeleteValueW, RegEnumKeyExW, RegEnumValueW, RegOpenKeyExW, RegQueryValueExW,
+    RegSetKeySecurity, RegSetValueExW,
 };
 
+use super::security::Descriptor;
 use super::{code, narrow, wide};
 use crate::registry::{Registry, Value};
 use crate::sys::run_hidden;
@@ -219,4 +223,40 @@ impl Registry for WindowsRegistry {
     fn import(&self, file: &Path) -> io::Result<()> {
         run_hidden("reg.exe", &["import", &file.to_string_lossy()])
     }
+
+    fn unlock(&self, key: &str) -> io::Result<()> {
+        super::security::allow_taking_ownership()?;
+        unlock(key, 0)
+    }
+}
+
+/// First the owner, because only the owner may always change the rights; then the rights; then everything inside.
+fn unlock(key: &str, depth: u32) -> io::Result<()> {
+    if depth > 64 {
+        return Err(io::Error::other(format!("{key} goes too deep")));
+    }
+    let owner = Descriptor::new("O:BA")?;
+    let rights = Descriptor::new("D:P(A;CI;KA;;;BA)(A;CI;KA;;;SY)")?;
+    for (access, what, descriptor) in
+        [(WRITE_OWNER, OWNER_SECURITY_INFORMATION, &owner), (WRITE_DAC, DACL_SECURITY_INFORMATION, &rights)]
+    {
+        let k = open_itself(key, access)?;
+        // SAFETY: the key is open with the right to do this, the descriptor is a valid one
+        code(unsafe { RegSetKeySecurity(k.0, what, descriptor.0) })?;
+    }
+    drop(open_itself(key, KEY_READ)?);
+    for name in WindowsRegistry.subkeys(key) {
+        unlock(&format!("{key}\\{name}"), depth + 1)?;
+    }
+    Ok(())
+}
+
+/// The key itself, even when it is a link to another one.
+fn open_itself(key: &str, access: u32) -> io::Result<Key> {
+    let (root, path) = split(key)?;
+    let (path, mut out) = (wide(path), null_mut());
+    let access = access | KEY_WOW64_64KEY;
+    // SAFETY: the path ends with a zero, `out` lives through the call
+    code(unsafe { RegOpenKeyExW(root, path.as_ptr(), REG_OPTION_OPEN_LINK, access, &mut out) })?;
+    Ok(Key(out))
 }

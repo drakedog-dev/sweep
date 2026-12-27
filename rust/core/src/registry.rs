@@ -2,7 +2,7 @@
 //!
 //! Keys are written the way people write them: `HKCU\Software\...` or `HKLM\SOFTWARE\...`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
 use std::sync::Mutex;
@@ -50,12 +50,15 @@ pub trait Registry {
     /// Save the key with everything in it to a `.reg` file.
     fn export(&self, key: &str, file: &Path) -> io::Result<()>;
     fn import(&self, file: &Path) -> io::Result<()>;
+    /// Administrators become the owners of a key and of everything in it, and may do anything with it.
+    fn unlock(&self, key: &str) -> io::Result<()>;
 }
 
 /// A registry in memory, for tests and for systems that have none. Names keep their case and are found in any.
 #[derive(Default)]
 pub struct MemoryRegistry {
     keys: Mutex<Keys>,
+    locked: Mutex<BTreeSet<String>>,
 }
 
 /// Lower-case path to the path as written and the values by lower-case name.
@@ -64,6 +67,19 @@ type Keys = BTreeMap<String, (String, BTreeMap<String, (String, Value)>)>;
 impl MemoryRegistry {
     fn keys(&self) -> std::sync::MutexGuard<'_, Keys> {
         self.keys.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn locked(&self) -> std::sync::MutexGuard<'_, BTreeSet<String>> {
+        self.locked.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// From now on the key cannot be saved or deleted, the way some installers protect theirs.
+    pub fn lock(&self, key: &str) {
+        self.locked().insert(key.to_lowercase());
+    }
+
+    fn allowed(&self, key: &str) -> io::Result<()> {
+        if self.locked().contains(&key.to_lowercase()) { Err(io::ErrorKind::PermissionDenied.into()) } else { Ok(()) }
     }
 }
 
@@ -120,6 +136,7 @@ impl Registry for MemoryRegistry {
     }
 
     fn delete_key(&self, key: &str) -> io::Result<()> {
+        self.allowed(key)?;
         let (key, start) = (key.to_lowercase(), key.to_lowercase() + "\\");
         let mut keys = self.keys();
         if !keys.contains_key(&key) {
@@ -130,6 +147,7 @@ impl Registry for MemoryRegistry {
     }
 
     fn export(&self, key: &str, file: &Path) -> io::Result<()> {
+        self.allowed(key)?;
         if !self.key_exists(key) {
             return Err(not_found(key));
         }
@@ -138,6 +156,11 @@ impl Registry for MemoryRegistry {
 
     fn import(&self, file: &Path) -> io::Result<()> {
         std::fs::read_to_string(file).map(|_| ())
+    }
+
+    fn unlock(&self, key: &str) -> io::Result<()> {
+        self.locked().remove(&key.to_lowercase());
+        Ok(())
     }
 }
 

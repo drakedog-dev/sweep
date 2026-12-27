@@ -6,9 +6,14 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use serde_json::{Value, json};
+use sweep_core::host::ThisPc;
+use sweep_core::uninstall::leftovers;
 use sweep_core::winget::updates::Around;
 use sweep_core::winget::{self, Winget};
-use sweep_core::{Ctx, Env, Job, drives, junk, programs, quarantine, regclean, sys};
+use sweep_core::{
+    Ctx, Env, Job, apps, boot, drives, junk, pc, privacy, programs, quarantine, regclean, services, settings, startup,
+    sys, tuning,
+};
 
 const HELP: &str = "sweep-cli [--data FOLDER] COMMAND
 
@@ -19,6 +24,14 @@ const HELP: &str = "sweep-cli [--data FOLDER] COMMAND
   drive LETTER     junk on one drive, with the files
   sessions         quarantine and registry backups
   programs         installed programs and Store apps
+  leftovers        what every installed program would leave behind
+  gone             traces of programs that are not on the PC any more
+  apps             built-in apps that can be removed
+  privacy          tracking and ads: what is switched off
+  services         services that can be switched off
+  startup          what starts with Windows
+  system           what the PC is made of, how strong it is, its speed settings
+  boot             how long Windows starts and what slows it down
   updates          programs with a newer version
   search WORDS     programs in the winget catalogue
   show ID          one package of the catalogue
@@ -93,6 +106,41 @@ fn answer(ctx: &Ctx, args: &[&str]) -> Option<Value> {
         ["programs"] => {
             let reg = sys::registry();
             json!({ "programs": programs::installed(&reg), "store": programs::store_apps(sys::store_packages()), "seconds": took() })
+        }
+        ["leftovers"] => {
+            let (reg, host) = (sys::registry(), ThisPc::new(ctx));
+            let one = |p: &programs::Program| json!({ "key": p.key, "name": p.name, "items": leftovers::of(ctx, &reg, &host, p, &[]) });
+            let rows: Vec<Value> = programs::installed(&reg).iter().map(one).collect();
+            json!({ "rows": rows, "seconds": took() })
+        }
+        ["gone"] => {
+            let reg = sys::registry();
+            json!({ "rows": leftovers::of_gone(ctx, &reg, &ThisPc::new(ctx), &programs::installed(&reg)), "seconds": took() })
+        }
+        ["apps"] => json!({ "rows": apps::present(&sys::registry(), &ThisPc::new(ctx)), "seconds": took() }),
+        ["privacy"] => {
+            let reg = sys::registry();
+            let one =
+                |i: &privacy::Item| json!({ "id": i.id, "name": i.name.en, "off": privacy::is_protected(i, &reg) });
+            json!({ "rows": privacy::ITEMS.iter().map(one).collect::<Vec<_>>(), "seconds": took() })
+        }
+        ["services"] => {
+            let host = ThisPc::new(ctx);
+            let one = |s: &services::Service| json!({ "name": s.name, "on": services::is_enabled(&host, s.name) });
+            json!({ "rows": services::SERVICES.iter().map(one).collect::<Vec<_>>(), "seconds": took() })
+        }
+        ["startup"] => {
+            json!({ "rows": startup::entries(ctx, &sys::registry(), &sys::store_titles()), "seconds": took() })
+        }
+        ["system"] => {
+            let reg = sys::registry();
+            let info = pc::info(&reg);
+            json!({ "info": info, "profile": pc::profile(&info), "effects": tuning::effects(&reg), "power": tuning::power(&reg),
+                    "settings": settings::load(ctx), "seconds": took() })
+        }
+        ["boot"] => {
+            let report = boot::report();
+            json!({ "last": report.last(), "average": report.average(), "verdict": report.verdict(), "report": report, "seconds": took() })
         }
         ["updates"] => {
             let Some(w) = Winget::find(ctx) else { return Some(json!({ "error": "no winget" })) };

@@ -1,0 +1,200 @@
+//! What a program's folders and registry keys may be called, and which folders are never a program's own.
+
+use std::collections::BTreeSet;
+use std::sync::LazyLock;
+
+use regex_lite::Regex;
+
+use crate::Env;
+use crate::programs::Program;
+
+/// Names shared by many products: a folder or key called like this is never removed as a whole.
+#[rustfmt::skip]
+const SHARED: [&str; 86] = [
+    "microsoft", "windows", "common files", "microsoft shared", "windowsapps", "installer", "package cache", "packages",
+    "programs", "temp", "intel", "nvidia", "nvidia corporation", "amd", "realtek", "google", "mozilla", "adobe", "apple",
+    "apple computer inc", "classes", "policies", "wow6432node", "clients", "registeredapplications", "software", "system",
+    "update", "updates", "app", "apps", "tools", "utilities", "games", "users", "public", "default", "data", "cache", "logs",
+    "config", "plugins", "crashdumps", "microsoft corporation", "windows defender", "windows nt", "internet explorer",
+    "windowspowershell", "dotnet", "reference assemblies", "msbuild", "uninstall information", "modifiablewindowsapps",
+    "steamapps", "nuget", "npm", "pip", "python", "java", "desktop", "documents", "downloads", "pictures", "music", "videos",
+    "start menu", "startup", "local", "roaming", "locallow", "appdata", "program files", "program files x86", "programdata",
+    "bin", "x64", "x86", "application", "steam library", "setup", "uninstall", "drivers", "fonts", "help", "office", "server",
+];
+
+/// Lower case, with everything between letters and digits turned into one space.
+pub fn plain(text: &str) -> String {
+    let spaced: String = text.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
+    spaced.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub fn is_shared(name: &str) -> bool {
+    SHARED.contains(&plain(name).as_str())
+}
+
+/// The last part of a path, whichever way its slashes lean.
+pub fn last_part(path: &str) -> &str {
+    path.trim_end_matches(['\\', '/']).rsplit(['\\', '/']).next().unwrap_or_default()
+}
+
+/// Names its folders and keys may carry: the product without version and bitness, the name of its own folder.
+pub fn of(program: &Program) -> BTreeSet<String> {
+    static RUBBISH: LazyLock<[Regex; 4]> = LazyLock::new(|| {
+        [
+            r"\(.*?\)",
+            r"(?i)\b(x64|x86|64-bit|32-bit|64 bit|32 bit|win64|win32)\b",
+            r"(?i)\bv?\d+(\.\d+)+\b",
+            r"\s\d+\s*$",
+        ]
+        .map(|r| Regex::new(r).expect("a valid pattern"))
+    });
+    let mut name = program.name.clone();
+    for pattern in RUBBISH.iter() {
+        name = pattern.replace_all(name.trim(), " ").into_owned();
+    }
+    let name = Some(plain(&name)).filter(|n| !n.is_empty()).unwrap_or_else(|| plain(&program.name));
+    let mut out = BTreeSet::from([name, plain(last_part(&program.location))]);
+    // "Google Chrome" also lives in Google\Chrome
+    for publisher in publishers(program) {
+        let short: Vec<String> = out
+            .iter()
+            .filter_map(|n| n.strip_prefix(&publisher)?.strip_prefix(' '))
+            .filter(|rest| rest.chars().count() > 2)
+            .map(str::to_string)
+            .collect();
+        out.extend(short);
+    }
+    out.retain(|n| {
+        let two_letters = n.split(|c: char| !c.is_alphabetic()).any(|w| w.chars().count() >= 2);
+        n.chars().count() >= 3 && !is_shared(n) && two_letters
+    });
+    out
+}
+
+/// The publisher's folder: its full name and the first word ("Google LLC": `google llc`, `google`).
+pub fn publishers(program: &Program) -> BTreeSet<String> {
+    let full = plain(&program.publisher);
+    let first = full.split(' ').next().unwrap_or_default().to_string();
+    [full, first].into_iter().filter(|p| p.chars().count() >= 3).collect()
+}
+
+/// `path` is `folder` or lies inside it. Case does not matter.
+pub fn is_inside(path: &str, folder: &str) -> bool {
+    let (path, folder) = (path.to_lowercase(), folder.trim_end_matches(['\\', '/']).to_lowercase());
+    !folder.is_empty()
+        && path.strip_prefix(&folder).is_some_and(|rest| rest.is_empty() || rest.starts_with(['\\', '/']))
+}
+
+/// A command line names something inside `folder`.
+pub fn mentions(command: &str, folder: &str) -> bool {
+    let (command, folder) = (command.to_lowercase(), folder.trim_end_matches(['\\', '/']).to_lowercase());
+    let ends = |at: usize| command[at + folder.len()..].chars().next().is_none_or(|c| matches!(c, '\\' | '/' | '"'));
+    !folder.is_empty() && command.match_indices(&folder).any(|(at, _)| ends(at))
+}
+
+/// A folder that may belong to one program: never a drive, a Windows or user folder, or a place where many programs live.
+pub fn may_be_own_folder(env: &Env, path: &str) -> bool {
+    let normal = |p: &str| p.split(['\\', '/']).filter(|x| !x.is_empty()).collect::<Vec<_>>().join("\\").to_lowercase();
+    let path = normal(path);
+    let parts: Vec<&str> = path.split('\\').collect();
+    if parts.len() < 2 || parts.contains(&"..") || (parts.len() == 3 && parts[1] == "users") {
+        return false;
+    }
+    let drive = parts[0];
+    let system = ["users", "program files", "program files (x86)", "programdata", "windows"];
+    if system.iter().any(|s| path == format!("{drive}\\{s}")) || is_shared(parts[parts.len() - 1]) {
+        return false;
+    }
+    let windows = normal(&env.windows.to_string_lossy());
+    let places = env.program_places().into_iter().chain([env.user.clone(), env.temp.clone()]);
+    !is_inside(&path, &windows) && !places.map(|p| normal(&p.to_string_lossy())).any(|p| is_inside(&p, &path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn program(name: &str, publisher: &str, location: &str) -> Program {
+        Program { name: name.into(), publisher: publisher.into(), location: location.into(), ..Program::default() }
+    }
+
+    #[test]
+    fn names_of_a_program() {
+        for (name, publisher, location, expected) in [
+            ("7-Zip 24.08 (x64)", "Igor Pavlov", r"C:\Program Files\7-Zip\", vec!["7 zip"]),
+            (
+                "Google Chrome",
+                "Google LLC",
+                r"C:\Program Files\Google\Chrome\Application",
+                vec!["chrome", "google chrome"],
+            ),
+            ("WinRAR 7.11 (64-разрядная)", "win.rar GmbH", "", vec!["winrar"]),
+            ("Яндекс", "ООО «ЯНДЕКС»", r"C:\Users\a\AppData\Local\Yandex\YandexBrowser\Application", vec!["яндекс"]),
+            ("Python 3.12.10 (64-bit)", "Python Software Foundation", "", vec![]),
+            ("Java 8 Update 401", "Oracle", "", vec!["java 8 update"]),
+            (
+                "NVIDIA App 11.0.5.245",
+                "NVIDIA Corporation",
+                r"C:\Program Files\NVIDIA Corporation\NVIDIA app",
+                vec!["nvidia app"],
+            ),
+            ("X 2", "", "", vec![]),
+        ] {
+            assert_eq!(of(&program(name, publisher, location)).into_iter().collect::<Vec<_>>(), expected, "{name}");
+        }
+        assert!(publishers(&program("a", "Google LLC", "")).contains("google"));
+    }
+
+    #[test]
+    fn paths_and_commands() {
+        assert!(is_inside(r"C:\Program Files\App\x.exe", r"c:\program files\app\"));
+        assert!(is_inside(r"C:\App", r"C:\App") && !is_inside(r"C:\App2\x.exe", r"C:\App") && !is_inside(r"C:\x", ""));
+        assert!(mentions(r#""C:\App\x.exe" -tray"#, r"C:\App") && mentions(r"rundll32 C:\APP\a.dll,Run", r"C:\App"));
+        assert!(!mentions(r#""C:\App 2\x.exe""#, r"C:\App") && !mentions("anything", ""));
+    }
+
+    #[test]
+    fn folders_that_are_nobodys() {
+        let windows_pc = Env {
+            local_app_data: r"C:\Users\Ann\AppData\Local".into(),
+            app_data: r"C:\Users\Ann\AppData\Roaming".into(),
+            program_data: r"C:\ProgramData".into(),
+            windows: r"C:\Windows".into(),
+            temp: r"C:\Users\Ann\AppData\Local\Temp".into(),
+            user: r"C:\Users\Ann".into(),
+            program_files: vec![r"C:\Program Files".into(), r"D:\Programs".into()],
+        };
+        for no in [
+            r"C:\",
+            "C:",
+            "",
+            r"C:\Windows",
+            r"C:\Windows\System32",
+            r"C:\Windows\SysWOW64\App",
+            r"C:\Users",
+            r"C:\Users\Ann",
+            r"C:\Users\Bob\",
+            r"C:\Users\Ann\AppData",
+            r"C:\Users\Ann\AppData\Local",
+            r"C:\Users\Ann\Desktop",
+            r"C:\Program Files",
+            r"C:\Program Files (x86)",
+            r"C:\Program Files\Common Files",
+            r"C:\Program Files\Google",
+            r"D:\Programs",
+            r"D:\Games",
+            r"C:\App\..\Windows",
+        ] {
+            assert!(!may_be_own_folder(&windows_pc, no), "{no}");
+        }
+        for yes in [
+            r"C:\Program Files\7-Zip",
+            r"C:\Program Files\Google\Chrome",
+            r"D:\Games\Quake",
+            r"C:\Users\Ann\AppData\Local\Discord",
+            r"C:\SweepTestApp",
+        ] {
+            assert!(may_be_own_folder(&windows_pc, yes), "{yes}");
+        }
+    }
+}

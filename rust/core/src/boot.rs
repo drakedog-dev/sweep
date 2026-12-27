@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, Local};
 use serde::Serialize;
 
+use crate::host::unescaped;
 use crate::sys;
 
 const LOG: &str = "Microsoft-Windows-Diagnostics-Performance/Operational";
@@ -41,7 +42,10 @@ impl Event {
         for part in xml.split("<Data Name=").skip(1) {
             let Some((name, rest)) = part.split_once('>') else { continue };
             let text = rest.split_once('<').map_or("", |(text, _)| text);
-            data.insert(name.trim_end_matches('/').trim_matches(['\'', '"']).to_string(), plain(text));
+            data.insert(
+                name.trim_end_matches('/').trim_matches(['\'', '"']).to_string(),
+                unescaped(text).trim().to_string(),
+            );
         }
         Some(Self { id, time: DateTime::parse_from_rfc3339(time).ok()?.into(), data })
     }
@@ -65,11 +69,6 @@ impl Event {
             _ => return None,
         })
     }
-}
-
-fn plain(text: &str) -> String {
-    let text = text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'");
-    text.replace("&amp;", "&").trim().to_string()
 }
 
 /// One start of Windows, in seconds.

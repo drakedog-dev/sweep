@@ -36,6 +36,17 @@ impl Volume {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Process {
+    pub id: u32,
+    /// `firefox.exe`
+    pub name: String,
+    /// Empty when Windows does not tell, for its own processes.
+    pub path: String,
+    /// When it started, on the clock of [`now`].
+    pub started: u64,
+}
+
 /// How a program in a hidden console ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Drawn {
@@ -62,6 +73,11 @@ per_system! {
     pub fn process_names() -> HashSet<String> = crate::win::process::names, else HashSet::new();
     /// Full paths of running programs, lower case.
     pub fn process_paths() -> Vec<String> = crate::win::process::paths, else Vec::new();
+    pub fn processes() -> Vec<Process> = crate::win::process::all, else Vec::new();
+    /// Ask the windows of these processes to close, the way the cross in the corner does.
+    pub fn close_windows(processes: &[u32]) -> () = crate::win::process::close_windows, else ();
+    /// End a process at once.
+    pub fn end_process(id: u32) -> io::Result<()> = crate::win::process::end, else Err(io::ErrorKind::Unsupported.into());
     /// Name and folder of the user's apps from Microsoft Store.
     pub fn store_packages() -> Vec<(String, PathBuf)> = crate::win::packages::list, else Vec::new();
     /// The user's apps from Microsoft Store: family name (`SpotifyAB.SpotifyMusic_zpdnekdrzrea0`) and title.
@@ -116,6 +132,88 @@ per_system! {
     pub fn ansi_text(bytes: &[u8]) -> String = crate::win::ansi_text, else String::from_utf8_lossy(bytes).into_owned();
     /// `%SystemRoot%\x` with the variables filled in.
     pub fn expand_vars(text: &str) -> String = crate::win::expand_vars, else text.to_string();
+}
+
+/// Now, in the units of Windows: 100 ns since 1601.
+pub fn now() -> u64 {
+    let since_1970 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    since_1970.as_nanos() as u64 / 100 + 116_444_736_000_000_000
+}
+
+/// A program started by [`start`].
+pub struct Started {
+    #[cfg(any(windows, feature = "wincheck"))]
+    process: crate::win::Handle,
+}
+
+impl Started {
+    /// `None` while it runs.
+    pub fn exit_code(&self) -> Option<u32> {
+        #[cfg(any(windows, feature = "wincheck"))]
+        return crate::win::process::exit_code(&self.process);
+        #[cfg(not(any(windows, feature = "wincheck")))]
+        Some(0)
+    }
+}
+
+/// Start a command line as it is, with its own window.
+pub fn start(command: &str) -> io::Result<Started> {
+    #[cfg(any(windows, feature = "wincheck"))]
+    return Ok(Started { process: crate::win::process::start(command)? });
+    #[cfg(not(any(windows, feature = "wincheck")))]
+    {
+        let _ = command;
+        Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+/// Windows deletes the file, or the folder with everything in it, at the next restart. Links are deleted, never followed.
+pub fn delete_after_restart(path: &Path) -> io::Result<()> {
+    #[cfg(any(windows, feature = "wincheck"))]
+    {
+        let mut inside = Vec::new();
+        crate::fsx::walk(path, &mut |p, _| {
+            inside.push(p.to_path_buf());
+            true
+        });
+        // walk shows a folder before what is in it, so backwards every folder is empty when its turn comes
+        for p in inside.iter().rev() {
+            crate::win::disk::delete_at_restart(p)?;
+        }
+        crate::win::disk::delete_at_restart(path)
+    }
+    #[cfg(not(any(windows, feature = "wincheck")))]
+    {
+        let _ = path;
+        Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+const SESSION_MANAGER: &str = r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager";
+
+/// Take back what [`delete_after_restart`] arranged for `path`. Returns whether there was anything to take back.
+pub fn keep_after_restart(reg: &impl Registry, path: &Path) -> io::Result<bool> {
+    let name = "PendingFileRenameOperations";
+    let Some(Value::Multi(mut list)) = reg.value(SESSION_MANAGER, name) else { return Ok(false) };
+    if list.len() % 2 == 1 {
+        list.push(String::new()); // pairs of "what" and "where to"; the last empty line is not kept by the reader
+    }
+    let folder = path.to_string_lossy().trim_end_matches('\\').to_lowercase();
+    let is_ours = |pair: &[String]| {
+        let what = pair[0].strip_prefix(r"\??\").unwrap_or(&pair[0]).to_lowercase();
+        let inside = what.strip_prefix(&folder).is_some_and(|rest| rest.is_empty() || rest.starts_with(['\\', '/']));
+        inside && pair[1].is_empty()
+    };
+    let left: Vec<String> = list.chunks(2).filter(|p| !is_ours(p)).flatten().cloned().collect();
+    if left.len() == list.len() {
+        return Ok(false);
+    }
+    if left.is_empty() {
+        reg.delete_value(SESSION_MANAGER, name)?;
+    } else {
+        reg.set(SESSION_MANAGER, name, &Value::Multi(left))?;
+    }
+    Ok(true)
 }
 
 /// The registry of this PC. Elsewhere it is empty and refuses changes.
@@ -269,8 +367,9 @@ pub fn create_admins_folder(folder: &Path) -> io::Result<()> {
 /// Files Windows will replace or delete at the next restart: an update or an installer finishing its work.
 /// Lower case, without the `\??\` prefix.
 pub fn pending_renames(reg: &impl Registry) -> HashSet<String> {
-    let key = r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager";
-    let Some(Value::Multi(list)) = reg.value(key, "PendingFileRenameOperations") else { return HashSet::new() };
+    let Some(Value::Multi(list)) = reg.value(SESSION_MANAGER, "PendingFileRenameOperations") else {
+        return HashSet::new();
+    };
     list.iter()
         .map(|v| v.trim().trim_start_matches(['!', '*', '1', '2']))
         .map(|v| v.strip_prefix(r"\??\").unwrap_or(v).trim_end_matches('\\').to_lowercase())
@@ -339,6 +438,22 @@ mod tests {
         assert_eq!(decode_text("\u{feff}Имя".as_bytes()), "Имя");
         assert_eq!(decode_text(b"a\xFFb"), "a\u{fffd}b");
         assert_eq!(decode_text(&[]), "");
+    }
+
+    #[test]
+    fn a_deletion_at_restart_can_be_taken_back() {
+        let r = crate::registry::MemoryRegistry::default();
+        let list = |r: &crate::registry::MemoryRegistry| r.value(SESSION_MANAGER, "PendingFileRenameOperations");
+        assert!(!keep_after_restart(&r, Path::new(r"C:\App")).unwrap());
+        let lines =
+            [r"\??\C:\App\a.dll", "", r"\??\C:\App2\b.dll", "", r"\??\C:\App\new", r"!\??\C:\App\old", r"\??\c:\APP"];
+        let lines = Value::Multi(lines.map(String::from).into());
+        r.set(SESSION_MANAGER, "PendingFileRenameOperations", &lines).unwrap();
+        assert!(keep_after_restart(&r, Path::new(r"C:\App")).unwrap());
+        let left = [r"\??\C:\App2\b.dll", "", r"\??\C:\App\new", r"!\??\C:\App\old"];
+        assert_eq!(list(&r), Some(Value::Multi(left.map(String::from).into())), "an update's own work stays");
+        assert!(!keep_after_restart(&r, Path::new(r"C:\App")).unwrap());
+        assert!(keep_after_restart(&r, Path::new(r"C:\App2")).unwrap());
     }
 
     #[test]
