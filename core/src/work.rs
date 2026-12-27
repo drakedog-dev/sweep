@@ -1,4 +1,5 @@
-//! What people make themselves: projects and documents. None of it is junk, wherever it lies and whatever it is called.
+//! What people make themselves: projects, documents, recordings, saved games, bookmarks. None of it is junk, wherever it
+//! lies and whatever it is called.
 
 use std::path::Path;
 
@@ -63,6 +64,18 @@ const DOCUMENTS: [&str; 41] = [
     "odp", "vsdx", "mpp", "accdb", "mdb", "one", "psd", "psb", "ai", "indd", "cdr", "xcf", "kra", "clip", "afphoto",
     "afdesign", "afpub", "fig", "sketch", "blend", "dwg", "rvt", "skp", "flp", "als", "cpr",
 ];
+/// Recordings, saved games, mail, keys: a program may bring some of them, but they may as well be the user's.
+#[rustfmt::skip]
+const PERSONAL_FILES: [&str; 32] = [
+    "mp4", "mov", "mkv", "avi", "wmv", "webm", "flac", "m4a", "aup3", "heic", "raw", "cr2", "cr3", "nef", "arw", "dng", "sav",
+    "save", "savegame", "ess", "fos", "rpgsave", "wld", "pst", "ost", "eml", "kdbx", "kdb", "ppk", "gpg", "ovpn", "epub",
+];
+#[rustfmt::skip]
+const PERSONAL: [&str; 22] = [
+    "saves", "save", "savegame", "savegames", "saved games", "worlds", "screenshots", "recordings", "captures", "projects",
+    "my projects", "workspace", "workspaces", "notes", "userdata", "user data", "tdata", "bookmarks", "places.sqlite",
+    "logins.json", "key4.db", "wallet.dat",
+];
 /// How deep the signs of a project are looked for: repositories lie near the top.
 const DEPTH: usize = 3;
 
@@ -113,31 +126,39 @@ pub fn is_personal(folder: &Path) -> bool {
     folder.iter().any(|part| personal(&part.to_string_lossy().to_lowercase()))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What the most precious thing in a folder is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Inside {
     Nothing,
-    /// Documents, or files that both projects and finished programs have.
+    /// Something that the user may have made or a program may have brought: only the user knows.
     Perhaps,
+    /// Documents, or files that both projects and finished programs have at the top.
+    Documents,
     Project,
 }
 
-/// Is there anybody's work in this folder, or is this file a document?
+/// Is there anybody's work in this folder, or is this file somebody's?
 pub fn inside(path: &Path) -> Inside {
+    let one = |name: &str| match name {
+        _ if is_document(name) => Inside::Documents,
+        _ if PERSONAL_FILES.contains(&extension(name)) => Inside::Perhaps,
+        _ => Inside::Nothing,
+    };
     if !path.is_dir() {
-        return if is_document(&lower(path)) { Inside::Perhaps } else { Inside::Nothing };
+        return one(&lower(path));
     }
     let top = path.components().count();
     let mut found = Inside::Nothing;
     fsx::walk(path, &mut |p, md| {
         let (name, depth) = (lower(p), p.components().count() - top);
-        if depth <= DEPTH && is_project(&name) {
-            found = Inside::Project;
-        }
-        if found == Inside::Nothing
-            && (depth == 1 && MANIFESTS.contains(&name.as_str()) || md.is_file() && is_document(&name))
-        {
-            found = Inside::Perhaps;
-        }
+        let this = match name.as_str() {
+            _ if depth <= DEPTH && is_project(&name) => Inside::Project,
+            n if depth == 1 && MANIFESTS.contains(&n) => Inside::Documents,
+            n if depth <= DEPTH && PERSONAL.contains(&n) => Inside::Perhaps,
+            n if md.is_file() => one(n),
+            _ => Inside::Nothing,
+        };
+        found = found.max(this);
         // Packages of others bring the settings of their editors along
         found != Inside::Project && name != "node_modules"
     });
@@ -164,6 +185,11 @@ mod tests {
             assert_eq!(inside_with(file), Inside::Project, "{file}");
         }
         for file in ["package.json", "Makefile", "saved/Report.DOCX", "a/b/c/d/e/scheme.dwg"] {
+            assert_eq!(inside_with(file), Inside::Documents, "{file}");
+        }
+        for file in
+            ["Movies/game 12.mp4", "saves/1.dat", "a/b/c/d/world.sav", "User Data/Default/x", "Profiles/a/key4.db"]
+        {
             assert_eq!(inside_with(file), Inside::Perhaps, "{file}");
         }
         for file in [
@@ -182,7 +208,7 @@ mod tests {
     fn a_single_file() {
         let t = tempfile::tempdir().unwrap();
         for (name, expected) in
-            [("Plan.xlsx", Inside::Perhaps), ("x.tmp", Inside::Nothing), ("no.docx", Inside::Perhaps)]
+            [("Plan.xlsx", Inside::Documents), ("x.tmp", Inside::Nothing), ("film.MP4", Inside::Perhaps)]
         {
             fs::write(t.path().join(name), "x").unwrap();
             assert_eq!(inside(&t.path().join(name)), expected, "{name}");

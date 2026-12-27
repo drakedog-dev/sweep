@@ -203,6 +203,25 @@ def programs(hwnd: int, log: Path) -> None:
     check("Windows does not list them any more", len(gone) == 2 and all("still_listed: false" in g for g in gone), str(gone))
 
 
+def yours() -> tuple[list[Path], list[Path]]:
+    """Things of the user in all the places where Sweep cleans, a year old, and some real junk next to them."""
+    home, temp = Path.home(), Path(os.environ["TEMP"])
+    keep = [
+        home / "Documents/SweepLook/measurements.log", home / "Documents/SweepLook/raw data.tmp", home / "Documents/SweepLook/Plan.docx",
+        home / "Desktop/SweepLook/.git/HEAD", home / "Desktop/SweepLook/old.tmp", home / "Downloads/SweepLook/App.sln", home / "Downloads/SweepLook/x.tmp",
+        temp / "SweepLook project/.vscode/settings.json", temp / "SweepLook project/main.py", temp / "SweepLook.docx",
+        Path("C:/SweepLook/site/package.json"), Path("C:/SweepLook/site/old.log"), Path("C:/SweepLook/site/build/old.tmp"),
+    ]
+    junk = [temp / "SweepLook.tmp", temp / "SweepLook installer/data.cab", Path("C:/SweepLook/old.tmp"), Path("C:/SweepLook/old.log")]
+    old = time.time() - 365 * 86400
+    for file in keep + junk:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(str(file), "utf-8")
+    for file in keep + junk:
+        os.utime(file, (old, old))
+    return keep, junk
+
+
 def drives(hwnd: int, log: Path) -> None:
     """The box in front of drive C: off and on again."""
     chosen = lambda: json.loads((log.parent / "settings.json").read_text("utf-8")).get("searchDrives", {}).get("C")
@@ -328,6 +347,7 @@ def main() -> None:
     press(hwnd, -24, 31, 1)
     check("the cross closes it", p.poll() is not None)
 
+    keep, junk = yours()
     p, hwnd = start()
     time.sleep(1.5)
     shot("real-terms")
@@ -367,6 +387,8 @@ def main() -> None:
         while time.time() - t0 < 120 and not can_clean(hwnd):
             time.sleep(1)
         shot("real-stored")
+        check("nothing of the user is gone", all(f.exists() and f.read_text("utf-8") == str(f) for f in keep), str([str(f) for f in keep if not f.exists()]))
+        print("      junk that is still there:", [str(f) for f in junk if f.exists()] or "none")
         press(hwnd, 100, 728, 2)
         shot("real-quarantine-full")
         press(hwnd, 100, 133, 1)
@@ -385,6 +407,7 @@ def main() -> None:
         kinds = [(e["kind"], e.get("on")) for e in json.loads((log.parent / "history.json").read_text("utf-8"))]
         check("a switch went off and on again", ("privacy", True) in kinds and ("privacy", False) in kinds, str(kinds))
         check("the files went back", ("restored", None) in kinds)
+        check("and in the end nothing of the user is gone either", all(f.exists() for f in keep))
         print("      left in quarantine:", [x.name for x in (log.parent / "Quarantine").iterdir()] or "nothing")
     check("it is still alive", p.poll() is None)
     p.kill()

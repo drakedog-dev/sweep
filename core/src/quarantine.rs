@@ -10,7 +10,8 @@ use std::time::{Duration, SystemTime};
 
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone};
 
-use crate::{Ctx, Job, fsx};
+use crate::uninstall::names::is_inside;
+use crate::{Ctx, Job, fsx, work};
 
 const STAMP: &str = "%Y%m%d_%H%M%S";
 
@@ -54,6 +55,31 @@ pub fn session_time(name: &str) -> Option<DateTime<Local>> {
     Local.from_local_datetime(&time).earliest()
 }
 
+/// The last look before something is moved or deleted, whoever has chosen it and why: the places where Windows, programs
+/// and the user keep everything never go, no folder goes from among the user's own files, and no document goes at all.
+pub(crate) fn must_stay(ctx: &Ctx, item: &Path) -> Option<&'static str> {
+    let text = |p: &Path| p.to_string_lossy().into_owned();
+    let (env, path) = (&ctx.env, text(item));
+    let holds = |place: &Path| !place.as_os_str().is_empty() && is_inside(&text(place), &path);
+    let users = env.user.parent().unwrap_or(&env.user);
+    let places = env.program_places().into_iter().chain([users.into(), env.windows.clone(), env.temp.clone()]);
+    if item.file_name().is_none()
+        || item.parent().is_none_or(|p| p == users)
+        || places.chain([ctx.dirs.root.clone()]).any(|p| holds(&p))
+    {
+        return Some("a place where everything lies");
+    }
+    if env.personal.iter().any(|p| holds(p)) {
+        return Some("a folder of the user");
+    }
+    // Some have made the home folder itself their desktop: then everything would lie on it
+    let own = |p: &&PathBuf| !p.as_os_str().is_empty() && !is_inside(&text(&env.user), &text(p));
+    if item.is_dir() && env.personal.iter().filter(own).any(|p| is_inside(&path, &text(p))) {
+        return Some("a folder among the user's files");
+    }
+    (!item.is_dir() && work::inside(item) == work::Inside::Documents).then_some("a document")
+}
+
 /// Move the items into `session`, into its folder `bucket`.
 pub fn stash(ctx: &Ctx, session: &str, bucket: &str, items: &[PathBuf], job: &Job) -> io::Result<Moved> {
     let mut done = Moved::default();
@@ -71,6 +97,11 @@ pub fn stash(ctx: &Ctx, session: &str, bucket: &str, items: &[PathBuf], job: &Jo
         job.step(bucket, n as u64, items.len() as u64);
         if fs::symlink_metadata(item).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
             continue; // somebody has cleaned it meanwhile
+        }
+        if let Some(why) = must_stay(ctx, item) {
+            ctx.log(&format!("quarantine: {} stays, it is {why}", item.display()));
+            done.skipped += 1;
+            continue;
         }
         let bytes = fsx::size(item);
         let name = item.file_name().unwrap_or_default().to_string_lossy();
@@ -94,6 +125,9 @@ pub fn stash(ctx: &Ctx, session: &str, bucket: &str, items: &[PathBuf], job: &Jo
 /// Copy a folder or a file that cannot be moved now because it is open. Fails, and leaves nothing behind, when not
 /// everything can be read.
 pub fn stash_copy(ctx: &Ctx, session: &str, bucket: &str, item: &Path) -> io::Result<()> {
+    if let Some(why) = must_stay(ctx, item) {
+        return Err(io::Error::other(why));
+    }
     let home = ctx.dirs.quarantine.join(session);
     let folder = home.join(bucket);
     fs::create_dir_all(&folder)?;

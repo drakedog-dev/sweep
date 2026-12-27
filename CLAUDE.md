@@ -1,13 +1,12 @@
 # Sweep: working notes for Claude
 
 Sweep is a free, open-source (MIT) Windows 10/11 cleaner: Rust, window in Slint, everything drawn by the processor.
-Maintainer: Alex (Drakedog), GitHub `drakedog-dev`. Version 1.x (Python, PySide6) lives in the branch `1.x` and gets no new work.
+Repository: `drakedog-dev/sweep`. Version 1.x (Python, PySide6) lives in the branch `1.x` and gets no new work.
 
-## Talking to the maintainer
+## Words
 
-- Reply in Russian. Be direct and concrete; give copy-paste-ready results.
-- No em dashes in any text written for him or for users (interface, README, changelog, messages).
-- Everything on GitHub is in English only; the interface is in Russian and English.
+- Everything on GitHub is in English only, the interface is in Russian and English. No em dashes in any of it.
+- No names, no real e-mail addresses and no links to chats, in files, commits and releases alike. The repository is public.
 
 ## Rules for every change
 
@@ -17,7 +16,7 @@ Maintainer: Alex (Drakedog), GitHub `drakedog-dev`. Version 1.x (Python, PySide6
 - No telemetry. A new network connection must be described in `PRIVACY.md` and in the first question of the window
   (`ask_for_terms` in `app/src/state.rs`), and `TERMS` there is raised so users are asked again.
 - Never touch Windows activation or licensing.
-- No Russian programs and no little-known browsers in the catalogue (`core/src/catalog.rs`): the maintainer's decision.
+- No Russian programs and no little-known browsers in the catalogue (`core/src/catalog.rs`).
 - Two looks only, black and white, no accent colours and no pictures of our own: the glass takes the user's wallpaper.
 - Words are written in both languages next to each other, `w.t("Очистить", "Clean")`.
 - Every call to Windows has an answer in the made-up PC (`app/src/pc/`).
@@ -33,9 +32,9 @@ Maintainer: Alex (Drakedog), GitHub `drakedog-dev`. Version 1.x (Python, PySide6
   pages), `model.slint` (what pages show), `theme.slint`. `app/src/pages.rs` fills them; `FAMILIES` are pages with tabs.
 - `app/src/glass.rs`, `wall.rs`: the glass. `relief.rs`: the map of 78 blocks, ray-marched once for the size at hand and
   then put together from sprites; `overview.rs` decides what every block shows.
-- `installed.rs` removal in six steps, `market.rs` updates, installs and their queue, `watch.rs` Guard, `own.rs` Sweep's own updates.
+- `installed.rs` removal in six steps (`core/src/uninstall/watch.rs` notices an uninstaller that hangs), `market.rs` updates, installs and their queue, `watch.rs` Guard, `own.rs` Sweep's own updates.
 - `app/fonts/` are cuts of Inter made by `tools/fonts.py`; `app/sweep.ico` and `docs/logo.png` by `tools/app_icon.py`;
-  the button of the README by `tools/download_button.py`; icons by `tools/icons.py`; `installer/THIRD-PARTY.txt` by `tools/licences.py` (after every change of `Cargo.lock`).
+  the button and the numbers of the README by `tools/download_button.py` and `tools/readme_strip.py`; icons by `tools/icons.py`; `installer/THIRD-PARTY.txt` by `tools/licences.py` (after every change of `Cargo.lock`).
 - The Slint badge in `README.md` is a condition of its licence. Do not remove it.
 
 ## Run and check
@@ -48,7 +47,8 @@ cargo clippy --all-targets -- -D warnings && cargo clippy -p sweep-app --all-tar
 cargo clippy -p sweep-core --all-targets --features wincheck -- -D warnings      # Windows code, checked on Linux
 ```
 
-`cfg(windows)` code of `app` is compiled only by CI. `tools/look.py` uses the real window with the mouse: when the layout
+`cfg(windows)` code of `app` is compiled only by CI. The tests in `core/tests/` can be type-checked on Linux: copy one without
+its `#![cfg(windows)]` line, `cargo check -p sweep-core --tests --features wincheck`, and delete the copy. `tools/look.py` uses the real window with the mouse: when the layout
 moves, its coordinates (for 1220 x 800) move too. `tools/installer_test.py` installs over 1.0.31.
 
 ## Reading CI results
@@ -73,7 +73,7 @@ git fetch origin +refs/builds/window:refs/builds/window && git archive refs/buil
 - The manifest makes UTF-8 the encoding of the process, so `CP_ACP` is not the encoding of Windows (`ansi_text` in
   `core/src/win/mod.rs`). The integration tests of `core` get the same manifest from `core/build.rs`.
 - The account was renamed once. Old versions of Sweep rely on GitHub's redirect from the old name, so a repository with it must never be made again.
-- Commits carry no link to a chat and no real e-mail address, only the one GitHub gives (`...@users.noreply.github.com`).
+- Commits are made as `drakedog-dev` with the address GitHub gives (`...@users.noreply.github.com`).
 - Kaspersky silently blocks registry writes of unsigned programs; Sweep names the antivirus when a change did not stick.
 - winget holds back its progress when its output goes to a pipe; `core/src/win/conpty.rs` runs it in a hidden console.
 - winget sometimes links a fork to the original (FlClash X to chen08209.FlClash): `winget/identity.rs` compares name and author.

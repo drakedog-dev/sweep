@@ -153,7 +153,7 @@ pub fn scan(letter: char, job: &Job) -> DriveJunk {
     out
 }
 
-fn scan_folder(root: &Path, job: &Job) -> DriveJunk {
+pub(crate) fn scan_folder(root: &Path, job: &Job) -> DriveJunk {
     let mut out = DriveJunk::default();
     let ago = |days: u64| SystemTime::now().checked_sub(Duration::from_secs(days * 86400));
     // A .tmp touched today may still be written
@@ -190,10 +190,11 @@ fn scan_folder(root: &Path, job: &Job) -> DriveJunk {
         }
         let ext = name.rsplit_once('.').map_or("", |(_, e)| e);
         let is = |list: &[&str]| list.contains(&ext);
+        // Among the user's documents only what Office surely leaves there: other programs may call their files anything
+        let office = name.starts_with("~$") && is(&OFFICE) || name.starts_with("~wrl") && is(&TMP);
         if THUMBS.contains(&name.as_str()) {
             out.thumbs.add(path, md.len());
-        } else if (is(&TMP) || (name.starts_with("~$") && is(&OFFICE))) && older(md, day)
-            || is(&UNFINISHED) && older(md, week)
+        } else if (office || is(&TMP) && !personal) && older(md, day) || is(&UNFINISHED) && !personal && older(md, week)
         {
             out.tmp.add(path, md.len());
         } else if is_crash_dump(path, ext) || is_piece(&name) || (ext == "log" && !personal && older(md, month)) {
@@ -307,6 +308,8 @@ mod tests {
             "Users/a/Downloads/engine/.git/x.tmp",
             "Users/a/Downloads/engine/x.tmp",
             "Users/a/Documents/Physics/experiment.log",
+            "Users/a/Documents/Physics/raw data.tmp",
+            "Users/a/Desktop/wing.part",
         ] {
             let days = if keep.ends_with(".part") {
                 3

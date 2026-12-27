@@ -922,6 +922,8 @@ fn choice(app: &App, items: &[Left], ticks: &[bool], v: &mut View, pane: &mut Pa
                 let l = &items[*n];
                 let (matches, tone) = if l.what.exact {
                     (w.t("точное", "exact"), DIM)
+                } else if l.what.personal {
+                    (w.t("проверьте", "check it"), WARN)
                 } else {
                     (w.t("похоже", "similar"), WARN)
                 };
@@ -942,7 +944,12 @@ fn choice(app: &App, items: &[Left], ticks: &[bool], v: &mut View, pane: &mut Pa
         pair(w.t("Файлы", "Files"), w.size(bytes)),
         pair(w.t("Записи реестра", "Registry entries"), keys.to_string()),
     ];
-    pane.note = if chosen.is_some_and(|l| !l.what.exact) {
+    pane.note = if chosen.is_some_and(|l| l.what.personal) {
+        w.t(
+            "Внутри есть то, что могли сделать вы: документы, записи, сохранения игр или закладки. Поэтому галочки нет, решать вам.",
+            "Something inside may be yours: documents, recordings, saved games or bookmarks. So it is not ticked, you decide.",
+        )
+    } else if chosen.is_some_and(|l| !l.what.exact) {
         w.t(
             "Название похоже, но точно не известно, что это от этой программы. Там могут быть ваши документы, поэтому галочки нет.",
             "The name is similar, but it is not certain that this belongs to the program. It may hold your documents, so it is not ticked.",

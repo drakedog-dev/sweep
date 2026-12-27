@@ -1,9 +1,10 @@
-<p align="center"><img src="docs/logo.png" width="104" alt="Sweep"></p>
+<p align="center"><img src="docs/logo.png" width="96" alt="Sweep"></p>
 
 <h1 align="center">Sweep</h1>
 
 <p align="center"><strong>A calm, fast cleaner for Windows 10 and 11.</strong><br>
-It shows what takes up space, cleans it in one click, and puts it back if you change your mind.</p>
+Frees up space, removes programs down to the last trace, keeps the rest up to date.<br>
+And puts everything back if you change your mind.</p>
 
 <p align="center">
 <a href="https://github.com/drakedog-dev/sweep/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/download-dark.svg"><img src="docs/download-light.svg" alt="Download for Windows" height="50"></picture></a>
@@ -16,36 +17,39 @@ It shows what takes up space, cleans it in one click, and puts it back if you ch
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6b6b72?style=flat-square&labelColor=3a3a3f" alt="MIT licence"></a>
 </p>
 
-<p align="center">Free. Open source. No ads, no telemetry, no account.</p>
+<p align="center">
+<a href="#what-it-does">What it does</a> ·
+<a href="#safe-by-design">Safety</a> ·
+<a href="#install">Install</a> ·
+<a href="#questions">Questions</a> ·
+<a href="CHANGELOG.md">Changelog</a>
+</p>
 
 ![The overview of Sweep: 7.8 GB can be freed, drawn as a map of solid blocks](docs/overview.webp)
 
-## New in 2.0
-
-Sweep has been written anew in Rust, from the first line to the last.
-
-- **One small program.** No Python, no Qt, nothing else to install. The window is there in a blink, and the installer is several times smaller than that of 1.x.
-- **A map of your space.** Every block on the overview is the same amount of files. Point at a line and its blocks rise, untick it and the number drops.
-- **Black or white.** Two looks without decoration. The menu is glass that shows *your* wallpaper, Sweep brings no pictures of its own.
-- **Any page in two keys.** <kbd>Ctrl</kbd>+<kbd>K</kbd> and a few letters. Arrows, space and Enter work everywhere.
-- **More to tidy up.** Traces of programs that are long gone, several programs removed at once, the space of one cleaning freed right away.
-- **An update, not a new start.** 2.0 installs over 1.x and keeps your settings, quarantine, history and schedule.
-
-Everything else is in the [changelog](CHANGELOG.md).
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/facts-dark.svg"><img src="docs/facts-light.svg" alt="0.1 seconds to open the window. 8 MB, the whole installer. 30 days to change your mind. 0 telemetry, ads and accounts." width="820"></picture></p>
 
 ## What it does
 
 ### Cleans, and keeps a way back
 
-Temporary files, browser caches, applied Windows updates, old logs and crash reports, forgotten files on the drives you choose. Folders with projects in them and your documents are left alone. Files go to **quarantine for 30 days** first. If something is missed, one button puts it back; if everything works, another one frees the space at once.
+Temporary files, browser caches, applied Windows updates, old logs and crash reports, forgotten files on the drives you choose. Everything goes to **quarantine for 30 days** first: one button puts it back, another frees the space at once.
+
+**Your work is never junk.** Folders with a project in them and your documents are left alone, wherever they lie.
 
 ![Cleaning: the eraser goes over the map while files move to quarantine](docs/cleaning.webp)
 
-### Removes programs completely
+### Removes programs down to the last trace
 
-Sweep runs the program's own uninstaller, then looks for what it left behind: folders, shortcuts, registry keys, services, scheduled tasks. What certainly belonged to the program is ticked. What only looks similar is shown and left to you.
+Sweep runs the program's own uninstaller, then finds what it left behind: folders, shortcuts, registry keys, services, scheduled tasks. What certainly belonged to the program is ticked. What only looks similar, or may hold recordings and saved games of yours, is shown and left to you.
 
 ![What three removed programs have left behind](docs/uninstall.webp)
+
+### Even those that hang
+
+The program is frozen, its uninstaller does not answer or is broken? Sweep notices, stops both together with their services, and removes the program without its help. That can be put back too.
+
+![The uninstaller does not answer: Sweep offers to remove the program by force](docs/stuck.webp)
 
 ### Updates and installs programs
 
@@ -53,15 +57,9 @@ New versions come from the makers' own sites through winget, the package manager
 
 ![Updating four programs one after another](docs/updates.webp)
 
-### Switches off tracking and ads
+### Switches off tracking and ads, and watches that they stay off
 
-Seventeen switches with plain explanations: telemetry, the advertising ID, suggestions in Start, Copilot and more. Each one goes back with the same click.
-
-![Seventeen switches for tracking and ads](docs/privacy.webp)
-
-### Watches that it stays off
-
-Big Windows updates like to turn things back on. **Guard** compares Windows with your choices after sign-in and once a day, and tells you, or puts everything back by itself if you allow it.
+Seventeen switches with plain explanations: telemetry, the advertising ID, suggestions in Start, Copilot and more. Big Windows updates like to turn things back on, so **Guard** compares Windows with your choices once a day and tells you, or puts everything back by itself if you allow it.
 
 ![Guard found two settings that Windows has turned on again](docs/guard.webp)
 
@@ -73,16 +71,29 @@ The last twelve starts as Windows itself has measured them, and the programs, se
 
 ### And the rest
 
-- **Registry**: startup entries, paths, compatibility marks and other traces of programs that are gone, with a backup before every change
-- **Built-in apps** you never asked for, from Candy Crush to Xbox Game Bar
-- **Services** that can be switched off safely, and what each of them is for
-- **Speed**: power plan, animations, free memory, drive optimisation
-- **System**: what the PC is made of, ready to copy
-- **History** of everything Sweep did, with a way back next to each line
+| | |
+|---|---|
+| **Registry** | Startup entries, paths, compatibility marks and other traces of programs that are gone, with a backup before every change |
+| **Built-in apps** | Those you never asked for, from Candy Crush to Xbox Game Bar |
+| **System** | Services that can be switched off safely, power and animations, and what the PC is made of |
+| **History** | Everything Sweep did, with a way back next to each line |
+| **Search** | <kbd>Ctrl</kbd>+<kbd>K</kbd> and a few letters lead to any page. Arrows, space and Enter work everywhere |
+
+<details>
+<summary><strong>More pictures</strong></summary>
+
+<br>
+
+| | |
+|---|---|
+| ![Kinds of junk and their size](docs/junk.webp) | ![The catalogue of programs to install](docs/install.webp) |
+| ![Seventeen switches for tracking and ads](docs/privacy.webp) | ![Quarantine and what lies in it](docs/quarantine.webp) |
+
+</details>
 
 ## Black or white
 
-Both looks take the colour of the menu from your wallpaper. Switch with one click in the title bar.
+Two looks without decoration. The menu is glass that takes its colour from *your* wallpaper, Sweep brings no pictures of its own.
 
 ![The same window in white](docs/overview-white.webp)
 
@@ -92,15 +103,16 @@ Both looks take the colour of the menu from your wallpaper. Switch with one clic
 |---|---|
 | **Nothing without your click** | Sweep looks first and tells you. Only what you turn on yourself runs on a schedule. |
 | **Everything can be undone** | Quarantine for files, `.reg` backups for the registry, a restore point before big changes. The two exceptions, emptying the Recycle Bin and deleting quarantined files, always ask first. |
-| **Your things stay yours** | Documents, photos, passwords and bookmarks are never touched. Cookies and history only if you tick them. |
+| **Your things stay yours** | Projects, documents, photos, passwords and bookmarks are never junk. Cookies and history go only if you tick them. |
+| **Checked twice** | A last look before every move stops anything that lies among your files, whatever a rule has chosen. Each version is tried on a PC full of projects, documents and saved games, and all of them have to be there afterwards. |
 | **Nothing leaves the PC** | No telemetry, no account, no ads. Every connection Sweep makes is listed in the [privacy policy](PRIVACY.md). |
 
 ## Install
 
 1. Download `Sweep-Setup-x.y.z.exe` from the [latest release](https://github.com/drakedog-dev/sweep/releases/latest) and open it.
-2. Choose English or Russian at the first start. It can be changed in Settings at any time.
+2. Choose English or Russian at the first start. It can be changed at any time.
 
-Windows 10 or 11, 64-bit. If you have Sweep 1.x, it will offer the update by itself.
+Windows 10 or 11, 64-bit. Nothing else to install. Sweep tells about new versions by itself, and an update keeps your settings, quarantine and history.
 
 <details>
 <summary><strong>Windows says “Windows protected your PC”</strong></summary>
@@ -110,7 +122,7 @@ Windows 10 or 11, 64-bit. If you have Sweep 1.x, it will offer the update by its
 Sweep is not signed with a certificate yet, so SmartScreen does not know it. Press **More info**, then **Run anyway**. To be sure the file is the one built here, compare its checksum with the one on the release page:
 
 ```powershell
-Get-FileHash .\Sweep-Setup-2.0.1.exe
+Get-FileHash .\Sweep-Setup-*.exe
 ```
 
 </details>
@@ -140,16 +152,25 @@ Files in quarantine still take up space, that is what makes the way back possibl
 
 <br>
 
-An emptied Recycle Bin, files deleted from quarantine, and an uninstalled program, which has to be installed again. Sweep asks before each of them.
+An emptied Recycle Bin, files deleted from quarantine, and a program removed by its own uninstaller, which has to be installed again. Sweep asks before each of them.
 
 </details>
 
 <details>
-<summary><strong>Does it use the graphics card?</strong></summary>
+<summary><strong>How does Sweep know that a folder is a project?</strong></summary>
 
 <br>
 
-No. The whole window, the glass and the map included, is drawn by the processor, and only when something changes. Games and videos do not notice it.
+By what lies in it: `.git`, `.vscode`, a Visual Studio solution, `package.json`, `Cargo.toml` and many others, or documents such as `.docx`, `.xlsx` and `.psd`. Nothing in Documents, on the Desktop, in Pictures or in OneDrive is ever taken for the folder of a program.
+
+</details>
+
+<details>
+<summary><strong>Does it slow the PC down?</strong></summary>
+
+<br>
+
+No. Closed, Sweep does not stay in memory. Open, it takes about 60 MB of memory, and the processor draws the window only when something changes. The graphics card is not used, so games and videos do not notice it.
 
 </details>
 
@@ -174,7 +195,7 @@ cargo run --release -p sweep-app
 
 `--demo` opens the window with a made-up PC that nothing can harm. On Linux it is the only mode, which is handy for work on the interface. More in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Every release is built from this repository by GitHub Actions. Before it is published, the installer is tried on a real Windows: a fresh start, an update over 1.0.31 with settings and quarantine, and a clean removal.
+Every release is built from this repository by GitHub Actions. Before it is published, the installer is tried on a real Windows: a fresh start, an update over an old version with settings and quarantine, and a clean removal.
 
 ## Code signing policy
 
@@ -186,4 +207,4 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 [Slint](https://slint.dev) draws the window, [Lucide](https://lucide.dev) made the icons, [Inter](https://rsms.me/inter/) is the typeface, [winget](https://github.com/microsoft/winget-cli) finds the programs. Every other library, with its licence, is listed in [THIRD-PARTY.txt](installer/THIRD-PARTY.txt). Names and logos of other programs in the pictures belong to their owners.
 
-[MIT licence](LICENSE) · made by [Alex (Drakedog)](https://github.com/drakedog-dev)
+[MIT licence](LICENSE)

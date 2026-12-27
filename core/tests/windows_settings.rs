@@ -313,7 +313,9 @@ fn a_program_that_hangs_together_with_its_uninstaller() {
 
     // Without a window Sweep notices by itself that nothing goes on
     let news = std::sync::atomic::AtomicUsize::new(0);
-    let count = || drop(news.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    let count = || {
+        news.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    };
     let ended = uninstall::run(&c, &r, &program, true, &Job::silent(), &control, &count).unwrap();
     println!("{ended:?} after {:?}", began.elapsed());
     assert!(ended.by_force && news.load(std::sync::atomic::Ordering::Relaxed) == 1 && !is_there("remove.exe"));

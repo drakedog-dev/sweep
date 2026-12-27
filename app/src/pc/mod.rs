@@ -92,6 +92,8 @@ pub struct TraceItem {
     pub bytes: u64,
     /// Surely the program's own: only this is ever removed.
     pub exact: bool,
+    /// Something in it may be the user's.
+    pub personal: bool,
 }
 
 impl Trace {
@@ -101,6 +103,7 @@ impl Trace {
             path: l.path.clone(),
             bytes: l.bytes,
             exact: l.is_exact(),
+            personal: l.personal,
         };
         Self { name: g.name.clone(), items: g.items.iter().map(item).collect(), source: Some(g) }
     }
@@ -686,7 +689,7 @@ static DEMO: std::sync::LazyLock<Mutex<Demo>> = std::sync::LazyLock::new(|| {
 });
 
 fn trace(name: &str, mb: u64, exact: bool) -> Trace {
-    let item = |kind, path: String, bytes| TraceItem { kind, path, bytes, exact };
+    let item = |kind, path: String, bytes| TraceItem { kind, path, bytes, exact, personal: false };
     let items = vec![
         item(leftovers::Kind::Folder, format!(r"C:\Users\User\AppData\Local\{name}"), mb << 20),
         item(leftovers::Kind::Shortcut, format!(r"C:\Users\User\Desktop\{name}.lnk"), 1300),

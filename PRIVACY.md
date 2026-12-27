@@ -30,7 +30,7 @@ Everything stays in `C:\ProgramData\Sweep`:
 
 - `settings.json`: your choices, such as the language, the look, ticked kinds of junk, Guard, hidden updates;
 - `log.txt`: a technical log of actions and errors. You can open its folder from Settings → About and share the file yourself when you report a problem;
-- `history.json`: what Sweep did and when, shown on the History page, where it can be cleared;
+- `history.json`: what Sweep did and when, shown on the Quarantine page under History, where it can be cleared;
 - `Quarantine` and `RegBackup`: removed files and registry backups, so changes can be undone.
 
 Uninstalling Sweep removes the program and its scheduled tasks. This folder stays, so that nothing in quarantine is lost. Delete it yourself when you do not need it any more.

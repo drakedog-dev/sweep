@@ -45,6 +45,9 @@ pub mod wild;
 pub mod winget;
 pub mod work;
 
+#[cfg(test)]
+mod promise;
+
 #[cfg(any(windows, feature = "wincheck"))]
 mod win;
 

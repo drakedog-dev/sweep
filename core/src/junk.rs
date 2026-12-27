@@ -225,8 +225,14 @@ pub fn items(ctx: &Ctx, category: &Category, reg: &impl Registry) -> Vec<PathBuf
         found.retain(|p| fsx::older_than(p, limit));
     }
     if category.kind == Kind::Temp {
-        // Some people unpack an archive there and go on working in it
-        found.retain(|p| work::inside(p) == work::Inside::Nothing);
+        // Some people unpack an archive there and go on working in it. Recordings and the like are mostly left by programs,
+        // but they get a month
+        let month = SystemTime::now().checked_sub(Duration::from_secs(30 * 86400)).unwrap_or(SystemTime::UNIX_EPOCH);
+        found.retain(|p| match work::inside(p) {
+            work::Inside::Nothing => true,
+            work::Inside::Perhaps => fsx::older_than(p, month),
+            _ => false,
+        });
     }
     let pending = sys::pending_renames(reg);
     found.retain(|p| !waits_for_restart(p, &pending));

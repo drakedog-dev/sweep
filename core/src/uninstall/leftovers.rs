@@ -35,6 +35,8 @@ pub struct Leftover {
     /// Surely the program's own. The rest only looks like it and is not ticked.
     #[serde(rename = "exact", serialize_with = "exact")]
     unsure: bool,
+    /// The program's folder, but with something in it that the user may have made. Not ticked either.
+    pub personal: bool,
     pub path: String,
     pub bytes: u64,
 }
@@ -57,11 +59,17 @@ impl Pile {
         let path = path.into();
         if let Some(known) = self.0.iter_mut().find(|l| l.kind == kind && l.path.to_lowercase() == path.to_lowercase())
         {
-            known.unsure &= !exact;
+            known.unsure &= !exact || known.personal;
             return;
         }
         let bytes = if matches!(kind, Kind::Folder | Kind::Shortcut) { fsx::size(Path::new(&path)) } else { 0 };
-        self.0.push(Leftover { kind, unsure: !exact, path, bytes });
+        self.0.push(Leftover { kind, unsure: !exact, personal: false, path, bytes });
+    }
+
+    fn mark_personal(&mut self, path: &str) {
+        for l in self.0.iter_mut().filter(|l| l.kind == Kind::Folder && l.path.to_lowercase() == path.to_lowercase()) {
+            (l.personal, l.unsure) = (true, true);
+        }
     }
 
     /// In order, without folders that lie inside another folder of the list.
@@ -130,8 +138,8 @@ pub(super) fn may_go(env: &Env, folder: &Path) -> bool {
     let is_usual = || env.program_places().iter().any(|p| names::is_inside(&path, &text(p)));
     names::may_be_own_folder(env, &path)
         && match work::inside(folder) {
-            Inside::Nothing => true,
-            Inside::Perhaps => is_usual(),
+            Inside::Nothing | Inside::Perhaps => true,
+            Inside::Documents => is_usual(),
             Inside::Project => false,
         }
 }
@@ -255,10 +263,21 @@ fn of_with(
             ctx.log(&format!("uninstall {}: {} looks like somebody's work, left alone", program.name, path.display()));
             return;
         }
-        out.add(Kind::Folder, text(path), exact && work::inside(path) == Inside::Nothing);
+        let personal = work::inside(path) != Inside::Nothing;
+        out.add(Kind::Folder, text(path), exact && !personal);
+        if personal {
+            out.mark_personal(&text(path));
+        }
     };
     if !location.is_empty() && Path::new(location).is_dir() {
-        folder(Path::new(location), true);
+        // Installed where the user wanted it: when the folder is not called like the program, it may be a folder of the
+        // user that holds more than the program
+        let is_usual = env.program_places().iter().any(|p| names::is_inside(location, &text(p)));
+        let is_named = || {
+            let name = names::plain(names::last_part(location));
+            names::of(&Program { location: String::new(), ..program.clone() }).contains(&name)
+        };
+        folder(Path::new(location), is_usual || is_named());
     }
     for place in env.program_places() {
         for path in subfolders(&place) {
@@ -433,7 +452,10 @@ fn of_gone_with(
                 let program = t.listed.clone().unwrap_or(Program { name: t.key.clone(), ..Program::default() });
                 for l in of_with(ctx, reg, traces, &program, &others, gone) {
                     let sure = l.is_exact() && t.listed.is_some();
-                    pile.add(l.kind, l.path, sure);
+                    pile.add(l.kind, l.path.clone(), sure);
+                    if l.personal {
+                        pile.mark_personal(&l.path);
+                    }
                 }
             }
             Gone { name: t.listed.map_or(t.name, |p| p.name), items: pile.done() }
@@ -494,7 +516,7 @@ pub(super) fn with_name(xml: &str, path: &str) -> String {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::Env;
     use crate::host::fake::FakeHost;

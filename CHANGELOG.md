@@ -3,15 +3,19 @@
 All notable changes to Sweep. The newest version is at the top; the release notes on GitHub and the ones inside Sweep are made from this file. Versions up to 1.0.31 were written in Python, their code is in the branch [`1.x`](https://github.com/drakedog-dev/sweep/tree/1.x).
 
 ## 2.1.0
-A program that hangs is no longer a dead end, and the menu is shorter.
+A program that hangs is no longer a dead end, your own files are guarded twice, and the menu is shorter.
 
 ### New
+- **A last look before anything is moved.** Whatever a rule has chosen, Sweep checks it once more: documents, folders among your own files, and the places where Windows and programs keep everything never go. Every version is now tried on a PC full of projects, documents and saved games, and all of them must be there after the cleaning, byte for byte
 - **Programs that do not want to go.** Sweep notices when an uninstaller stops answering and offers to go on without it: it ends the uninstaller, stops the program with its services, finds its folders, registry entries, tasks and shortcuts, and removes what you leave ticked. Everything can be put back
 - Removing several programs at once no longer waits a quarter of an hour for one that is stuck: it is left out after two minutes, and you decide about it at the end. "Skip this one" does the same at once
 - Broken programs of Windows Installer can be removed and installed again: Sweep clears what the installer remembers about them
 - Quarantine tells what lies in every cleaning, traces of programs first
 
 ### Better
+- A folder of a program that holds recordings, saved games, mail or bookmarks is not ticked any more: the page says "check it", and you decide
+- A program that lives in a folder with another name, such as `D:\Work`, does not get that folder ticked
+- Among your documents Sweep takes only what Office leaves there, not every `.tmp` or `.part`
 - Many programs do not say where they live. Sweep now finds the folder by the way to their uninstaller, so their leftovers are found completely
 - A shorter menu: speed, services and details of the PC share one page, history stands next to quarantine
 - A program that was removed is no longer offered on the Updates page, and can be installed again at once

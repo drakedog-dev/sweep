@@ -143,7 +143,7 @@ impl Pc {
             self.wait(900);
             let item = |p: &Program, kind, path: String, mb: u64, exact| Left {
                 program: p.name.clone(),
-                what: TraceItem { kind, path, bytes: mb << 20, exact },
+                what: TraceItem { kind, path, bytes: mb << 20, exact, personal: !exact },
                 source: None,
             };
             return list
@@ -154,7 +154,7 @@ impl Pc {
                     [
                         item(p, Kind::Folder, format!(r"C:\Users\User\AppData\Roaming\{name}"), 214, true),
                         item(p, Kind::Folder, format!(r"C:\ProgramData\{name}"), 12, true),
-                        item(p, Kind::Folder, format!(r"C:\Users\User\AppData\Local\{name} Backup"), 640, false),
+                        item(p, Kind::Folder, format!(r"C:\Users\User\AppData\Local\{name}"), 640, false),
                         item(p, Kind::Shortcut, format!(r"C:\Users\User\Desktop\{name}.lnk"), 0, true),
                         item(p, Kind::Key, format!(r"HKCU\Software\{name}"), 0, true),
                         item(p, Kind::Task, format!(r"\{name} Updater"), 0, true),
@@ -170,7 +170,13 @@ impl Pc {
         for p in list {
             for l in leftovers::of(ctx, &reg, &traces, p, &others) {
                 if !out.iter().any(|known| known.source.as_ref() == Some(&l)) {
-                    let what = TraceItem { kind: l.kind, path: l.path.clone(), bytes: l.bytes, exact: l.is_exact() };
+                    let what = TraceItem {
+                        kind: l.kind,
+                        path: l.path.clone(),
+                        bytes: l.bytes,
+                        exact: l.is_exact(),
+                        personal: l.personal,
+                    };
                     out.push(Left { program: p.name.clone(), what, source: Some(l) });
                 }
             }
