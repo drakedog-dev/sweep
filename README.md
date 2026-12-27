@@ -12,9 +12,9 @@ And puts everything back if you change your mind.</p>
 
 <p align="center">
 <a href="https://github.com/drakedog-dev/sweep/actions/workflows/ci.yml"><img src="https://github.com/drakedog-dev/sweep/actions/workflows/ci.yml/badge.svg?branch=main" alt="Checks"></a>
-<a href="#install"><img src="https://img.shields.io/badge/Windows-10_and_11-6b6b72?labelColor=3a3a3f" alt="Windows 10 and 11"></a>
-<a href="Cargo.toml"><img src="https://img.shields.io/badge/written_in-Rust-6b6b72?labelColor=3a3a3f&logo=rust&logoColor=white" alt="Written in Rust"></a>
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6b6b72?labelColor=3a3a3f" alt="MIT licence"></a>
+<a href="#install"><img src="docs/badge-windows.svg" alt="Windows 10 and 11"></a>
+<a href="Cargo.toml"><img src="docs/badge-rust.svg" alt="Written in Rust"></a>
+<a href="LICENSE"><img src="docs/badge-license.svg" alt="MIT licence"></a>
 </p>
 
 <p align="center">
