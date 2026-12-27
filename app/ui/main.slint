@@ -1,0 +1,167 @@
+import { Theme } from "theme.slint";
+import { Icon, Label, Line, NavRow, NavHead, WindowButton, Button } from "parts.slint";
+import { Page, PageView } from "page.slint";
+
+// An empty id is a heading
+export struct Section { id: string, icon: string, text: string, count: string, ready: bool }
+
+export global Nav {
+    in property <[Section]> sections;
+    in property <[Section]> below;
+    in property <string> current;
+    callback go(string);
+}
+
+// A question before something that cannot be undone
+export global Ask {
+    in-out property <bool> shown;
+    in property <string> title;
+    in property <string> text;
+    in property <string> yes;
+    in property <string> no;
+    // The text is long: a wider box with smaller letters
+    in property <bool> wide;
+    // A quiet button on the left: the other language at the first start
+    in property <string> other;
+    callback switch();
+    callback answer(bool);
+}
+
+export { Theme, Page }
+
+component Question inherits Rectangle {
+    background: #00000063;
+    TouchArea { }
+    keys := FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { Ask.answer(false); return accept; }
+            reject
+        }
+    }
+    Rectangle {
+        width: Ask.wide ? 600px : 440px;
+        height: box.preferred-height;
+        border-radius: 9px;
+        background: Theme.dialog;
+        border-width: 1px;
+        border-color: Theme.edge;
+        box := VerticalLayout {
+            padding: 24px;
+            spacing: 10px;
+            Text { text: Ask.title; color: Theme.ink; font-size: 20px; font-weight: 600; wrap: word-wrap; }
+            Text { text: Ask.text; color: Theme.sub; font-size: Ask.wide ? 15px : 16px; wrap: word-wrap; }
+            Rectangle { height: 8px; }
+            HorizontalLayout {
+                spacing: 8px;
+                if Ask.other != "": Button { text: Ask.other; clicked => { Ask.switch(); } }
+                Rectangle { horizontal-stretch: 100; }
+                Button { text: Ask.no; clicked => { Ask.answer(false); } }
+                Button { text: Ask.yes; main: true; clicked => { Ask.answer(true); } }
+            }
+        }
+    }
+}
+
+export component Main inherits Window {
+    in property <image> glass;
+    in property <string> name-theme;
+    in property <string> name-minimise;
+    in property <string> name-maximise;
+    in property <string> name-close;
+    callback theme();
+    callback minimise();
+    callback maximise();
+    callback leave();
+    public function copy(text: string) { clipboard.text = text; clipboard.select-all(); clipboard.copy(); }
+    clipboard := TextInput { visible: false; width: 0px; height: 0px; }
+
+    title: "Sweep";
+    no-frame: true;
+    resize-border-width: root.maximized ? 0px : 5px;
+    preferred-width: 1160px;
+    preferred-height: 760px;
+    min-width: 900px;
+    min-height: 600px;
+    background: Theme.light ? #eeeeee : #0d0d0f;
+    default-font-family: Theme.text-font;
+    default-font-size: 15px;
+    default-font-weight: Theme.weight;
+
+    Image {
+        width: 100%;
+        height: 100%;
+        source: root.glass;
+        image-fit: fill;
+    }
+
+    WindowMoveArea {
+        x: 0px;
+        y: 0px;
+        height: 44px;
+        TouchArea { double-clicked => { root.maximise(); } }
+    }
+    Path {
+        x: 18px;
+        y: 13px;
+        width: 18px;
+        height: 18px;
+        viewbox-width: 32;
+        viewbox-height: 32;
+        fill: Theme.mark;
+        commands: "M8.8 11.6 18.1 2.3Q20.7 -.3 23.3 2.3L29.7 8.7Q32.3 11.3 29.7 13.9L20.4 23.2Z M6.5 13.9 18.1 25.5 14.5 29.1Q13.6 30 12.4 30H9.4Q8 30 7 29L1.7 23.7Q-.7 21.3 1.7 18.7Z";
+    }
+    Path {
+        x: 18px;
+        y: 13px;
+        width: 18px;
+        height: 18px;
+        viewbox-width: 32;
+        viewbox-height: 32;
+        fill: Theme.crumbs;
+        commands: "M21.65 25H24.35Q25.5 25 25.5 26.15V28.85Q25.5 30 24.35 30H21.65Q20.5 30 20.5 28.85V26.15Q20.5 25 21.65 25Z M28.35 20H30.45Q31.3 20 31.3 20.85V22.95Q31.3 23.8 30.45 23.8H28.35Q27.5 23.8 27.5 22.95V20.85Q27.5 20 28.35 20Z";
+    }
+    Label { x: 46px; y: 0px; height: 44px; text: "Sweep"; font-weight: 600; }
+    HorizontalLayout {
+        x: root.width - self.width;
+        y: 0px;
+        height: 44px;
+        width: 184px;
+        WindowButton { kind: "theme"; name: root.name-theme; clicked => { root.theme(); } }
+        WindowButton { kind: "minimise"; name: root.name-minimise; clicked => { root.minimise(); } }
+        WindowButton { kind: root.maximized ? "restore" : "maximise"; name: root.name-maximise; clicked => { root.maximise(); } }
+        WindowButton { kind: "close"; name: root.name-close; clicked => { root.leave(); } }
+    }
+
+    // On a low window the rows move closer together, so the whole menu always fits
+    private property <length> line: min(29px, Math.floor((root.height - 63px) / ((19.6 + Nav.below.length) * 1px)) * 1px);
+    VerticalLayout {
+        x: 8px;
+        y: 46px;
+        width: 212px;
+        height: root.height - 54px;
+        for s in Nav.sections: Rectangle {
+            height: s.id == "" ? root.line * 1.17 : root.line;
+            if s.id == "": NavHead { text: s.text; height: root.line * 1.17; }
+            if s.id != "": NavRow { height: root.line; icon: s.icon; text: s.text; count: s.count; ready: s.ready; chosen: Nav.current == s.id; clicked => { Nav.go(s.id); } }
+        }
+        Rectangle { vertical-stretch: 1; }
+        Rectangle { height: 9px; Line { y: 0px; height: 1px; } }
+        for s in Nav.below: NavRow { height: root.line; icon: s.icon; text: s.text; count: s.count; ready: s.ready; chosen: Nav.current == s.id; clicked => { Nav.go(s.id); } }
+    }
+
+    PageView {
+        x: 228px;
+        y: 46px;
+        width: root.width - 236px;
+        height: root.height - 54px;
+    }
+
+    if Ask.shown: Question { }
+
+    if !root.maximized: Rectangle {
+        border-width: 1px;
+        border-color: Theme.edge;
+        border-radius: 8px;
+    }
+}
