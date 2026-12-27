@@ -6,14 +6,14 @@
 It shows what takes up space, cleans it in one click, and puts it back if you change your mind.</p>
 
 <p align="center">
-<a href="https://github.com/drakedog-dev/sweep/releases/latest"><img src="https://img.shields.io/badge/Download_for_Windows-111111?style=for-the-badge" alt="Download for Windows" height="36"></a>
+<a href="https://github.com/drakedog-dev/sweep/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/download-dark.svg"><img src="docs/download-light.svg" alt="Download for Windows" height="50"></picture></a>
 </p>
 
 <p align="center">
-<a href="https://github.com/drakedog-dev/sweep/releases/latest"><img src="https://img.shields.io/github/v/release/drakedog-dev/sweep?style=flat-square&label=version&labelColor=444&color=111" alt="Version"></a>
-<a href="https://github.com/drakedog-dev/sweep/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/drakedog-dev/sweep/ci.yml?branch=main&style=flat-square&label=checks&labelColor=444" alt="Checks"></a>
-<img src="https://img.shields.io/badge/Rust-111?style=flat-square" alt="Rust">
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111?style=flat-square&labelColor=444" alt="MIT licence"></a>
+<a href="https://github.com/drakedog-dev/sweep/releases/latest"><img src="https://img.shields.io/github/v/release/drakedog-dev/sweep?style=flat-square&label=version&labelColor=3a3a3f&color=6b6b72" alt="Version"></a>
+<a href="https://github.com/drakedog-dev/sweep/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/drakedog-dev/sweep/ci.yml?branch=main&style=flat-square&label=checks&labelColor=3a3a3f" alt="Checks"></a>
+<a href="Cargo.toml"><img src="https://img.shields.io/badge/written_in-Rust-6b6b72?style=flat-square&labelColor=3a3a3f&logo=rust&logoColor=white" alt="Written in Rust"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6b6b72?style=flat-square&labelColor=3a3a3f" alt="MIT licence"></a>
 </p>
 
 <p align="center">Free. Open source. No ads, no telemetry, no account.</p>
