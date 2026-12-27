@@ -78,18 +78,24 @@ pub fn publishers(program: &Program) -> BTreeSet<String> {
     [full, first].into_iter().filter(|p| p.chars().count() >= 3).collect()
 }
 
-/// `path` is `folder` or lies inside it. Case does not matter.
+/// Case does not matter, and some programs write their paths with the slashes of other systems.
+fn comparable(text: &str) -> String {
+    text.to_lowercase().replace('/', "\\")
+}
+
+/// `path` is `folder` or lies inside it.
 pub fn is_inside(path: &str, folder: &str) -> bool {
-    let (path, folder) = (path.to_lowercase(), folder.trim_end_matches(['\\', '/']).to_lowercase());
-    !folder.is_empty()
-        && path.strip_prefix(&folder).is_some_and(|rest| rest.is_empty() || rest.starts_with(['\\', '/']))
+    let (path, folder) = (comparable(path), comparable(folder));
+    let folder = folder.trim_end_matches('\\');
+    !folder.is_empty() && path.strip_prefix(folder).is_some_and(|rest| rest.is_empty() || rest.starts_with('\\'))
 }
 
 /// A command line names something inside `folder`.
 pub fn mentions(command: &str, folder: &str) -> bool {
-    let (command, folder) = (command.to_lowercase(), folder.trim_end_matches(['\\', '/']).to_lowercase());
-    let ends = |at: usize| command[at + folder.len()..].chars().next().is_none_or(|c| matches!(c, '\\' | '/' | '"'));
-    !folder.is_empty() && command.match_indices(&folder).any(|(at, _)| ends(at))
+    let (command, folder) = (comparable(command), comparable(folder));
+    let folder = folder.trim_end_matches('\\');
+    let ends = |at: usize| command[at + folder.len()..].chars().next().is_none_or(|c| matches!(c, '\\' | '"'));
+    !folder.is_empty() && command.match_indices(folder).any(|(at, _)| ends(at))
 }
 
 /// A folder that may belong to one program: never a drive, a Windows or user folder, or a place where many programs live.
@@ -148,6 +154,9 @@ mod tests {
     #[test]
     fn paths_and_commands() {
         assert!(is_inside(r"C:\Program Files\App\x.exe", r"c:\program files\app\"));
+        assert!(
+            is_inside("C:/Program Files/App/x.exe", r"C:\Program Files\App") && mentions("C:/App/x.exe -a", r"C:\App")
+        );
         assert!(is_inside(r"C:\App", r"C:\App") && !is_inside(r"C:\App2\x.exe", r"C:\App") && !is_inside(r"C:\x", ""));
         assert!(mentions(r#""C:\App\x.exe" -tray"#, r"C:\App") && mentions(r"rundll32 C:\APP\a.dll,Run", r"C:\App"));
         assert!(!mentions(r#""C:\App 2\x.exe""#, r"C:\App") && !mentions("anything", ""));
