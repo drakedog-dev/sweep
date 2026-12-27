@@ -1,0 +1,276 @@
+rust-windows: failure
+run: https://github.com/drakedog-dev/sweep/actions/runs/52065404231
+commit: aa1e586973c1ae088fc2015a79e5462ff4e28943
+
+--- lint.txt (last 89 of 89 lines)
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded fallible-streaming-iterator v0.1.9
+  Downloaded quote v1.0.47
+  Downloaded cfg-if v1.0.5
+  Downloaded windows-link v0.2.1
+  Downloaded windows-link v0.101.0
+  Downloaded autocfg v1.5.2
+  Downloaded fallible-iterator v0.3.0
+  Downloaded foldhash v0.2.0
+  Downloaded fastrand v2.5.0
+  Downloaded zmij v1.0.23
+  Downloaded itoa v1.0.19
+  Downloaded shlex v2.0.1
+  Downloaded pkg-config v0.3.34
+  Downloaded find-msvc-tools v0.1.18
+  Downloaded hashlink v0.12.3
+  Downloaded unicode-ident v1.0.27
+  Downloaded once_cell v1.21.4
+  Downloaded tempfile v3.27.0
+  Downloaded num-traits v0.2.19
+  Downloaded getrandom v0.4.4
+  Downloaded serde_core v1.0.230
+  Downloaded smallvec v1.16.7
+  Downloaded proc-macro2 v1.0.112
+  Downloaded serde_derive v1.0.230
+  Downloaded bitflags v2.13.2
+  Downloaded serde v1.0.230
+  Downloaded memchr v2.8.4
+  Downloaded cc v1.16.0
+  Downloaded hashbrown v0.17.2
+  Downloaded serde_json v1.0.157
+  Downloaded rusqlite v0.44.0
+  Downloaded chrono v0.4.46
+  Downloaded vcpkg v0.2.15
+  Downloaded syn v3.0.10
+  Downloaded windows-sys v0.101.0
+  Downloaded windows-sys v0.61.2
+  Downloaded libsqlite3-sys v0.41.0
+   Compiling proc-macro2 v1.0.112
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.18
+   Compiling serde_core v1.0.230
+   Compiling cc v1.16.0
+   Compiling pkg-config v0.3.34
+   Compiling vcpkg v0.2.15
+   Compiling autocfg v1.5.2
+   Compiling num-traits v0.2.19
+    Checking foldhash v0.2.0
+   Compiling zmij v1.0.23
+    Checking windows-link v0.2.1
+    Checking hashbrown v0.17.2
+   Compiling syn v3.0.10
+   Compiling serde v1.0.230
+   Compiling serde_json v1.0.157
+    Checking hashlink v0.12.3
+    Checking fallible-iterator v0.3.0
+    Checking memchr v2.8.4
+    Checking itoa v1.0.19
+    Checking fallible-streaming-iterator v0.1.9
+    Checking windows-link v0.101.0
+    Checking bitflags v2.13.2
+    Checking smallvec v1.16.7
+    Checking windows-sys v0.101.0
+    Checking chrono v0.4.46
+   Compiling getrandom v0.4.4
+    Checking cfg-if v1.0.5
+    Checking windows-sys v0.61.2
+   Compiling libsqlite3-sys v0.41.0
+    Checking once_cell v1.21.4
+    Checking fastrand v2.5.0
+    Checking tempfile v3.27.0
+   Compiling serde_derive v1.0.230
+    Checking rusqlite v0.44.0
+    Checking sweep-core v2.0.0-alpha.1 (D:\a\sweep\sweep\rust\core)
+    Checking sweep-cli v2.0.0-alpha.1 (D:\a\sweep\sweep\rust\cli)
+error: using `contains()` instead of `iter().any()` is more efficient
+   --> core\tests\windows.rs:114:13
+    |
+114 |     assert!(sys::process_paths().iter().any(|p| *p == me), "{me}");
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `sys::process_paths().contains(&me)`
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#manual_contains
+    = note: `-D clippy::manual-contains` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::manual_contains)]`
+
+error: could not compile `sweep-core` (test "windows") due to 1 previous error
+
+--- tests.txt (last 154 of 154 lines)
+   Compiling windows-link v0.2.1
+   Compiling foldhash v0.2.0
+   Compiling serde_core v1.0.230
+   Compiling num-traits v0.2.19
+   Compiling hashbrown v0.17.2
+   Compiling libsqlite3-sys v0.41.0
+   Compiling zmij v1.0.23
+   Compiling hashlink v0.12.3
+   Compiling itoa v1.0.19
+   Compiling bitflags v2.13.2
+   Compiling memchr v2.8.4
+   Compiling fallible-iterator v0.3.0
+   Compiling smallvec v1.16.7
+   Compiling windows-link v0.101.0
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling windows-sys v0.101.0
+   Compiling rusqlite v0.44.0
+   Compiling serde v1.0.230
+   Compiling serde_json v1.0.157
+   Compiling chrono v0.4.46
+   Compiling cfg-if v1.0.5
+   Compiling getrandom v0.4.4
+   Compiling windows-sys v0.61.2
+   Compiling once_cell v1.21.4
+   Compiling fastrand v2.5.0
+   Compiling sweep-core v2.0.0-alpha.1 (D:\a\sweep\sweep\rust\core)
+   Compiling tempfile v3.27.0
+   Compiling sweep-cli v2.0.0-alpha.1 (D:\a\sweep\sweep\rust\cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.79s
+     Running unittests src\main.rs (target\debug\build\sweep-cli/217b63e5aaa12cca\out\sweep_cli-217b63e5aaa12cca.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\build\sweep-core/23fbeec6947bd9f7\out\sweep_core-23fbeec6947bd9f7.exe)
+
+running 31 tests
+test drives::tests::a_cancelled_scan_stops ... ok
+test drives::tests::a_deeper_folder_named_windows_is_an_ordinary_one ... ok
+test drives::tests::stale_leftovers_yes_todays_downloads_and_databases_no ... ok
+test firefox::tests::an_open_or_unknown_database_is_left_alone ... ok
+test firefox::tests::history_goes_bookmarks_stay_and_all_of_it_can_return ... ok
+test fsx::tests::a_failed_move_to_another_disk_changes_nothing ... ok
+test fsx::tests::a_move_to_another_disk_is_whole ... ok
+
+thread 'fsx::tests::age_of_a_folder_looks_at_what_is_directly_inside' (1584) panicked at core\src\fsx.rs:231:37:
+called `Result::unwrap()` on an `Err` value: Os { code: 5, kind: PermissionDenied, message: "Access is denied." }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test fsx::tests::age_of_a_folder_looks_at_what_is_directly_inside ... FAILED
+test fsx::tests::measures_moves_and_removes ... ok
+test history::tests::newest_first_and_limited ... ok
+test history::tests::reads_what_sweep_1_wrote_and_survives_rubbish ... ok
+test junk::tests::browsers_lose_history_and_keep_everything_else ... ok
+test junk::tests::every_place_is_safe_and_the_icon_cache_is_not_among_them ... ok
+test junk::tests::the_update_cache_waits_for_the_restart ... ok
+test junk::tests::todays_temporary_files_and_those_waiting_for_a_restart_stay ... ok
+test quarantine::tests::a_folder_that_exists_again_is_kept_in_quarantine ... ok
+test quarantine::tests::a_foreign_manifest_cannot_move_anything ... ok
+test quarantine::tests::a_stale_journal_does_not_meet_the_restored_database ... ok
+test quarantine::tests::old_sessions_go_and_fresh_ones_stay ... ok
+test quarantine::tests::stopping_keeps_what_is_done_and_leaves_the_rest ... ok
+test quarantine::tests::there_and_back_again ... ok
+test regclean::tests::file_types_and_default_programs_are_out_of_reach ... ok
+test regclean::tests::finds_only_leftovers_of_missing_programs ... ok
+test regclean::tests::history_lists_are_not_problems_and_are_emptied_whole ... ok
+test regclean::tests::nothing_is_removed_without_a_backup ... ok
+test regclean::tests::only_what_is_surely_missing_is_gone ... ok
+test regclean::tests::programs_in_command_lines ... ok
+test registry::tests::memory_registry_behaves_like_the_real_one ... ok
+test wild::tests::finds_files_and_takes_brackets_literally ... ok
+test wild::tests::unsafe_places_are_refused ... ok
+test wild::tests::wildcards ... ok
+
+failures:
+
+failures:
+    fsx::tests::age_of_a_folder_looks_at_what_is_directly_inside
+
+test result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.69s
+
+error: test failed, to rerun pass `-p sweep-core --lib`
+     Running tests\windows.rs (target\debug\build\sweep-core/0449087dba5142ad\out\windows-0449087dba5142ad.exe)
+
+running 14 tests
+test a_folder_with_an_open_file_stays_whole ... ok
+test a_move_between_drives ... ok
+test a_scheduled_task_comes_back_from_its_backup ... SUCCESS: The scheduled task "\SweepRustTest\Задача" has successfully been created.
+
+ok
+test a_service_stops_and_starts ... the spooler was running: true
+
+thread 'a_service_stops_and_starts' (4144) panicked at core\tests\windows.rs:350:42:
+called `Result::unwrap()` on an `Err` value: Os { code: 1052, kind: Uncategorized, message: "The requested control is not valid for this service." }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test junctions_are_never_entered ... Junction created for C:\Users\RUNNER~1\AppData\Local\Temp\.tmpx3sdXg\cache\link <<===>> C:\Users\RUNNER~1\AppData\Local\Temp\.tmpx3sdXg\documents
+
+ok
+test junk_on_the_drive_for_real ... C: 91957 bytes in 144.8788374s: 17 tmp, 4 logs
+ok
+test only_administrators_can_add_to_the_quarantine ... C:\Users\RUNNER~1\AppData\Local\Temp\.tmpvTMAXG\data\Quarantine BUILTIN\Users:(OI)(CI)(RX)
+                                                                NT AUTHORITY\SYSTEM:(OI)(CI)(F)
+                                                                BUILTIN\Administrators:(OI)(CI)(F)
+                                                                runnervm8z2it\runneradmin:(OI)(CI)(F)
+
+Successfully processed 1 files; Failed processing 0 files
+
+thread 'only_administrators_can_add_to_the_quarantine' (8424) panicked at core\tests\windows.rs:205:9:
+assertion `left == right` failed: full control for Administrators and SYSTEM only
+  left: 3
+ right: 2
+FAILED
+test read_only_and_deeply_nested_files_are_deleted ... ok
+test registry_cleaning_for_real ... muicache: 1 found
+apppaths: 1 found
+deadrun: 1 found
+ok
+test registry_reads_and_writes_every_kind_of_value ... ok
+test temporary_files_for_real ... temp: 343571518 bytes found, Moved { bytes: 343571518, items: 19, skipped: 0 }
+thumbs: 1056304 bytes found, Moved { bytes: 1056304, items: 15, skipped: 0 }
+wu: 21235432 bytes found, Moved { bytes: 21235432, items: 5, skipped: 0 }
+dumps: 0 bytes found, Moved { bytes: 0, items: 0, skipped: 0 }
+logs: 0 bytes found, Moved { bytes: 0, items: 0, skipped: 0 }
+cache: 48 bytes found, Moved { bytes: 48, items: 4, skipped: 0 }
+restored 43 of 43, kept []
+ok
+test the_log_is_readable ... ok
+test the_recycle_bin_for_real ... BinInfo { bytes: 5, items: 1 }, everywhere BinInfo { bytes: 5, items: 1 }
+ok
+test the_system_answers ... admin: true
+volumes: [Volume { letter: 'C', label: "Windows", total: 160939618304, free: 29810393088 }, Volume { letter: 'D', label: "Temporary Storage", total: 161060220928, free: 157618139136 }]
+ok
+
+failures:
+
+failures:
+    a_service_stops_and_starts
+    only_administrators_can_add_to_the_quarantine
+
+test result: FAILED. 12 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 150.74s
+
+error: test failed, to rerun pass `-p sweep-core --test windows`
+   Doc-tests sweep_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 2 targets failed:
+    `-p sweep-core --lib`
+    `-p sweep-core --test windows`
+
+--- compare.txt (last 26 of 26 lines)
+sweep-cli.exe: 0.45 MB
+== junk
+     1.x 0.53 s, Rust 0.05 s
+OK   junk temp: 17 and 17 items (327.7 and 327.7 MB)
+OK   junk bin: 0 and 0 items (0.0 and 0.0 MB)
+OK   junk thumbs: 15 and 15 items (1.0 and 1.0 MB)
+OK   junk wu: 4 and 4 items (12.6 and 12.6 MB)
+OK   junk dumps: 0 and 0 items (0.0 and 0.0 MB)
+OK   junk logs: 0 and 0 items (0.0 and 0.0 MB)
+OK   junk cache: 4 and 4 items (0.0 and 0.0 MB)
+OK   junk history: 4 and 4 items (0.3 and 0.3 MB)
+OK   junk cookies: 0 and 0 items (0.0 and 0.0 MB)
+== registry
+     1.x 4.07 s, Rust 0.00 s
+OK   registry mru: 1 and 1 items
+OK   registry muicache: 0 and 0 items
+OK   registry apppaths: 0 and 0 items
+OK   registry deadrun: 0 and 0 items
+== drives
+     1.x ['C', 'D'], Rust ['C', 'D']
+     C: 1.x 13.3 s, Rust 2.0 s
+OK   drive C tmp: 16 and 16 items (0.1 and 0.1 MB)
+OK   drive C logs: 3 and 3 items (0.0 and 0.0 MB)
+OK   drive C thumbs: 0 and 0 items (0.0 and 0.0 MB)
+OK   drive C oldwin: 0 and 0 items (0.0 and 0.0 MB)
+differences: 0
