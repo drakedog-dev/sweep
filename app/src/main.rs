@@ -47,7 +47,9 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(PathBuf::from);
     if let Some(folder) = value("--shots") {
-        return match shots::take(&folder, value("--wall").as_deref()) {
+        let size = value("--size").and_then(|v| v.to_str()?.parse().ok()).unwrap_or(1.0);
+        let only = value("--only").map(|v| v.to_string_lossy().split(',').map(String::from).collect::<Vec<_>>());
+        return match shots::take(&folder, value("--wall").as_deref(), size, &only.unwrap_or_default()) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("no screenshots: {e}");

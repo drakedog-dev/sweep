@@ -6,13 +6,12 @@ body:
     attributes:
       value: |
         Thanks for taking the time to report this. Security problems go to the [private report form](https://github.com/drakedog-dev/sweep/security/advisories/new) instead.
-        Можно писать по-русски.
   - type: input
     id: version
     attributes:
       label: Sweep version
-      description: Shown under the logo in the sidebar
-      placeholder: "1.0.16"
+      description: Settings, the last line
+      placeholder: "2.0.0"
     validations: { required: true }
   - type: input
     id: windows
@@ -33,15 +32,15 @@ body:
       label: What happened
       description: What you did, what you expected and what happened instead
       placeholder: |
-        1. Opened Privacy
-        2. Turned off Telemetry
+        1. Opened Tracking and ads
+        2. Switched off Telemetry
         3. The switch turned itself back on
     validations: { required: true }
   - type: textarea
     id: log
     attributes:
       label: Log
-      description: Settings → Open log (C:\ProgramData\Sweep\log.txt). Paste the last lines around the problem.
+      description: Settings → About → Folder with the log (C:\ProgramData\Sweep\log.txt). Paste the last lines around the problem.
       render: text
   - type: textarea
     id: screens
