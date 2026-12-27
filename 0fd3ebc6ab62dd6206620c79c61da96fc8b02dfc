@@ -1,0 +1,61 @@
+release: success
+run: https://github.com/drakedog-dev/sweep/actions/runs/52120589828
+commit: 0fd3ebc6ab62dd6206620c79c61da96fc8b02dfc
+
+--- build.txt (last 25 of 25 lines)
+version 2.0.0, nothing to release: False
+Sweep is written anew in Rust, with a new look. It installs over 1.x and keeps your settings, quarantine, history and schedule.
+
+- One small program instead of a folder of Python and Qt files: the window is there at once, and the installer is several times smaller
+- New look, black or white. The menu is glass that shows the wallpaper of your desktop, larger letters are easy to read, and the window never opens larger than the screen
+- Overview: one number and a map of solid blocks, each of them the same amount of files. Point at a line to see its share, untick it to leave it out, and watch the files move to quarantine
+- Free the space of one cleaning at once, without waiting for 30 days and without emptying the whole quarantine
+- Search over every page with Ctrl+K. Arrows, the space bar, Enter, F5 and Ctrl+F work on every page
+- Pages that belong together share one section with tabs: programs and built-in apps, startup programs and the speed of the start, files and registry backups in quarantine
+- Leftovers: traces of programs that were removed long ago, not only of those Sweep removes itself
+- Uninstall several programs in a row, then clear what all of them left behind in one step
+- Updates and installs stand in a queue with the real progress in megabytes. You can go on using Sweep meanwhile, and stop after the current program
+- Guard shows its last 14 days, and what Windows has brought back stands on the Overview too
+- The language is chosen at the first start, and the language and the look can be changed at any time without a restart
+- Left out: the tray icon and the health score. Guard, the weekly cleaning and update checks work without a window in the tray
+
+### Download
+
+| File | Size | SHA-256 |
+|---|---|---|
+| [Sweep-Setup-2.0.0.exe](https://github.com/drakedog-dev/sweep/releases/download/v2.0.0/Sweep-Setup-2.0.0.exe) | 8.1 MB | `b60244c5f11e8bc42dfeb2812822780aa6b9ac37d14b1f107dc23d9eafda40f5` |
+
+Windows 10 and 11, 64-bit. Installer not signed yet. Check the file in PowerShell: `Get-FileHash .\Sweep-Setup-2.0.0.exe`
+
+Sweep tells about this update by itself when it starts. Full list of commits: [v1.0.31...v2.0.0](https://github.com/drakedog-dev/sweep/compare/v1.0.31...v2.0.0)
+
+--- installer.txt (last 29 of 29 lines)
+ok    it installs
+ok    it is in the Start menu
+ok    Windows lists it once  (['2.0.0'])
+ok    the installed program opens
+ok    the first start asks about the terms
+ok    an update closes it
+ok    and opens it again
+ok    it uninstalls
+ok    Sweep 1.0.31 is downloaded
+ok    Sweep 1.0.31 installs
+ok    Sweep 1.0.31 took the file to quarantine
+ok    the new version installs over it
+ok    the old window is closed
+ok    the files of Python and Qt are gone  (['LICENSE.txt', 'Sweep.exe', 'THIRD-PARTY.txt', 'unins000.dat', 'unins000.exe'])
+ok    Windows lists one Sweep, the new one  (['2.0.0'])
+ok    one shortcut in the Start menu  (['Sweep.lnk'])
+ok    the tasks of Guard and the weekly cleaning stay
+ok    it opens by itself  ([9428])
+ok    its window is there
+ok    no terms to accept again, junk is counted
+ok    the light theme is the white look
+ok    the file that 1.x cleaned goes back
+ok    the settings are kept  ([])
+ok    Guard looks without a window
+ok    it uninstalls
+ok    its tasks are gone
+ok    its folder is gone
+ok    quarantine and settings stay
+failed: nothing
