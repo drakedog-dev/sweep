@@ -192,8 +192,8 @@ component Cells inherits Rectangle {
         width: 140px;
         height: 140px;
         Path { y: 7px; viewbox-width: 32; viewbox-height: 32; commands: Page.eraser-shape; fill: #00000040; }
-        Path { viewbox-width: 32; viewbox-height: 32; commands: Page.eraser-shape; fill: Theme.mark; }
-        Path { viewbox-width: 32; viewbox-height: 32; commands: Page.eraser-crumbs; fill: Theme.crumbs; }
+        Path { viewbox-width: 32; viewbox-height: 32; commands: Page.eraser-shape; fill: Theme.cell; }
+        Path { viewbox-width: 32; viewbox-height: 32; commands: Page.eraser-crumbs; fill: Theme.cell-pale; }
     }
 }
 
@@ -666,7 +666,7 @@ export component PageView inherits Rectangle {
         }
         Rectangle {
             // Without the pane its buttons stand here, so nothing is out of reach in a small window
-            private property <bool> with-acts: !root.pane && Page.pane-acts.length > 0;
+            private property <bool> with-acts: !root.pane && Page.pane-acts.length > 0 && Page.pane-acts.length < 4;
             height: self.with-acts ? 42px : 32px;
             Line { y: 0px; height: 1px; }
             HorizontalLayout {

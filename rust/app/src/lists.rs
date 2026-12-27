@@ -2,6 +2,7 @@
 //! (history, quarantine, registry backups). They are read anew every time they are opened.
 
 use chrono::{DateTime, Local};
+use slint::ComponentHandle;
 use sweep_core::boot::{self, Report, Verdict};
 use sweep_core::history::Entry;
 use sweep_core::pc::Info;
@@ -9,7 +10,7 @@ use sweep_core::privacy::{self, Group, ITEMS};
 use sweep_core::quarantine::{KEEP, Session};
 use sweep_core::regclean::{self, Backup, Found};
 use sweep_core::services::SERVICES;
-use sweep_core::settings::UpdateMode;
+use sweep_core::settings::{Settings, UpdateMode};
 use sweep_core::sys;
 
 use crate::pages::{DIM, LINK, PLAIN, Pane, View, act, amount, cell, column, day, field, pair, tool};
@@ -17,7 +18,7 @@ use crate::pc::programs::Watch;
 use crate::pc::{Speed, StartItem, Trace};
 use crate::state::{App, Busy, Tab, Wish, later, list};
 use crate::words::{Lang, Text, Words};
-use crate::{Cell, Mark, Row, Run, icons, installed, market, more, own, watch};
+use crate::{Cell, Mark, Row, Run, Theme, icons, installed, market, more, own, watch};
 
 /// What one page has read.
 pub enum Read {
@@ -76,6 +77,20 @@ impl Lists {
     pub fn idle(&self) -> bool {
         self.working.is_none()
     }
+}
+
+/// The colours to choose from, by the names Sweep 1.x gives them. The colours themselves are in `ui/theme.slint`.
+const ACCENTS: [(&str, Text); 5] = [
+    ("violet", Text::new("Фиолетовый", "Violet")),
+    ("cyan", Text::new("Бирюзовый", "Cyan")),
+    ("green", Text::new("Зелёный", "Green")),
+    ("amber", Text::new("Янтарный", "Amber")),
+    ("rose", Text::new("Розовый", "Rose")),
+];
+
+pub fn accent_of(settings: &Settings) -> usize {
+    let set = settings.other.get("accent").and_then(|v| v.as_str()).unwrap_or_default();
+    ACCENTS.iter().position(|(name, _)| *name == set).unwrap_or(0)
 }
 
 /// The rows of the tracking page: the name of a group, then its items.
@@ -247,24 +262,40 @@ impl App {
                 });
                 return;
             }
-            2 => self.settings.auto_purge = !self.settings.auto_purge,
-            3 => self.settings.restore_point = !self.settings.restore_point,
-            4 => {
+            2 => return self.set_accent((self.accent() + 1) % ACCENTS.len()),
+            3 => self.settings.auto_purge = !self.settings.auto_purge,
+            4 => self.settings.restore_point = !self.settings.restore_point,
+            5 => {
                 let (w, on) = (self.words, !self.lists.weekly);
-                self.work(Some(4), move |pc| {
+                self.work(Some(5), move |pc| {
                     let refused = w.t("Windows не дала создать задание: ", "Windows refused the scheduled task: ");
                     pc.set_weekly(on).err().map(|e| refused + &e.to_string())
                 });
                 return;
             }
-            5 => self.settings.prog_updates.auto = !self.settings.prog_updates.auto,
-            6 => {
+            6 => self.settings.prog_updates.auto = !self.settings.prog_updates.auto,
+            7 => {
                 let off = self.settings.update_mode == UpdateMode::Off;
                 self.settings.update_mode = if off { UpdateMode::Ask } else { UpdateMode::Off };
             }
             _ => return,
         }
         self.pc.save(&self.settings);
+        self.show();
+    }
+
+    /// Its place in [`ACCENTS`].
+    pub fn accent(&self) -> usize {
+        accent_of(&self.settings)
+    }
+
+    /// The colour of cells, icons and buttons.
+    pub fn set_accent(&mut self, n: usize) {
+        self.settings.other.insert("accent".into(), ACCENTS[n].0.into());
+        self.pc.save(&self.settings);
+        if let Some(ui) = self.ui.upgrade() {
+            ui.global::<Theme>().set_accent(n as i32);
+        }
         self.show();
     }
 
@@ -314,6 +345,11 @@ impl App {
                 self.ask(Wish::Restart, title, text, w.t("Перезагрузить", "Restart"));
             }
             "language" => self.set(0),
+            _ if id.starts_with("accent-") => {
+                if let Some(n) = ACCENTS.iter().position(|(name, _)| id.ends_with(name)) {
+                    self.set_accent(n);
+                }
+            }
             "gone-clean" => self.remove_traces(),
             "memory" => self.free_memory(),
             "optimize" => self.optimize_drives(),
@@ -1046,6 +1082,7 @@ fn settings_page(app: &App) -> View {
     let rows = [
         (w.t("Язык", "Language"), None),
         (w.t("Светлое стекло", "Light glass"), Some(App::is_light(s))),
+        (w.t("Цвет", "Colour"), None),
         (w.t("Освобождать карантин через 30 дней", "Free the quarantine after 30 days"), Some(s.auto_purge)),
         (
             w.t("Точка восстановления перед большими изменениями", "A restore point before big changes"),
@@ -1066,6 +1103,7 @@ fn settings_page(app: &App) -> View {
         w.t("Язык всей программы.", "The language of the whole program."),
         w.t("Sweep берёт обои рабочего стола и делает из них тёмное или светлое стекло. Своего фона у него нет.",
             "Sweep takes the wallpaper of the desktop and makes dark or light glass of it. It has no background of its own."),
+        w.t("Цвет ячеек, значков и кнопок.", "The colour of cells, icons and buttons."),
         w.t("Всё, что Sweep убирает, 30 дней лежит в карантине. Потом место освобождается само. Если выключить, файлы будут лежать, пока вы не удалите их сами.",
             "Everything Sweep removes stays in quarantine for 30 days, then the space becomes free. Switched off, the files stay until you delete them."),
         w.t("Перед очисткой реестра и отключением всей слежки Windows запоминает своё состояние. Не чаще раза в сутки.",
@@ -1085,6 +1123,7 @@ fn settings_page(app: &App) -> View {
         .map(|(n, (name, on))| {
             let cells = match (n, on) {
                 (0, _) => mark(w.t("Русский", "English"), LINK),
+                (2, _) => mark(w.of(&ACCENTS[app.accent()].1).into(), LINK),
                 (_, Some(on)) => list(vec![state(w, on)]),
                 _ => mark(sweep_core::VERSION.into(), DIM),
             };
@@ -1096,7 +1135,12 @@ fn settings_page(app: &App) -> View {
         text: text.clone(),
         acts: match app.chosen {
             0 => vec![act("language", "English / Русский".into(), false)],
-            1..=6 => vec![act(
+            2 => ACCENTS
+                .iter()
+                .enumerate()
+                .map(|(n, (name, text))| act(&format!("accent-{name}"), w.of(text).into(), n == app.accent()))
+                .collect(),
+            1..=7 => vec![act(
                 "flip",
                 if v.rows[app.chosen].flip == 1 {
                     w.t("Выключить", "Switch off")
