@@ -84,6 +84,18 @@ pub fn stash(ctx: &Ctx, session: &str, bucket: &str, items: &[PathBuf], job: &Jo
     Ok(done)
 }
 
+/// Copy a folder or a file that cannot be moved now because it is open. Fails, and leaves nothing behind, when not
+/// everything can be read.
+pub fn stash_copy(ctx: &Ctx, session: &str, bucket: &str, item: &Path) -> io::Result<()> {
+    let home = ctx.dirs.quarantine.join(session);
+    let folder = home.join(bucket);
+    fs::create_dir_all(&folder)?;
+    let name = item.file_name().unwrap_or_default().to_string_lossy();
+    let target = folder.join(format!("{:05}_{name}", fs::read_dir(&folder)?.count() + 1));
+    fsx::copy(item, &target)?;
+    note(&home, &target, item)
+}
+
 /// Remember in the session's manifest that `copy` came from `original`.
 pub fn note(session_dir: &Path, copy: &Path, original: &Path) -> io::Result<()> {
     let mut f = OpenOptions::new().create(true).append(true).open(session_dir.join("manifest.txt"))?;
@@ -159,6 +171,10 @@ fn put_back(home: &Path, copy: &Path, original: &Path) -> io::Result<()> {
     let plain = |p: &Path| p.is_absolute() && !p.components().any(|c| matches!(c, Component::ParentDir));
     if !plain(copy) || !copy.starts_with(home) || !plain(original) {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "the manifest line is not Sweep's"));
+    }
+    if original.exists() && crate::sys::keep_after_restart(&crate::sys::registry(), original)? {
+        // It was open and only waited for a restart to be deleted. Now it stays, and the copy is not needed
+        return fsx::remove(copy);
     }
     if fs::symlink_metadata(copy)?.is_dir() && original.exists() {
         // moved onto an existing folder, the copy would land inside it

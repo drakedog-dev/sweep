@@ -21,6 +21,8 @@ const HAS_LINK_INFO: u32 = 1 << 1;
 const TEXTS: [u32; 5] = [1 << 2, 1 << 3, 1 << 4, 1 << 5, 1 << 6];
 const ARGUMENTS: u32 = 1 << 5;
 const IS_UNICODE: u32 = 1 << 7;
+/// Windows Installer decides what such a shortcut starts; the path in it is only the icon.
+const HAS_DARWIN_ID: u32 = 1 << 12;
 const ENVIRONMENT_BLOCK: u32 = 0xA000_0001;
 
 fn u16_at(data: &[u8], at: usize) -> Option<usize> {
@@ -46,6 +48,9 @@ fn parse(data: &[u8]) -> Option<Target> {
         return None;
     }
     let flags = u32_at(data, 0x14)? as u32;
+    if flags & HAS_DARWIN_ID != 0 {
+        return None;
+    }
     let mut at = 0x4C;
     if flags & HAS_ID_LIST != 0 {
         at += 2 + u16_at(data, at)?;

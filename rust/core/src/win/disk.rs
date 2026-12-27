@@ -1,17 +1,15 @@
 use std::io;
 use std::path::Path;
-use std::ptr::null_mut;
+use std::ptr::{null, null_mut};
 
-use windows_sys::Win32::Foundation::LocalFree;
-use windows_sys::Win32::Security::Authorization::{
-    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
-};
 use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
 use windows_sys::Win32::Storage::FileSystem::{
     CreateDirectoryW, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
+    MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW,
 };
 use windows_sys::Win32::System::WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABLE};
 
+use super::security::Descriptor;
 use super::{narrow, ok, wide};
 use crate::sys::Volume;
 
@@ -67,26 +65,20 @@ pub fn volumes() -> Vec<Volume> {
 /// moment, and the owner matters: the owner of a folder can always change its rights.
 pub fn create_admins_folder(folder: &Path) -> io::Result<()> {
     // Owner and group Administrators; nothing inherited; SYSTEM and Administrators everything, Users read
-    let rights = wide("O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)");
-    let mut descriptor = null_mut();
-    // SAFETY: the text ends with a zero; Windows allocates the descriptor
-    ok(unsafe {
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            rights.as_ptr(),
-            SDDL_REVISION_1,
-            &mut descriptor,
-            null_mut(),
-        )
-    })?;
+    let rights = Descriptor::new("O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)")?;
     let attributes = SECURITY_ATTRIBUTES {
         nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
-        lpSecurityDescriptor: descriptor,
+        lpSecurityDescriptor: rights.0,
         bInheritHandle: 0,
     };
     let path = wide(folder);
-    // SAFETY: the path ends with a zero, the descriptor lives until it is freed below
-    let made = ok(unsafe { CreateDirectoryW(path.as_ptr(), &attributes) });
-    // SAFETY: allocated by the first call, freed once
-    unsafe { LocalFree(descriptor) };
-    made
+    // SAFETY: the path ends with a zero, the descriptor lives until the end of the function
+    ok(unsafe { CreateDirectoryW(path.as_ptr(), &attributes) })
+}
+
+/// Windows deletes the file or the empty folder at the next restart. Needs administrator rights.
+pub fn delete_at_restart(path: &Path) -> io::Result<()> {
+    let path = wide(path);
+    // SAFETY: the path ends with a zero; no new name means "delete"
+    ok(unsafe { MoveFileExW(path.as_ptr(), null(), MOVEFILE_DELAY_UNTIL_REBOOT) })
 }

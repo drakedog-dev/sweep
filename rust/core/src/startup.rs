@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
@@ -86,7 +85,7 @@ pub fn entries(ctx: &Ctx, reg: &impl Registry, titles: &[(String, String)]) -> V
         for (name, value) in reg.values(key) {
             let Some(command) = value.text().filter(|_| !name.is_empty()) else { continue };
             let enabled = is_on(reg, &state, &name);
-            let (title, command) = (name.clone(), command.trim().to_string());
+            let (title, command) = (name.clone(), sys::expand_vars(command.trim()));
             out.push(Entry { source, title, command, enabled, locked: false, state: state.clone(), name });
         }
     }
@@ -159,7 +158,7 @@ pub fn set(reg: &impl Registry, entry: &Entry, on: bool) -> io::Result<()> {
         let mut bytes = vec![0u8; 12];
         bytes[0] = if on { 2 } else { 3 };
         if !on {
-            bytes[4..].copy_from_slice(&windows_time().to_le_bytes()); // since when it is off
+            bytes[4..].copy_from_slice(&sys::now().to_le_bytes()); // since when it is off
         }
         (entry.name.as_str(), Value::Bytes(3, bytes))
     };
@@ -168,12 +167,6 @@ pub fn set(reg: &impl Registry, entry: &Entry, on: bool) -> io::Result<()> {
         return Err(refused("the change did not stay"));
     }
     Ok(())
-}
-
-/// Now, in the units of Windows: 100 ns since 1601.
-fn windows_time() -> u64 {
-    let since_1970 = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-    since_1970.as_nanos() as u64 / 100 + 116_444_736_000_000_000
 }
 
 #[cfg(test)]
@@ -244,7 +237,7 @@ mod tests {
 
     #[test]
     fn windows_time_is_in_this_century() {
-        let year = windows_time() / 10_000_000 / 31_556_952 + 1601;
+        let year = sys::now() / 10_000_000 / 31_556_952 + 1601;
         assert!((2026..2100).contains(&year), "{year}");
     }
 }

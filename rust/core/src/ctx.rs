@@ -16,6 +16,10 @@ pub struct Env {
     pub program_data: PathBuf,
     pub windows: PathBuf,
     pub temp: PathBuf,
+    /// The user's own folder, `C:\Users\Name`.
+    pub user: PathBuf,
+    /// Where programs are installed: the 64-bit and the 32-bit folder.
+    pub program_files: Vec<PathBuf>,
 }
 
 impl Env {
@@ -27,18 +31,39 @@ impl Env {
             program_data: var("ProgramData"),
             windows: var("WINDIR"),
             temp: var("TEMP"),
+            user: var("USERPROFILE"),
+            program_files: {
+                let mut folders: Vec<PathBuf> = ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"].map(var).into();
+                folders.sort();
+                folders.dedup();
+                folders.retain(|f| !f.as_os_str().is_empty());
+                folders
+            },
         }
+    }
+
+    /// Folders in which every program has a folder of its own.
+    pub fn program_places(&self) -> Vec<PathBuf> {
+        let local_low = || self.user.join("AppData").join("LocalLow");
+        let mut out = self.program_files.clone();
+        out.extend([self.program_data.clone(), self.local_app_data.clone(), self.app_data.clone()]);
+        out.extend([self.local_app_data.join("Programs"), local_low()]);
+        out.retain(|p| p.is_absolute() || p.components().count() > 2);
+        out
     }
 
     /// The same layout as on Windows, inside one folder. For tests.
     pub fn sandbox(root: &Path) -> Self {
-        let user = root.join("Users").join("Test").join("AppData");
+        let user = root.join("Users").join("Test");
+        let data = user.join("AppData");
         Self {
-            local_app_data: user.join("Local"),
-            app_data: user.join("Roaming"),
+            local_app_data: data.join("Local"),
+            app_data: data.join("Roaming"),
             program_data: root.join("ProgramData"),
             windows: root.join("Windows"),
-            temp: user.join("Local").join("Temp"),
+            temp: data.join("Local").join("Temp"),
+            user,
+            program_files: vec![root.join("Program Files"), root.join("Program Files (x86)")],
         }
     }
 }

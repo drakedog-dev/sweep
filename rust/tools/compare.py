@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "app"))
-from sweep import cleaner, extras, uninstall, updates  # noqa: E402
+from sweep import boot, cleaner, extras, tweaks, uninstall, updates  # noqa: E402
 from sweep import platform as P  # noqa: E402
 
 CLI, DATA = sys.argv[1], tempfile.mkdtemp(prefix="sweep-compare-")
@@ -101,6 +101,50 @@ report("installed programs", {line(p["name"], p["version"], p["quiet"], p["msi"]
 report("Store apps", {a["name"].lower() for a in apps}, {a["name"].lower() for a in rs["store"]})
 icons = {a["name"]: a["icon"].lower() for a in apps}
 report("Store icons", {f"{n} {i}" for n, i in icons.items()}, {f"{a['name']} {(a['icon'] or '').lower()}" for a in rs["store"] if a["name"] in icons})
+
+
+
+def timed(what: str, old, *command: str):
+    """The same question to both; prints how long each took."""
+    t = time.time()
+    a = old()
+    secs = time.time() - t
+    b = rust(*command)
+    print(f"== {what}\n     1.x {secs:.1f} s, Rust {b['seconds']:.2f} s")
+    return a, b
+
+
+a, b = timed("privacy", lambda: {p.id: tweaks.privacy_state(p) for p in tweaks.PRIVACY}, "privacy")
+report("privacy", {f"{k} {v}" for k, v in a.items()}, {f"{r['id']} {r['off']}" for r in b["rows"]})
+a, b = timed("services", lambda: {s.name: tweaks.service_state(s.name) for s in tweaks.SERVICES}, "services")
+report("services", {f"{k} {v}" for k, v in a.items()}, {f"{r['name']} {r['on']}" for r in b["rows"]})
+a, b = timed("startup", tweaks.startup_entries, "startup")
+report("startup", {f"{e['source']}|{e['name']}|{e.get('display') or e['name']}|{e['enabled']}|{e['command'].strip().lower()}" for e in a},
+       {f"{e['source']}|{e['name']}|{e['title']}|{e['enabled']}|{e['command'].lower()}" for e in b["rows"]})
+a, b = timed("built-in apps", extras.installed_bloat, "apps")
+report("built-in apps", {f"{x['id']} {sorted(x['defaultFor'])}" for x in a}, {f"{x['id']} {sorted(x['opens'])}" for x in b["rows"]})
+a, b = timed("start of Windows", lambda: boot.analyse(boot.read_events()), "boot")
+report("start of Windows", {f"{x['total']} {x['main']} {x['post']}" for x in a["boots"]} | {f"{c['name']} {c['kind']} {c['avg']} {c['count']}" for c in a["culprits"]},
+       {f"{x['total']} {x['main']} {x['post']}" for x in b["report"]["boots"]} | {f"{c['name']} {c['kind']} {c['average']} {c['times']}" for c in b["report"]["culprits"]})
+a, b = timed("system", extras.system_info, "system")
+i, prof = b["info"], extras.pc_profile(a)
+one_space = lambda s: " ".join(str(s).split())  # noqa: E731
+report("system", {f"cpu {one_space(a['cpu'])}", f"cores {a['cores']} {a['threads']}", f"ram {a['ram_total']}", f"board {one_space(a['board'])}",
+                  f"laptop {a['laptop']}", f"disks {len(a['disks'])}", f"modules {sorted(m['size'] for m in a['mods'])}", f"class {prof['class']}"},
+       {f"cpu {i['processor']}", f"cores {i['cores']} {i['threads']}", f"ram {i['memory']['total']}", f"board {i['board']}",
+        f"laptop {i['laptop']}", f"disks {len(i['disks'])}", f"modules {sorted(m['bytes'] for m in i['modules'])}", f"class {b['profile']['class']}"})
+print("    ", a["os"], "|", i["windows"], i["build"], "|", a["disks"], "|", i["disks"], "|", a["gpu"], "|", i["graphics"])
+
+NAMES = {"folder": "folder", "shortcut": "shortcut", "reg": "key", "run": "startup", "task": "task", "service": "service"}
+some = progs[:: max(1, len(progs) // 25)]       # 1.x needs seconds for each
+a, b = timed(f"leftovers of {len(some)} programs", lambda: {p["id"].replace("|", "\\"): uninstall.find_leftovers(p) for p in some}, "leftovers")
+b = {r["key"].lower(): r for r in b["rows"]}
+for key, items in a.items():
+    r = b[key.lower()]
+    report(f"leftovers of {r['name']}", {f"{NAMES[x['kind']]} {x['exact']} {x['path']}".lower() for x in items},
+           {f"{x['kind']} {x['exact']} {x['path']}".lower() for x in r["items"]})
+gone = rust("gone")
+print(f"     traces of programs that are gone ({gone['seconds']:.1f} s):", [(g["name"], [(x["kind"], x["path"]) for x in g["items"]][:4]) for g in gone["rows"]][:12])
 
 print("== updates (winget)")
 t = time.time()
