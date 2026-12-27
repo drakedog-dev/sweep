@@ -11,30 +11,11 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use super::{End, MINUTE, Output, Winget};
+use crate::host::{OwnTask, write_utf16};
 use crate::{Ctx, fsx, sys};
 
 /// The command-line word that makes a Sweep program act as the helper: `sweep.exe --winget-for-user FOLDER`.
 pub const HELPER: &str = "--winget-for-user";
-
-fn task_xml(user: &str, program: &str, arguments: &str) -> String {
-    let safe = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-    format!(
-        r#"<?xml version="1.0" encoding="UTF-16"?>
-<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <Principals><Principal id="User"><UserId>{}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
-  <Settings><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT1H</ExecutionTimeLimit></Settings>
-  <Actions Context="User"><Exec><Command>{}</Command><Arguments>{}</Arguments></Exec></Actions>
-</Task>"#,
-        safe(user),
-        safe(program),
-        safe(arguments)
-    )
-}
-
-fn utf16_file(path: &Path, text: &str) -> io::Result<()> {
-    let bytes: Vec<u8> = [0xFEFF].into_iter().chain(text.encode_utf16()).flat_map(u16::to_le_bytes).collect();
-    fs::write(path, bytes)
-}
 
 /// Run winget as the signed-in user. `helper` is a Sweep program that understands [`HELPER`].
 pub fn run(ctx: &Ctx, helper: &Path, args: &[&str], timeout: Duration) -> io::Result<Output> {
@@ -49,7 +30,10 @@ pub fn run(ctx: &Ctx, helper: &Path, args: &[&str], timeout: Duration) -> io::Re
         sys::run_hidden("icacls.exe", &[&folder.to_string_lossy(), "/grant", &format!("{user}:(OI)(CI)M")])?;
         let xml = folder.join("task.xml");
         let arguments = sys::command_line(&[HELPER, &folder.to_string_lossy()]);
-        utf16_file(&xml, &task_xml(&user, &helper.to_string_lossy(), &arguments))?;
+        let program = helper.to_string_lossy();
+        let own =
+            OwnTask { program: &program, arguments: &arguments, user: &user, admin: false, triggers: "", minutes: 60 };
+        write_utf16(&xml, &own.xml())?;
         sys::run_hidden("schtasks.exe", &["/Create", "/TN", &task, "/XML", &xml.to_string_lossy(), "/F"])?;
         sys::run_hidden("schtasks.exe", &["/Run", "/TN", &task])?;
         ctx.log(&format!("winget: {user} runs {:?}", args.iter().take(3).collect::<Vec<_>>()));
@@ -112,12 +96,6 @@ impl Winget {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn names_with_special_characters() {
-        let xml = task_xml(r"PC\Tom & Co", r"C:\a <b>\sweep.exe", "x");
-        assert!(xml.contains(r"PC\Tom &amp; Co") && xml.contains(r"C:\a &lt;b&gt;\sweep.exe"));
-    }
 
     #[test]
     fn the_answer_is_read_when_it_is_complete() {

@@ -10,19 +10,33 @@
 //! Everything takes a [`Ctx`], which holds the folders to work in. Tests give it a sandbox and run anywhere;
 //! the program gives it the real Windows folders.
 
+pub mod apps;
+pub mod automatic;
+pub mod boot;
+pub mod catalog;
 pub mod ctx;
 pub mod drives;
 pub mod firefox;
 pub mod fsx;
+pub mod guard;
 pub mod history;
+pub mod host;
 pub mod job;
 pub mod junk;
+pub mod pc;
+pub mod privacy;
 pub mod programs;
 pub mod quarantine;
 pub mod regclean;
 pub mod registry;
+pub mod restore_point;
+pub mod services;
+pub mod settings;
+pub mod shortcut;
+pub mod startup;
 pub mod sys;
 pub mod text;
+pub mod tuning;
 pub mod wild;
 pub mod winget;
 

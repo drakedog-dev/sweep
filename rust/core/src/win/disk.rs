@@ -43,8 +43,8 @@ pub fn volumes() -> Vec<Volume> {
             continue;
         }
         let Some((free, total)) = space(Path::new(&root)).filter(|(_, total)| *total > 0) else { continue };
-        let mut label = [0u16; 261];
-        // SAFETY: the buffer is as long as stated; the values not needed are null, which the call allows
+        let (mut label, mut system) = ([0u16; 261], [0u16; 261]);
+        // SAFETY: the buffers are as long as stated; the values not needed are null, which the call allows
         unsafe {
             GetVolumeInformationW(
                 path.as_ptr(),
@@ -53,11 +53,12 @@ pub fn volumes() -> Vec<Volume> {
                 null_mut(),
                 null_mut(),
                 null_mut(),
-                null_mut(),
-                0,
+                system.as_mut_ptr(),
+                system.len() as u32,
             )
         };
-        out.push(Volume { letter, label: narrow(&label), total, free });
+        let (fixed, ntfs) = (kind == DRIVE_FIXED, narrow(&system) == "NTFS");
+        out.push(Volume { letter, label: narrow(&label), total, free, fixed, ntfs });
     }
     out
 }

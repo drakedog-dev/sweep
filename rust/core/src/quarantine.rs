@@ -14,6 +14,9 @@ use crate::{Ctx, Job, fsx};
 
 const STAMP: &str = "%Y%m%d_%H%M%S";
 
+/// How long copies are kept before Sweep empties them by itself.
+pub const KEEP: Duration = Duration::from_secs(30 * 86400);
+
 /// What one cleaning step did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Moved {
@@ -205,6 +208,16 @@ pub fn backups(ctx: &Ctx, session: Option<&str>) -> Vec<PathBuf> {
     out
 }
 
+/// Delete the files of one session for good, so their space becomes free now. The registry backups made with them stay:
+/// they take no room, and registry changes can still be undone. Returns the bytes freed.
+pub fn free_now(ctx: &Ctx, session: &str) -> io::Result<u64> {
+    let home = own_session(ctx, session)?;
+    let bytes = fsx::size(&home);
+    fsx::remove(&home)?;
+    ctx.log(&format!("quarantine {session}: {bytes} bytes deleted for good"));
+    Ok(bytes)
+}
+
 /// Delete one session for good, together with the backups made in it. Returns how many things went.
 pub fn delete(ctx: &Ctx, session: &str) -> usize {
     let mut n = 0;
@@ -275,6 +288,18 @@ mod tests {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
         path.to_path_buf()
+    }
+
+    #[test]
+    fn space_now() {
+        let (t, c) = setup();
+        let s = new_session(&c);
+        let file = put(&t.path().join("x/a.tmp"), "12345");
+        stash(&c, &s, "temp", &[file], &Job::silent()).unwrap();
+        put(&c.dirs.reg_backup.join(format!("{s}_HKCU_x.reg")), "x");
+        assert!(free_now(&c, &s).unwrap() >= 5);
+        assert!(sessions(&c).is_empty() && free_now(&c, &s).is_err() && free_now(&c, "..").is_err());
+        assert_eq!(backups(&c, Some(&s)).len(), 1, "registry changes can still be undone");
     }
 
     #[test]
