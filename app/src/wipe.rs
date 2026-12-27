@@ -56,6 +56,17 @@ impl Wipe {
         self.at > 0.0 && x < self.x() - (y - 0.5) * 0.045
     }
 
+    /// Share of its way, 0 to 1.
+    pub fn way(&self) -> f32 {
+        self.at
+    }
+
+    /// How flat a block of the raised map is at this place (0 left, 1 right): 0 untouched, 1 wiped.
+    pub fn over(&self, x: f32) -> f32 {
+        let t = ((self.at * 16.1 - x * crate::relief::WIDE + 0.6) / 2.0).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    }
+
     fn x(&self) -> f32 {
         self.at * (1.0 + 2.0 * OUTSIDE) - OUTSIDE
     }

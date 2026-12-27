@@ -1,0 +1,381 @@
+import { Theme } from "theme.slint";
+import { Icon, Label, Line, Button, Check } from "parts.slint";
+import { Page } from "model.slint";
+
+// tick: 0 off, 1 on, 2 a part of it, 3 in quarantine, 4 gone for good
+export struct Share { tick: int, name: string, tone: int, part: float, size: string }
+// A line about the rest of the PC. Its picture: programs, one bar for every start of Windows, or a field of small cells
+export struct Note { id: string, name: string, text: string, warns: bool, pictures: [image], bars: [float], lit: int, all: int }
+export struct Fact { icon: string, name: string, value: string }
+
+export global Overview {
+    in property <string> question;
+    in property <string> number;
+    in property <string> unit;
+    in property <string> caption;
+    in property <bool> caption-warns;
+    in property <string> caption-icon;
+
+    in property <image> map;
+    in property <string> legend;
+    in property <bool> flat;
+    // The share under the pointer, here and in the list
+    in property <int> pointed: -1;
+
+    in property <string> shares-title;
+    in property <string> shares-act;
+    in property <[Share]> shares;
+    in property <string> notes-title;
+    in property <[Note]> notes;
+    in property <[Fact]> facts;
+
+    // The room for the map
+    in-out property <length> room-width;
+    in-out property <length> room-height;
+    callback map-size();
+    callback map-move(length, length);
+    callback map-press(length, length);
+    callback map-leave();
+    // The pointer comes to a line of the list, and goes away from it
+    callback point(int);
+    callback unpoint(int);
+    callback tick(int);
+    callback open(int);
+    callback every();
+    callback note(string);
+    callback view(bool);
+}
+
+component MapButton inherits Rectangle {
+    in property <string> icon;
+    in property <bool> on;
+    in property <string> name;
+    callback clicked <=> touch.clicked;
+    width: 30px;
+    height: 27px;
+    border-radius: 6px;
+    background: root.on ? Theme.chosen : touch.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.quick; }
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-action-default => { touch.clicked(); }
+    Icon { commands: root.icon; stroke: root.on || touch.has-hover ? Theme.ink : Theme.dim; }
+    touch := TouchArea { }
+}
+
+component ShareRow inherits Rectangle {
+    in property <Share> data;
+    in property <int> index;
+    in property <length> bar;
+    private property <bool> off: root.data.tick == 0;
+    // Wide enough for the words to have air on both sides
+    Rectangle {
+        x: -10px;
+        width: parent.width + 20px;
+        y: 1px;
+        height: parent.height - 2px;
+        border-radius: 7px;
+        background: Overview.pointed == root.index || touch.has-hover ? Theme.hover : transparent;
+        animate background { duration: Theme.quick; }
+    }
+    touch := TouchArea {
+        clicked => { if (root.data.tick < 3) { Overview.tick(root.index); } else { Overview.open(root.index); } }
+        changed has-hover => { if (self.has-hover) { Overview.point(root.index); } else { Overview.unpoint(root.index); } }
+        accessible-role: checkbox;
+        accessible-label: root.data.name;
+        accessible-checkable: root.data.tick < 3;
+        accessible-checked: root.data.tick == 1;
+        accessible-action-default => { Overview.tick(root.index); }
+    }
+    HorizontalLayout {
+        spacing: 13px;
+        Rectangle {
+            width: 17px;
+            if root.data.tick < 3: Check { on: root.data.tick > 0; part: root.data.tick == 2; hover: touch.has-hover; }
+            if root.data.tick >= 3: Icon { commands: root.data.tick == 3 ? "M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-18a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1z M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8 M10 12h4" : "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z M9 12l2 2 4-4"; }
+        }
+        Label { text: root.data.name; horizontal-stretch: 1; color: root.off ? Theme.dim : Theme.ink; }
+        if root.bar > 0px: Rectangle {
+            width: root.bar;
+            Rectangle {
+                height: 6px;
+                border-radius: 2px;
+                background: Theme.cell-off;
+                Rectangle {
+                    x: 0px;
+                    width: max(6px, parent.width * root.data.part);
+                    border-radius: 2px;
+                    background: Theme.shares[root.data.tone];
+                    opacity: root.off ? 0.25 : 1;
+                    animate width { duration: 260ms; easing: ease-out; }
+                }
+            }
+        }
+        Label { width: 70px; text: root.data.size; horizontal-alignment: right; font-weight: 500; color: root.off ? Theme.dim : Theme.ink; }
+        Rectangle {
+            width: 16px;
+            Icon { size: 15px; commands: "M9 18l6-6-6-6"; stroke: away.has-hover ? Theme.ink : Theme.dim; }
+            away := TouchArea {
+                x: -8px;
+                width: 32px;
+                mouse-cursor: pointer;
+                clicked => { Overview.open(root.index); }
+                accessible-role: button;
+                accessible-label: root.data.name;
+                accessible-action-default => { Overview.open(root.index); }
+            }
+        }
+    }
+}
+
+component NoteRow inherits Rectangle {
+    in property <Note> data;
+    Rectangle {
+        x: -10px;
+        width: parent.width + 20px;
+        y: 1px;
+        height: parent.height - 2px;
+        border-radius: 7px;
+        background: touch.has-hover ? Theme.hover : transparent;
+        animate background { duration: Theme.quick; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { Overview.note(root.data.id); } }
+    accessible-role: button;
+    accessible-label: root.data.name + ", " + root.data.text;
+    accessible-action-default => { Overview.note(root.data.id); }
+    HorizontalLayout {
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 3px;
+            Label { text: root.data.name; font-weight: 500; }
+            Label { text: root.data.text; color: root.data.warns ? Theme.warn : Theme.dim; font-size: 13px; }
+        }
+        Rectangle {
+            width: root.data.warns ? 0px : 84px;
+            for p[i] in root.data.pictures: Image {
+                x: parent.width - (root.data.pictures.length - i) * 31px + 9px;
+                width: 22px;
+                height: 22px;
+                source: p;
+                image-rendering: smooth;
+            }
+            for b[i] in root.data.bars: Rectangle {
+                private property <length> step: 84px / root.data.bars.length;
+                x: round(i * self.step / 1px) * 1px;
+                width: max(2px, Math.floor(self.step / 1px) * 1px - 3px);
+                height: max(3px, 26px * b);
+                y: parent.height / 2 + 13px - self.height;
+                border-radius: 1.5px;
+                background: i == root.data.bars.length - 1 ? Theme.cell : Theme.cell-pale;
+            }
+            for i in root.data.all: Rectangle {
+                private property <int> line: Math.floor(i / 9);
+                x: (i - self.line * 9) * 9.5px;
+                y: parent.height / 2 - 9px + self.line * 10px;
+                width: 7px;
+                height: 7px;
+                border-radius: 1.5px;
+                background: i < root.data.lit ? Theme.cell : Theme.cell-off;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Icon { size: 15px; commands: "M9 18l6-6-6-6"; stroke: touch.has-hover ? Theme.ink : Theme.dim; }
+        }
+    }
+}
+
+component BoardHead inherits Rectangle {
+    in property <string> title;
+    in property <string> act;
+    callback clicked <=> touch.clicked;
+    height: 26px;
+    Label { x: 0px; height: parent.height; text: root.title; font-size: 17px; font-weight: 600; }
+    if root.act != "": Label {
+        x: parent.width - self.width;
+        height: parent.height;
+        text: root.act;
+        font-size: 13px;
+        color: touch.has-hover ? Theme.ink : Theme.dim;
+    }
+    touch := TouchArea { enabled: root.act != ""; x: parent.width - self.width; width: min(parent.width, 150px); mouse-cursor: pointer; }
+}
+
+export component OverviewView inherits Rectangle {
+    // Size of the whole window: everything here grows with it
+    in property <length> window-width;
+    in property <length> window-height;
+    in property <length> gutter;
+    private property <length> inner: root.width - 2 * root.gutter;
+    private property <length> top: round(max(250px, min(540px, root.window-height * (root.window-height < 700px ? 0.44 : 0.447))) / 1px) * 1px;
+    private property <length> foot: round(max(40px, min(60px, root.window-height * 0.063)) / 1px) * 1px;
+    private property <float> words: root.window-width < 1000px ? 0.465 : root.window-width < 1130px ? 0.42 : 0.40;
+    private property <length> number-size: max(70px, min(140px, min(root.window-width * 0.087, root.window-height * 0.144)))
+        * (Overview.number.character-count < 4 ? 1 : Overview.number.character-count == 4 ? 0.86 : 0.72);
+
+    // ---- the number, the buttons and the map ----
+    VerticalLayout {
+        x: root.gutter;
+        y: 0px;
+        width: root.inner * root.words;
+        height: root.top - 10px;
+        alignment: center;
+        Label { text: Overview.question; color: Theme.sub; font-size: max(16px, min(21px, root.window-width * 0.0158)); font-weight: 500; }
+        HorizontalLayout {
+            height: round(number-size * 1.02 / 1px) * 1px;
+            spacing: number-size * 0.13;
+            Text {
+                text: Overview.number;
+                color: Theme.ink;
+                font-family: Theme.number-font;
+                font-size: number-size;
+                font-weight: 500;
+                vertical-alignment: center;
+                horizontal-stretch: 0;
+            }
+            Text {
+                text: Overview.unit;
+                color: Theme.ink;
+                font-family: Theme.number-font;
+                font-size: number-size * 0.5;
+                font-weight: 500;
+                vertical-alignment: bottom;
+                horizontal-stretch: 1;
+            }
+        }
+        Rectangle { height: max(12px, root.window-height * 0.026); }
+        HorizontalLayout {
+            alignment: start;
+            height: max(38px, min(48px, root.window-height * 0.0568));
+            spacing: 8px;
+            for a[i] in Page.acts: Button {
+                flush: i == 0;
+                text: a.text;
+                main: a.main;
+                quiet: a.quiet;
+                icon: a.icon;
+                size: max(38px, min(48px, root.window-height * 0.0568));
+                clicked => { Page.act(a.id); }
+            }
+        }
+        Rectangle { height: max(9px, root.window-height * 0.019); }
+        HorizontalLayout {
+            // Two lines have room, so the button does not jump when the words change
+            height: 38px;
+            spacing: 8px;
+            VerticalLayout {
+                padding-top: 1px;
+                alignment: start;
+                Icon { size: 15px; commands: Overview.caption-icon; stroke: Overview.caption-warns ? Theme.warn : Theme.dim; }
+            }
+            Text {
+                text: Overview.caption;
+                color: Overview.caption-warns ? Theme.warn : Theme.dim;
+                font-size: 13.5px;
+                wrap: word-wrap;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+        }
+    }
+    figure := Rectangle {
+        x: root.gutter + root.inner * root.words + 6px;
+        y: 4px;
+        width: root.inner * (1 - root.words) - 6px;
+        height: root.top - 4px - 42px;
+        private property <length> total: self.width + self.height;
+        changed total => { Overview.room-width = self.width; Overview.room-height = self.height; Overview.map-size(); }
+        init => { Overview.room-width = self.width; Overview.room-height = self.height; Overview.map-size(); }
+        Image { width: 100%; height: 100%; source: Overview.map; image-fit: contain; }
+        over := TouchArea {
+            mouse-cursor: Overview.pointed >= 0 ? pointer : default;
+            moved => { Overview.map-move(self.mouse-x, self.mouse-y); }
+            pointer-event(e) => { if (e.kind == PointerEventKind.move) { Overview.map-move(self.mouse-x, self.mouse-y); } }
+            changed has-hover => { if (!self.has-hover) { Overview.map-leave(); } }
+            clicked => { Overview.map-press(self.mouse-x, self.mouse-y); }
+        }
+        if Page.eraser: Rectangle {
+            width: min(116px, figure.width * 0.19);
+            height: self.width;
+            x: figure.width * Page.eraser-x - self.width / 2;
+            y: figure.height * (0.56 - 0.29 * Page.eraser-x) - self.height * 0.57 + Page.eraser-y * 0.4px;
+            Path { viewbox-width: 32; viewbox-height: 32; commands: Page.eraser-shape; fill: Theme.light ? #18181b : #fcfbf9; stroke: Theme.light ? #ffffff : #131315; stroke-width: 3px; }
+            Path { viewbox-width: 32; viewbox-height: 32; commands: Page.eraser-shape; fill: Theme.light ? #18181b : #fcfbf9; }
+            Path { viewbox-width: 32; viewbox-height: 32; commands: Page.eraser-crumbs; fill: Theme.light ? #18181b : #fcfbf9; }
+        }
+    }
+    Rectangle {
+        x: figure.x;
+        y: root.top - 42px;
+        width: figure.width;
+        height: 34px;
+        Label { width: parent.width; height: parent.height; text: Overview.legend; color: Theme.dim; font-size: 13px; horizontal-alignment: center; }
+        MapButton { x: parent.width - 62px; icon: "M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z M3.3 7l8.7 5 8.7-5 M12 22V12"; on: !Overview.flat; name: "3D"; clicked => { Overview.view(false); } }
+        MapButton { x: parent.width - 30px; icon: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z M12 3v18 M3 12h18"; on: Overview.flat; name: "2D"; clicked => { Overview.view(true); } }
+    }
+    Line { x: root.gutter; y: root.top; width: root.inner; height: 1px; }
+
+    // ---- what the number is made of, and how the rest of the PC is ----
+    private property <length> between: max(36px, root.inner * 0.075);
+    private property <length> half: (root.inner - root.between) * 0.52;
+    VerticalLayout {
+        x: root.gutter;
+        y: root.top + 1px;
+        width: root.half;
+        height: root.height - root.top - root.foot - 1px;
+        padding-top: max(14px, root.window-height * 0.029);
+        padding-bottom: max(8px, root.window-height * 0.018);
+        spacing: max(5px, root.window-height * 0.010);
+        BoardHead { title: Overview.shares-title; act: Overview.shares-act; clicked => { Overview.every(); } }
+        Rectangle {
+            vertical-stretch: 1;
+            private property <length> line: min(56px, self.height / max(5, Overview.shares.length));
+            for s[i] in Overview.shares: ShareRow {
+                y: i * parent.line;
+                height: parent.line;
+                data: s;
+                index: i;
+                bar: root.half < 340px ? 0px : root.half * 0.23;
+                if i > 0: Line { y: 0px; height: 1px; opacity: 0.7; }
+            }
+        }
+    }
+    VerticalLayout {
+        x: root.gutter + root.half + root.between;
+        y: root.top + 1px;
+        width: root.inner - root.half - root.between;
+        height: root.height - root.top - root.foot - 1px;
+        padding-top: max(14px, root.window-height * 0.029);
+        padding-bottom: max(8px, root.window-height * 0.018);
+        spacing: max(5px, root.window-height * 0.010);
+        BoardHead { title: Overview.notes-title; }
+        Rectangle {
+            vertical-stretch: 1;
+            private property <length> line: min(94px, self.height / max(3, Overview.notes.length));
+            for n[i] in Overview.notes: NoteRow {
+                y: i * parent.line;
+                height: parent.line;
+                data: n;
+                if i > 0: Line { y: 0px; height: 1px; opacity: 0.7; }
+            }
+        }
+    }
+
+    // ---- the PC in one line ----
+    Line { x: 0px; y: root.height - root.foot; height: 1px; width: root.width; }
+    HorizontalLayout {
+        x: root.gutter;
+        y: root.height - root.foot;
+        width: root.inner;
+        height: root.foot;
+        alignment: space-between;
+        for f in Overview.facts: HorizontalLayout {
+            spacing: 7px;
+            VerticalLayout { alignment: center; Icon { size: 16px; commands: f.icon; stroke: Theme.dim; } }
+            Label { text: f.name; color: Theme.dim; font-size: 13px; }
+            if f.value != "": Label { text: f.value; color: Theme.sub; font-size: 13px; font-weight: 500; }
+        }
+    }
+}

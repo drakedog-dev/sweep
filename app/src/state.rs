@@ -19,12 +19,16 @@ use crate::installed::Installed;
 use crate::lists::Lists;
 use crate::market::Market;
 use crate::more::More;
+use crate::overview::Map;
 use crate::own::Own;
 use crate::pc::programs::Watch;
 use crate::pc::{Done, Overall, Part, Pc};
 use crate::wipe::Wipe;
 use crate::words::Words;
-use crate::{Act, Ask, Block, Column, Main, Mark, Nav, Page, Pair, Row, Run, Section, Toggle, Tool, pages};
+use crate::{
+    Act, Ask, Block, Column, Fact, Finder, Main, Mark, Nav, Note, Overview, Page, Pair, Row, Run, Section, Share,
+    Toggle, Tool, pages,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -153,6 +157,7 @@ pub struct App {
     pub own: Own,
     /// Pictures of programs by the file they come from.
     pub pictures: HashMap<String, slint::Image>,
+    pub map: Map,
     /// Width of the field of cells in logical pixels.
     pub field: f32,
     pub cells: Rc<VecModel<i32>>,
@@ -198,7 +203,9 @@ impl App {
             *settings.junk.get(c.id).unwrap_or(&c.ticked)
         });
         let cells = Rc::new(VecModel::default());
+        let flat = settings.other.get("map").is_some_and(|v| v == "flat");
         let app = Self {
+            map: Map::new(flat, Self::is_light(&settings)),
             shown: Shown::new(ui, &cells),
             ui: ui.as_weak(),
             words: Words(lang),
@@ -264,7 +271,7 @@ impl App {
         let size = window.size().to_logical(window.scale_factor());
         // Maximised it says nothing about the size before
         let (w, h) = if window.is_maximized() {
-            was.map_or((1160, 760), |s| (s.0, s.1))
+            was.map_or((1220, 800), |s| (s.0, s.1))
         } else {
             (size.width as u32, size.height as u32)
         };
@@ -444,7 +451,7 @@ impl App {
     }
 
     /// The Recycle Bin of a drive is part of the one on the Junk page: it counts once.
-    fn drive_row_counts(&self, d: &Drive, row: usize, with_junk: bool) -> bool {
+    pub fn drive_row_counts(&self, d: &Drive, row: usize, with_junk: bool) -> bool {
         let bin_twice = with_junk && ROWS[row].kind == drives::Kind::Bin && self.ticks[1];
         d.ticks[row] && !bin_twice
     }
@@ -500,6 +507,7 @@ impl App {
                 self.settings.junk.insert(CATEGORIES[row].id.into(), *t);
                 self.pc.save(&self.settings);
             }
+            Tab::Overview => return self.tick_share(row),
             Tab::Drives => {
                 let Some((d, n)) = self.drive_row(row) else { return };
                 let t = &mut self.drives[d].ticks[n];
@@ -724,6 +732,9 @@ impl App {
         let wish = self.wish.take();
         if let Some(ui) = self.ui.upgrade() {
             ui.global::<Ask>().set_shown(false);
+            // The keyboard belongs to the page again
+            let page = ui.global::<Page>();
+            page.set_keys_back(page.get_keys_back() + 1);
         }
         if matches!(wish, Some(Wish::Terms)) {
             if yes {
@@ -765,6 +776,9 @@ impl App {
                 }
             });
         }));
+        if self.tab == Tab::Overview {
+            self.keep_parts();
+        }
         self.busy = Some(Busy::Cleaning {
             tab: self.tab,
             parts: parts.clone(),
@@ -803,29 +817,17 @@ impl App {
 
     /// One frame of the eraser.
     fn frame(&mut self) {
-        let Some(Busy::Cleaning { tab, parts, job, wipe, cells, columns, bytes, done, frame }) = &mut self.busy else {
+        let Some(Busy::Cleaning { tab, wipe, cells, columns, bytes, frame, .. }) = &mut self.busy else {
             self.timer.stop();
             return;
         };
         let now = Instant::now();
-        let crossed = wipe.step(now.duration_since(*frame).as_secs_f32());
+        let seconds = now.duration_since(*frame).as_secs_f32();
+        let crossed = wipe.step(seconds);
         *frame = now;
         let Some(ui) = self.ui.upgrade() else { return };
         let page = ui.global::<Page>();
         if *tab == self.tab {
-            let (columns, lines) = (*columns, cells.len().div_ceil(*columns).max(1));
-            let (mut left, mut all) = (0, 0);
-            for (i, kind) in cells.iter().enumerate().filter(|(_, k)| matches!(k, 1 | 2)) {
-                let place = ((i % columns) as f32 + 0.5, (i / columns) as f32 + 0.5);
-                let passed = wipe.passed(place.0 / columns as f32, place.1 / lines as f32);
-                let shown = if passed { kind + 2 } else { *kind };
-                left += u64::from(!passed);
-                all += 1;
-                if self.cells.row_data(i).is_some_and(|was| was != shown) {
-                    self.cells.set_row_data(i, shown);
-                }
-            }
-            page.set_number(self.words.size(*bytes * left / all.max(1)).into());
             let look = wipe.look();
             page.set_eraser(true);
             page.set_eraser_x(look.x);
@@ -833,6 +835,25 @@ impl App {
             page.set_eraser_shape(look.body.into());
             page.set_eraser_crumbs(look.crumbs.into());
         }
+        if *tab == self.tab && *tab != Tab::Overview {
+            let (columns, lines) = (*columns, cells.len().div_ceil(*columns).max(1));
+            let (mut left, mut all) = (0, 0);
+            for (i, kind) in cells.iter().enumerate().filter(|(_, k)| matches!(k, 1 | 2 | 8)) {
+                let place = ((i % columns) as f32 + 0.5, (i / columns) as f32 + 0.5);
+                let passed = wipe.passed(place.0 / columns as f32, place.1 / lines as f32);
+                let shown = if passed { 3 } else { *kind };
+                left += u64::from(!passed);
+                all += 1;
+                if self.cells.row_data(i).is_some_and(|was| was != shown) {
+                    self.cells.set_row_data(i, shown);
+                }
+            }
+            page.set_number(self.words.size(*bytes * left / all.max(1)).into());
+        }
+        if *tab == self.tab && *tab == Tab::Overview {
+            self.map_cleans(seconds);
+        }
+        let Some(Busy::Cleaning { tab, parts, job, done, .. }) = &mut self.busy else { return };
         if done.is_some() && (crossed || job.cancelled()) {
             let (tab, parts, done) = (*tab, std::mem::take(parts), done.take().unwrap_or_default());
             self.timer.stop();
@@ -946,6 +967,12 @@ impl App {
         if self.wish.is_some() {
             return;
         }
+        if key == "find" {
+            return self.find_open();
+        }
+        if self.tab == Tab::Overview {
+            return self.overview_key(key);
+        }
         let rows = &self.shown.rows;
         let is_row = |n: &usize| rows.row_data(*n).is_some_and(|r| !r.head);
         match key {
@@ -976,12 +1003,6 @@ impl App {
     }
 
     pub fn pick(&mut self, row: usize) {
-        if self.tab == Tab::Overview {
-            if let Some(id) = pages::OVERVIEW.get(row) {
-                self.go(id);
-            }
-            return;
-        }
         if self.tab == Tab::Install && self.pick_offer(row) {
             return;
         }
@@ -1005,9 +1026,66 @@ impl App {
     pub fn take_load(&mut self, load: Load) {
         self.load = load;
         if self.tab == Tab::Overview {
-            let facts = pages::overview_facts(self);
-            sync(&self.shown.facts, facts);
+            sync(&self.shown.pc_facts, crate::overview::facts(self));
         }
+    }
+
+    // ---- the search over all pages ----
+
+    pub fn find_open(&mut self) {
+        let Some(ui) = self.ui.upgrade().filter(|_| self.wish.is_none()) else { return };
+        ui.global::<Finder>().set_text(Default::default());
+        self.find("");
+        ui.global::<Finder>().set_shown(true);
+    }
+
+    pub fn find_close(&mut self) {
+        if let Some(ui) = self.ui.upgrade() {
+            ui.global::<Finder>().set_shown(false);
+            let page = ui.global::<Page>();
+            page.set_keys_back(page.get_keys_back() + 1);
+        }
+    }
+
+    pub fn find(&mut self, text: &str) {
+        sync(&self.shown.hits, pages::find(self, text));
+        self.find_choose(0);
+    }
+
+    fn find_choose(&mut self, n: usize) {
+        if let Some(ui) = self.ui.upgrade() {
+            ui.global::<Finder>().set_chosen(n as i32);
+        }
+    }
+
+    pub fn find_move(&mut self, by: i32) {
+        let count = self.shown.hits.row_count() as i32;
+        let at = self.ui.upgrade().map_or(0, |ui| ui.global::<Finder>().get_chosen());
+        if count > 0 {
+            self.find_choose((at + by).rem_euclid(count) as usize);
+        }
+    }
+
+    pub fn find_go(&mut self, n: usize) {
+        let Some(hit) = self.shown.hits.row_data(n) else { return };
+        self.find_close();
+        match hit.id.as_str() {
+            "theme" => self.press_theme(),
+            "language" => self.switch_language(),
+            id => self.go(id),
+        }
+    }
+
+    /// The menu with words or only with pictures.
+    pub fn fold(&mut self) -> bool {
+        let folded = !Self::is_folded(&self.settings);
+        self.settings.other.insert("folded".into(), folded.into());
+        self.pc.save(&self.settings);
+        folded
+    }
+
+    pub fn is_folded(settings: &Settings) -> bool {
+        settings.other.get("folded").is_some_and(|v| v == true)
     }
 }
 
@@ -1037,6 +1115,11 @@ pub struct Shown {
     pub pairs: Rc<VecModel<Pair>>,
     pub pane_acts: Rc<VecModel<Act>>,
     pub facts: Rc<VecModel<Pair>>,
+    pub tabs: Rc<VecModel<crate::Tab>>,
+    pub shares: Rc<VecModel<Share>>,
+    pub notes: Rc<VecModel<Note>>,
+    pub pc_facts: Rc<VecModel<Fact>>,
+    pub hits: Rc<VecModel<Section>>,
     pub menu: Rc<VecModel<Act>>,
     pub toggles: Rc<VecModel<Toggle>>,
     pub blocks: Rc<VecModel<Block>>,
@@ -1050,6 +1133,7 @@ impl Shown {
             model
         }
         let (page, nav) = (ui.global::<Page>(), ui.global::<Nav>());
+        let view = ui.global::<Overview>();
         page.set_cells(ModelRc::from(Rc::clone(cells)));
         Self {
             sections: made(|m| nav.set_sections(m)),
@@ -1063,6 +1147,11 @@ impl Shown {
             pairs: made(|m| page.set_pane_pairs(m)),
             pane_acts: made(|m| page.set_pane_acts(m)),
             facts: made(|m| page.set_facts(m)),
+            tabs: made(|m| page.set_tabs(m)),
+            shares: made(|m| view.set_shares(m)),
+            notes: made(|m| view.set_notes(m)),
+            pc_facts: made(|m| view.set_facts(m)),
+            hits: made(|m| ui.global::<Finder>().set_hits(m)),
             menu: made(|m| page.set_menu(m)),
             toggles: made(|m| page.set_pane_toggles(m)),
             blocks: made(|m| page.set_blocks(m)),
@@ -1078,7 +1167,16 @@ pub trait Same {
 macro_rules! same_when_equal {
     ($($t:ty),*) => { $(impl Same for $t { fn same(&self, other: &Self) -> bool { self == other } })* };
 }
-same_when_equal!(i32, Section, Tool, Act, Mark, Run, Column, Pair, Toggle);
+same_when_equal!(i32, Section, Tool, Act, Mark, Run, Column, Pair, Toggle, Share, Fact, crate::Tab);
+
+impl Same for Note {
+    fn same(&self, other: &Self) -> bool {
+        let plain = |n: &Self| (n.id.clone(), n.name.clone(), n.text.clone(), n.lit, n.all);
+        plain(self) == plain(other)
+            && self.bars.iter().eq(other.bars.iter())
+            && self.pictures.iter().eq(other.pictures.iter())
+    }
+}
 
 impl Same for Block {
     fn same(&self, other: &Self) -> bool {

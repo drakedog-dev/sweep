@@ -8,13 +8,17 @@ use image::RgbImage;
 use image::imageops::{self, FilterType};
 use slint::{Rgb8Pixel, SharedPixelBuffer};
 
-/// Where the panel with the page lies: left, top, right and bottom margins in logical pixels, as in `ui/main.slint`.
-const PANEL: [f32; 4] = [228.0, 46.0, 8.0, 8.0];
-/// The panel is mixed into the glass here, for the dark and the light one: its colour and its share of 256. Drawing a
-/// large see-through rectangle over the picture would cost more than the picture itself, and on every repaint.
-const PANE: [([u32; 3], u32); 2] = [([7, 7, 9], 178), ([255, 255, 255], 158)];
-/// The rest of the window is darker (lighter) than bare glass too, so the menu can be read on any wallpaper.
-const REST: [([u32; 3], u32); 2] = [([6, 6, 9], 64), ([255, 255, 255], 56)];
+/// Everything to the right of the menu is a dense pane. It is mixed into the glass here, for the black and the white
+/// look: its colour and its share of 256. Drawing a large see-through rectangle over the picture would cost more than the
+/// picture itself, and on every repaint.
+const PANE: [([u32; 3], u32); 2] = [([17, 17, 19], 235), ([252, 252, 252], 238)];
+/// The menu is darker (lighter) than bare glass too, so it can be read on any wallpaper.
+const REST: [([u32; 3], u32); 2] = [([12, 12, 14], 62), ([249, 249, 249], 84)];
+
+/// Where the menu ends, in logical pixels; the same as `side` in `ui/main.slint`.
+fn menu(width: f32, folded: bool) -> f32 {
+    if folded { 64.0 } else { (width * 0.194).clamp(216.0, 244.0).round() }
+}
 /// Width of the two prepared pictures of the desktop: the lightly and the heavily blurred one.
 const SHARP: u32 = 960;
 const SOFT: u32 = 240;
@@ -114,10 +118,10 @@ fn layer(img: &RgbImage, sigma: f32, light: bool) -> Layer {
     let glass = |c: [f32; 3]| {
         let lum = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
         let (base, gain) = if light {
-            (197.0 - 0.26 * lum, 0.43)
+            (197.0 - 0.13 * lum, 0.34)
         } else {
-            let gain = 1.77 / (1.0 + 0.03 * lum);
-            (3.0 - 0.12 * lum * gain, 1.12 * gain)
+            let gain = 0.95 / (1.0 + 0.0155 * lum);
+            (11.0 - 0.05 * lum * gain, 1.05 * gain)
         };
         packed(c.map(|v| base + gain * v))
     };
@@ -181,30 +185,24 @@ pub struct Glass {
     scale: f32,
     /// The glass is worked out for every second pixel (at 100 %) and filled in between: it is blurred anyway.
     step: usize,
-    /// Left, top, right and bottom edge of the panel in pixels.
-    panel: [f32; 4],
+    /// The first pixel of the page, right of the menu.
+    page: usize,
+    folded: bool,
     nodes: usize,
     lenses: Vec<Lens>,
 }
 
 impl Glass {
     /// `w` and `h` in pixels of the screen, `scale` is that of Windows (1.5 for 150 %).
-    pub fn new(w: usize, h: usize, scale: f32) -> Self {
+    pub fn new(w: usize, h: usize, scale: f32, folded: bool) -> Self {
         let step = ((scale * 2.0).round() as usize).clamp(2, 6);
         let (nodes, rows) = (w / step + 2, h / step + 2);
         let (lw, lh) = (w as f32 / scale, h as f32 / scale);
-        let sides = [PANEL[0], PANEL[1], lw - PANEL[2], lh - PANEL[3]];
         let window = Shape::new([0.0, 0.0, lw, lh], 9.0, 40.0);
-        let panel = Shape::new(sides, 7.0, 34.0);
         let lens = |i: usize, j: usize| {
             let p = ((i * step) as f32 / scale, (j * step) as f32 / scale);
             let depth = window.depth(p);
-            let mut bend = window.bend(p, depth, 54.0, 2.6, 92.0);
-            let inside = panel.depth(p);
-            if inside > 0.0 {
-                let more = panel.bend(p, inside, 40.0, 2.8, 60.0);
-                bend = (bend.0 + more.0, bend.1 + more.1);
-            }
+            let bend = window.bend(p, depth, 54.0, 2.6, 92.0);
             let t = (depth / 146.0).clamp(0.0, 1.0);
             let soft = 0.36 + 0.44 * t * t * (3.0 - 2.0 * t);
             let far = |v: f32| (-v * scale * 8.0) as i16;
@@ -218,11 +216,12 @@ impl Glass {
                 }
             }
         });
-        Self { w, h, scale, step, panel: sides.map(|v| v * scale), nodes, lenses }
+        let page = ((menu(lw, folded) * scale).round() as usize).min(w);
+        Self { w, h, scale, step, page, folded, nodes, lenses }
     }
 
-    pub fn fits(&self, w: usize, h: usize) -> bool {
-        (self.w, self.h) == (w, h)
+    pub fn fits(&self, w: usize, h: usize, scale: f32, folded: bool) -> bool {
+        (self.w, self.h, self.scale, self.folded) == (w, h, scale, folded)
     }
 
     /// The picture for a window whose corner is at `at`, counted from the corner of the screen.
@@ -256,26 +255,10 @@ impl Glass {
             for (l, (a, b)) in line.iter_mut().zip(above.iter().zip(&below)) {
                 *l = ((u32::from(*a) * (256 - share) + u32::from(*b) * share) >> 8) as u16;
             }
-            let (left, right) = self.panel_at(y);
-            for (from, to, colour) in [(0, left, rest), (left, right, pane), (right, self.w, rest)] {
+            for (from, to, colour) in [(0, self.page, rest), (self.page, self.w, pane)] {
                 fill(&mut row[from * 3..to * 3], &line[from * 3..to * 3], (from, y), colour);
             }
         }
-    }
-
-    /// From where to where the panel goes in this row of pixels; its corners are round.
-    fn panel_at(&self, y: usize) -> (usize, usize) {
-        let [left, top, right, bottom] = self.panel;
-        let y = y as f32 + 0.5;
-        if y < top || y >= bottom {
-            return (self.w, self.w);
-        }
-        let r = 7.0 * self.scale;
-        let deep = (y - top).min(bottom - y);
-        let inset = if deep < r { r - (r * r - (r - deep) * (r - deep)).max(0.0).sqrt() } else { 0.0 };
-        let cut = |x: f32| (x.round().max(0.0) as usize).min(self.w);
-        let from = cut(left + inset);
-        (from, cut(right - inset).max(from))
     }
 
     /// One row of nodes, filled in from left to right: red, green, blue, with 8 bits below the point.
@@ -438,10 +421,10 @@ mod tests {
             let desk = RgbImage::from_pixel(64, 64, image::Rgb([shade; 3]));
             let draw = |light| {
                 let wall = Wall::new(Some(&desk), (1920, 1080), Fit::Fill, [0; 3], light);
-                Glass::new(1160, 760, 1.0).draw(&wall, (300, 100), &mut Pictures::default())
+                Glass::new(1160, 760, 1.0, false).draw(&wall, (300, 100), &mut Pictures::default())
             };
-            assert!(all(&draw(false), |v| v < 48), "dark glass on {shade}");
-            assert!(all(&draw(true), |v| v > 200), "light glass on {shade}");
+            assert!(all(&draw(false), |v| v < 54), "black look on {shade}");
+            assert!(all(&draw(true), |v| v > 200), "white look on {shade}");
         }
     }
 
@@ -449,7 +432,7 @@ mod tests {
     fn outside_the_screen_and_tiny_sizes_are_fine() {
         let wall = Wall::plain([20, 30, 40], false);
         for (w, h, scale, at) in [(900, 600, 1.0, (-5000, 9000)), (1, 1, 1.0, (0, 0)), (333, 77, 2.25, (1900, -40))] {
-            let got = Glass::new(w, h, scale).draw(&wall, at, &mut Pictures::default());
+            let got = Glass::new(w, h, scale, false).draw(&wall, at, &mut Pictures::default());
             assert_eq!((got.width(), got.height()), (w as u32, h as u32));
         }
         let long = RgbImage::from_pixel(3000, 1, image::Rgb([9; 3]));
@@ -463,7 +446,7 @@ mod tests {
         // left half red, right half blue
         let p = RgbImage::from_fn(400, 200, |x, _| image::Rgb(if x < 200 { [200, 0, 0] } else { [0, 0, 200] }));
         let wall = Wall::new(Some(&p), (2000, 1000), Fit::Fill, [0; 3], false);
-        let glass = Glass::new(300, 200, 1.0);
+        let glass = Glass::new(300, 200, 1.0, true);
         let middle = |at| glass.draw(&wall, at, &mut Pictures::default()).as_slice()[100 * 300 + 150];
         let (left, right) = (middle((200, 300)), middle((1500, 300)));
         assert!(left.r > left.b && right.b > right.r, "{left:?} {right:?}");

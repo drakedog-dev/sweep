@@ -2,7 +2,6 @@
 //! (history, quarantine, registry backups). They are read anew every time they are opened.
 
 use chrono::{DateTime, Local};
-use slint::ComponentHandle;
 use sweep_core::boot::{self, Report, Verdict};
 use sweep_core::history::Entry;
 use sweep_core::pc::Info;
@@ -10,15 +9,15 @@ use sweep_core::privacy::{self, Group, ITEMS};
 use sweep_core::quarantine::{KEEP, Session};
 use sweep_core::regclean::{self, Backup, Found};
 use sweep_core::services::SERVICES;
-use sweep_core::settings::{Settings, UpdateMode};
+use sweep_core::settings::UpdateMode;
 use sweep_core::sys;
 
-use crate::pages::{DIM, LINK, PLAIN, Pane, View, act, amount, cell, column, day, field, pair, tool};
+use crate::pages::{DIM, LINK, PLAIN, Pane, View, act, amount, cell, column, day, field, pair, tone, tool};
 use crate::pc::programs::Watch;
 use crate::pc::{Speed, StartItem, Trace};
 use crate::state::{App, Busy, Tab, Wish, later, list};
 use crate::words::{Lang, Text, Words};
-use crate::{Cell, Mark, Row, Run, Theme, icons, installed, market, more, own, watch};
+use crate::{Cell, Mark, Row, Run, icons, installed, market, more, own, watch};
 
 /// What one page has read.
 pub enum Read {
@@ -77,20 +76,6 @@ impl Lists {
     pub fn idle(&self) -> bool {
         self.working.is_none()
     }
-}
-
-/// The colours to choose from, by the names Sweep 1.x gives them. The colours themselves are in `ui/theme.slint`.
-const ACCENTS: [(&str, Text); 5] = [
-    ("violet", Text::new("Фиолетовый", "Violet")),
-    ("cyan", Text::new("Бирюзовый", "Cyan")),
-    ("green", Text::new("Зелёный", "Green")),
-    ("amber", Text::new("Янтарный", "Amber")),
-    ("rose", Text::new("Розовый", "Rose")),
-];
-
-pub fn accent_of(settings: &Settings) -> usize {
-    let set = settings.other.get("accent").and_then(|v| v.as_str()).unwrap_or_default();
-    ACCENTS.iter().position(|(name, _)| *name == set).unwrap_or(0)
 }
 
 /// The rows of the tracking page: the name of a group, then its items.
@@ -245,17 +230,8 @@ impl App {
         self.chosen = row;
         match row {
             0 => return self.switch_language(),
-            1 => {
-                // The glass is made anew first, and the switch follows it
-                let ui = self.ui.upgrade();
-                slint::Timer::single_shot(std::time::Duration::ZERO, move || {
-                    if let Some(ui) = ui {
-                        ui.invoke_theme();
-                    }
-                });
-                return;
-            }
-            2 => return self.set_accent((self.accent() + 1) % ACCENTS.len()),
+            1 => return self.press_theme(),
+            2 => return self.set_map(!self.map.flat),
             3 => self.settings.auto_purge = !self.settings.auto_purge,
             4 => self.settings.restore_point = !self.settings.restore_point,
             5 => {
@@ -277,6 +253,16 @@ impl App {
         self.show();
     }
 
+    /// Black or white. The glass is made anew first, and everything else follows it.
+    pub fn press_theme(&mut self) {
+        let ui = self.ui.upgrade();
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+            if let Some(ui) = ui {
+                ui.invoke_theme();
+            }
+        });
+    }
+
     /// Russian or English, everywhere and at once.
     pub fn switch_language(&mut self) {
         let lang = if self.words.0 == Lang::Ru { Lang::En } else { Lang::Ru };
@@ -285,21 +271,6 @@ impl App {
         self.pc.save(&self.settings);
         if let Some(ui) = self.ui.upgrade() {
             crate::pages::frame(self.words, &ui);
-        }
-        self.show();
-    }
-
-    /// Its place in [`ACCENTS`].
-    pub fn accent(&self) -> usize {
-        accent_of(&self.settings)
-    }
-
-    /// The colour of cells, icons and buttons.
-    pub fn set_accent(&mut self, n: usize) {
-        self.settings.other.insert("accent".into(), ACCENTS[n].0.into());
-        self.pc.save(&self.settings);
-        if let Some(ui) = self.ui.upgrade() {
-            ui.global::<Theme>().set_accent(n as i32);
         }
         self.show();
     }
@@ -364,11 +335,8 @@ impl App {
                 self.pc.save(&self.settings);
                 self.show();
             }
-            _ if id.starts_with("accent-") => {
-                if let Some(n) = ACCENTS.iter().position(|(name, _)| id.ends_with(name)) {
-                    self.set_accent(n);
-                }
-            }
+            "black" | "white" if App::is_light(&self.settings) != (id == "white") => self.press_theme(),
+            "black" | "white" => {}
             "gone-clean" => self.remove_traces(),
             "memory" => self.free_memory(),
             "optimize" => self.optimize_drives(),
@@ -574,8 +542,8 @@ pub fn state(w: Words, on: bool) -> Cell {
 }
 
 /// A cell for every switch: bright while it is on, a check mark where tracking is off.
-fn lights(on: impl Iterator<Item = bool>, off_kind: i32, chosen: Option<usize>) -> Vec<i32> {
-    on.enumerate().map(|(n, on)| if !on { off_kind } else { 1 + i32::from(chosen == Some(n)) }).collect()
+fn lights(on: impl Iterator<Item = bool>, off_kind: i32) -> Vec<i32> {
+    on.map(|on| if on { 1 } else { off_kind }).collect()
 }
 
 pub fn working_row(app: &App) -> Option<usize> {
@@ -587,7 +555,6 @@ fn privacy_page(app: &App) -> View {
     let rows = privacy_rows();
     let chosen = rows.get(app.chosen).copied().flatten().or(Some(0));
     let mut v = View {
-        title: w.t("Слежка и реклама", "Tracking and ads"),
         columns: vec![
             column(&w.t("Что делает Windows", "What Windows does"), 0.0, false),
             column(&w.t("Состояние", "State"), 90.0, true),
@@ -617,7 +584,8 @@ fn privacy_page(app: &App) -> View {
     } else {
         act("all-on", w.t("Вернуть как было в Windows", "Back to the Windows default"), false)
     }];
-    v.cells = lights(off.iter().map(|off| !off), 7, chosen);
+    v.cells = lights(off.iter().map(|off| !off), 7);
+    v.framed = chosen;
     for (n, item) in ITEMS.iter().enumerate().filter(|(n, i)| *n == 0 || ITEMS[n - 1].group != i.group) {
         let of: Vec<usize> = (0..ITEMS.len()).filter(|i| ITEMS[*i].group == item.group).collect();
         let on = of.iter().filter(|i| !off[**i]).count();
@@ -665,7 +633,6 @@ fn privacy_page(app: &App) -> View {
 fn startup_page(app: &App) -> View {
     let w = app.words;
     let mut v = View {
-        title: w.t("Автозагрузка", "Startup"),
         columns: vec![
             column(&w.t("Программа", "Program"), 0.0, false),
             column(&w.t("Откуда", "From"), 150.0, false),
@@ -695,7 +662,8 @@ fn startup_page(app: &App) -> View {
         w.t("вместе с Windows", "together with Windows")
     };
     v.columns_of_cells = items.len().max(22);
-    v.cells = lights(items.iter().map(|i| i.on), 5, Some(app.chosen));
+    v.cells = lights(items.iter().map(|i| i.on), 5);
+    v.framed = Some(app.chosen);
     let busy = working_row(app);
     v.rows = items
         .iter()
@@ -739,7 +707,6 @@ fn services_page(app: &App) -> View {
     let on = items.iter().filter(|(_, on)| *on).count();
     let busy = working_row(app);
     let mut v = View {
-        title: w.t("Службы", "Services"),
         number: on.to_string(),
         number_tail: format!("{} {}", w.t("из", "of"), items.len()),
         say: w.t("включено", "on"),
@@ -750,7 +717,8 @@ fn services_page(app: &App) -> View {
             column(&w.t("Состояние", "State"), 90.0, true),
         ],
         columns_of_cells: items.len().max(22),
-        cells: lights(items.iter().map(|(_, on)| *on), 5, Some(app.chosen)),
+        cells: lights(items.iter().map(|(_, on)| *on), 5),
+        framed: Some(app.chosen),
         flips: true,
         empty: w.t("Читаю службы", "Reading the services"),
         remark: w.t("Sweep помнит, как служба запускалась раньше", "Sweep remembers how a service used to start"),
@@ -794,7 +762,6 @@ fn boot_page(app: &App) -> View {
     let w = app.words;
     let seconds = |s: f64| format!("{}\u{a0}{}", w.decimal(s, 1), w.t("с", "s"));
     let mut v = View {
-        title: w.t("Запуск Windows", "Windows start"),
         columns: vec![
             column(&w.t("Что замедляет запуск", "What slows the start down"), 0.0, false),
             column(&w.t("Что это", "Kind"), 120.0, false),
@@ -907,7 +874,6 @@ fn registry_page(app: &App) -> View {
     let found = |n: usize| app.lists.registry.as_ref().and_then(|r| r.get(n)).unwrap_or(&none);
     let ticked: usize = (0..regclean::CATEGORIES.len()).filter(|n| app.registry_tick(*n)).map(|n| found(n).len()).sum();
     let mut v = View {
-        title: w.t("Реестр", "Registry"),
         number: ticked.to_string(),
         say: w
             .count(ticked, ["лишняя запись", "лишние записи", "лишних записей"], ["needless entry", "needless entries"])
@@ -918,10 +884,7 @@ fn registry_page(app: &App) -> View {
         columns: vec![column(&w.t("Что", "What"), 0.0, false), column(&w.t("Записей", "Entries"), 80.0, true)],
         columns_of_cells: (app.field / 22.6).round().clamp(20.0, 120.0) as usize,
         chosen: Some(app.chosen),
-        remark: w.t(
-            "Копию можно вернуть в разделе «Копии реестра»",
-            "The copy can be returned on the Registry backups page",
-        ),
+        remark: w.t("Копию можно вернуть в «Карантине»", "The copy can be returned on the Registry backups page"),
         ..View::default()
     };
     if ticked > 0 {
@@ -937,7 +900,7 @@ fn registry_page(app: &App) -> View {
     let mut shares = Vec::new();
     for on in [true, false] {
         for n in (0..regclean::CATEGORIES.len()).filter(|n| app.registry_tick(*n) == on) {
-            shares.push((found(n).len(), if on { 1 } else { 5 } + i32::from(n == app.chosen)));
+            shares.push((found(n).len(), tone(on, n == app.chosen)));
         }
     }
     let all: usize = shares.iter().map(|s| s.0).sum();
@@ -1010,7 +973,6 @@ fn quarantine_page(app: &App) -> View {
     let left = |s: &Session| (keep - (Local::now().timestamp() - s.time) / 86400).max(0);
     let days = |n: i64| w.count(n as usize, ["день", "дня", "дней"], ["day", "days"]);
     let mut v = View {
-        title: w.t("Карантин", "Quarantine"),
         number: w.size(sessions.iter().map(|s| s.bytes).sum()),
         say: w.t("лежит в карантине", "in quarantine"),
         say_more: w.t("через 30 дней место освобождается само", "after 30 days the space becomes free by itself"),
@@ -1058,7 +1020,6 @@ fn backups_page(app: &App) -> View {
     let w = app.words;
     let backups = app.lists.backups.as_deref().unwrap_or_default();
     let mut v = View {
-        title: w.t("Копии реестра", "Registry backups"),
         number: backups.len().to_string(),
         say: w
             .count(backups.len(), ["копия", "копии", "копий"], ["backup", "backups"])
@@ -1068,7 +1029,8 @@ fn backups_page(app: &App) -> View {
         say_more: w.t("Sweep делает их сам перед каждым изменением", "Sweep makes them before every change"),
         columns: vec![column(&w.t("Копия", "Backup"), 0.0, false), column(&w.t("Веток", "Keys"), 80.0, true)],
         columns_of_cells: backups.len().max(22),
-        cells: lights(backups.iter().map(|_| true), 0, Some(app.chosen)),
+        cells: lights(backups.iter().map(|_| true), 0),
+        framed: Some(app.chosen),
         chosen: Some(app.chosen),
         empty: w.t("Копий пока нет", "No backups yet"),
         ..View::default()
@@ -1090,7 +1052,6 @@ fn settings_page(app: &App) -> View {
     let w = app.words;
     let s = &app.settings;
     let mut v = View {
-        title: w.t("Настройки", "Settings"),
         columns: vec![column("", 0.0, false), column("", 110.0, true)],
         columns_of_cells: 1,
         flips: true,
@@ -1100,8 +1061,8 @@ fn settings_page(app: &App) -> View {
     };
     let rows = [
         (w.t("Язык", "Language"), None),
-        (w.t("Светлое стекло", "Light glass"), Some(App::is_light(s))),
-        (w.t("Цвет", "Colour"), None),
+        (w.t("Оформление", "Look"), None),
+        (w.t("Объёмная карта на «Обзоре»", "Raised map on the Overview"), Some(!app.map.flat)),
         (w.t("Освобождать карантин через 30 дней", "Free the quarantine after 30 days"), Some(s.auto_purge)),
         (
             w.t("Точка восстановления перед большими изменениями", "A restore point before big changes"),
@@ -1120,9 +1081,10 @@ fn settings_page(app: &App) -> View {
     ];
     let hints = [
         w.t("Язык всей программы.", "The language of the whole program."),
-        w.t("Sweep берёт обои рабочего стола и делает из них тёмное или светлое стекло. Своего фона у него нет.",
-            "Sweep takes the wallpaper of the desktop and makes dark or light glass of it. It has no background of its own."),
-        w.t("Цвет ячеек, значков и кнопок.", "The colour of cells, icons and buttons."),
+        w.t("Чёрное или белое. Стекло меню берёт обои вашего рабочего стола, своего фона у Sweep нет.",
+            "Black or white. The glass of the menu takes the wallpaper of your desktop, Sweep has no background of its own."),
+        w.t("Каждая ячейка это одинаковый объём файлов. Без объёма карта рисуется простой сеткой.",
+            "Every block is the same amount of files. Switched off, the map is a plain grid."),
         w.t("Всё, что Sweep убирает, 30 дней лежит в карантине. Потом место освобождается само. Если выключить, файлы будут лежать, пока вы не удалите их сами.",
             "Everything Sweep removes stays in quarantine for 30 days, then the space becomes free. Switched off, the files stay until you delete them."),
         w.t("Перед очисткой реестра и отключением всей слежки Windows запоминает своё состояние. Не чаще раза в сутки.",
@@ -1142,7 +1104,7 @@ fn settings_page(app: &App) -> View {
         .map(|(n, (name, on))| {
             let cells = match (n, on) {
                 (0, _) => mark(w.t("Русский", "English"), LINK),
-                (2, _) => mark(w.of(&ACCENTS[app.accent()].1).into(), LINK),
+                (1, _) => mark(if App::is_light(s) { w.t("Белое", "White") } else { w.t("Чёрное", "Black") }, LINK),
                 (_, Some(on)) => list(vec![state(w, on)]),
                 _ => mark(sweep_core::VERSION.into(), DIM),
             };
@@ -1154,12 +1116,8 @@ fn settings_page(app: &App) -> View {
         text: text.clone(),
         acts: match app.chosen {
             0 => vec![act("language", "English / Русский".into(), false)],
-            2 => ACCENTS
-                .iter()
-                .enumerate()
-                .map(|(n, (name, text))| act(&format!("accent-{name}"), w.of(text).into(), n == app.accent()))
-                .collect(),
-            1..=7 => vec![act(
+            1 => vec![act("black", w.t("Чёрное", "Black"), false), act("white", w.t("Белое", "White"), false)],
+            2..=7 => vec![act(
                 "flip",
                 if v.rows[app.chosen].flip == 1 {
                     w.t("Выключить", "Switch off")
@@ -1184,7 +1142,6 @@ fn history_page(app: &App) -> View {
     let cleanings = rows.iter().filter(|e| matches!(e.kind.as_str(), "clean" | "found" | "drives" | "uninstall"));
     let freed: f64 = cleanings.filter_map(|e| e.freed).sum();
     let mut v = View {
-        title: w.t("История", "History"),
         number: w.size(freed as u64),
         say: w.t("очищено за всё время", "cleaned in all"),
         say_more: w.count(rows.len(), ["действие", "действия", "действий"], ["action", "actions"]),
@@ -1228,8 +1185,8 @@ fn history_page(app: &App) -> View {
                 "The files are not in quarantine any more: they went back or the space was freed.",
             ),
             "privacy" => w.t("Изменить можно в разделе «Слежка и реклама».", "Change it on the Tracking and ads page."),
-            "startup" => w.t("Изменить можно в разделе «Автозагрузка».", "Change it on the Startup page."),
-            "service" => w.t("Изменить можно в разделе «Службы».", "Change it on the Services page."),
+            "startup" => w.t("Изменить можно в разделе «Запуск Windows».", "Change it on the Windows start page."),
+            "service" => w.t("Изменить можно в разделе «Скорость».", "Change it on the Speed page."),
             _ => String::new(),
         };
         let pairs = e.names.iter().map(|n| pair(n.clone(), String::new())).collect();

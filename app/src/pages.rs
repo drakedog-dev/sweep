@@ -5,15 +5,43 @@ use sweep_core::drives::ROWS;
 use sweep_core::junk::CATEGORIES;
 
 use crate::state::{App, Busy, Outcome, TABS, Tab, list, sync};
-use crate::words::{Text, Words, cell_size};
-use crate::{Act, Block, Cell, Column, Main, Mark, Nav, Page, Pair, Row, Run, Section, Toggle, Tool, icons, lists};
+use crate::words::{Text, Words, cell_size, narrow};
+use crate::{
+    Act, Block, Cell, Column, Finder, Main, Mark, Nav, Page, Pair, Row, Run, Section, Toggle, Tool, icons, lists,
+    overview,
+};
 
-/// The rows of the overview lead to these sections.
-pub const OVERVIEW: [&str; 7] = ["junk", "drives", "registry", "startup", "privacy", "updates", "boot"];
+/// Pages that belong together stand under one name in the menu and next to each other above the page. The first one opens.
+pub const FAMILIES: [&[(Tab, Text)]; 5] = [
+    &[
+        (Tab::Registry, Text::new("Реестр", "Registry")),
+        (Tab::Gone, Text::new("Удалённые программы", "Removed programs")),
+    ],
+    &[
+        (Tab::Programs, Text::new("Программы", "Programs")),
+        (Tab::Builtin, Text::new("Встроенные в Windows", "Built into Windows")),
+    ],
+    &[
+        (Tab::Boot, Text::new("Скорость запуска", "How fast")),
+        (Tab::Startup, Text::new("Автозагрузка", "Startup programs")),
+    ],
+    &[(Tab::Speed, Text::new("Настройка", "Settings")), (Tab::Services, Text::new("Службы", "Services"))],
+    &[(Tab::Quarantine, Text::new("Файлы", "Files")), (Tab::Backups, Text::new("Копии реестра", "Registry backups"))],
+];
+
+/// The page that stands for this one in the menu.
+fn first_of(tab: Tab) -> Tab {
+    FAMILIES.iter().find(|f| f.iter().any(|(t, _)| *t == tab)).map_or(tab, |f| f[0].0)
+}
+
+fn name_of(tab: Tab) -> &'static str {
+    TABS.iter().find(|(t, _)| *t == tab).map_or("", |(_, name)| name)
+}
 
 /// Everything one page shows.
 #[derive(Default)]
 pub struct View {
+    /// Only when it is not the name in the menu: a page on top of a page.
     pub title: String,
     pub tools: Vec<Tool>,
     pub number: String,
@@ -89,16 +117,28 @@ pub const WARN: i32 = 2;
 pub const LINK: i32 = 3;
 pub const GOOD: i32 = 4;
 
-pub fn show(app: &App, ui: &Main) {
-    menu(app, ui);
+pub fn show(app: &mut App, ui: &Main) {
+    let page = ui.global::<Page>();
+    page.set_title(menu(app, ui).into());
+    ui.global::<Nav>().set_overview(app.tab == Tab::Overview);
+    if app.tab == Tab::Overview {
+        tabs(app, true);
+        if !matches!(&app.busy, Some(Busy::Cleaning { tab: Tab::Overview, .. })) {
+            page.set_eraser(false);
+        }
+        return overview::show(app, ui);
+    }
+    page.set_stamp(Default::default());
+    let app = &*app;
     let v = match app.tab {
-        Tab::Overview => overview(app),
         Tab::Junk => junk(app),
         Tab::Drives => drives(app),
         _ => lists::view(app),
     };
-    let page = ui.global::<Page>();
-    page.set_title(v.title.into());
+    tabs(app, v.title.is_empty());
+    if !v.title.is_empty() {
+        page.set_title(v.title.into());
+    }
     sync(&app.shown.tools, v.tools);
     page.set_number_tail(v.number_tail.into());
     page.set_say(v.say.into());
@@ -107,9 +147,7 @@ pub fn show(app: &App, ui: &Main) {
     sync(&app.shown.marks, v.marks);
     sync(&app.shown.runs, v.runs);
     page.set_average(v.average);
-    page.set_marks_room(
-        !v.blocks.is_empty() || matches!(app.tab, Tab::Overview | Tab::Privacy | Tab::Boot | Tab::Programs),
-    );
+    page.set_marks_room(!v.blocks.is_empty() || matches!(app.tab, Tab::Privacy | Tab::Boot | Tab::Programs));
     page.set_block_columns(v.block_columns.max(1) as i32);
     page.set_block_lines(v.block_lines.max(1) as i32);
     page.set_blocks_press(v.blocks_press);
@@ -153,9 +191,9 @@ pub fn show(app: &App, ui: &Main) {
     page.set_pane_picture(pane.picture.unwrap_or_default());
     sync(&app.shown.toggles, pane.toggles);
     page.set_pane_title(pane.title.into());
-    page.set_pane_text(pane.text.into());
+    page.set_pane_text(narrow(&pane.text).into());
     sync(&app.shown.pairs, pane.pairs);
-    page.set_pane_note(pane.note.into());
+    page.set_pane_note(narrow(&pane.note).into());
     sync(&app.shown.pane_acts, pane.acts);
     sync(&app.shown.facts, v.facts);
     page.set_remark(v.remark.into());
@@ -163,51 +201,70 @@ pub fn show(app: &App, ui: &Main) {
 
 /// The words of the window itself; they change only with the language.
 pub fn frame(words: Words, ui: &Main) {
-    ui.set_name_theme(words.t("Тёмное или светлое стекло", "Dark or light glass").into());
+    ui.set_name_theme(words.t("Чёрное или белое оформление", "Black or white look").into());
     ui.set_name_minimise(words.t("Свернуть", "Minimise").into());
     ui.set_name_maximise(words.t("Развернуть", "Maximise").into());
     ui.set_name_close(words.t("Закрыть", "Close").into());
+    let nav = ui.global::<Nav>();
+    nav.set_name_find(words.t("Поиск", "Search").into());
+    nav.set_name_fold(words.t("Свернуть меню", "Fold the menu").into());
+    let finder = ui.global::<Finder>();
+    finder.set_hint(words.t("Название раздела или действие", "A page or an action").into());
+    finder.set_nothing(words.t("Такого раздела нет. Попробуйте другое слово", "No such page. Try another word").into());
 }
 
-fn menu(app: &App, ui: &Main) {
+/// The pages that share a section of the menu with this one.
+fn tabs(app: &App, shown: bool) {
+    let w = app.words;
+    let family =
+        FAMILIES.iter().filter(|_| shown).find(|f| f.iter().any(|(t, _)| *t == app.tab)).copied().unwrap_or_default();
+    let count = |tab| match tab {
+        Tab::Registry => app.overall.registry,
+        Tab::Startup => app.overall.startup,
+        _ => None,
+    };
+    let tabs = family.iter().map(|(tab, text)| crate::Tab {
+        id: name_of(*tab).into(),
+        text: w.of(text).into(),
+        count: count(*tab).filter(|n| *n > 0).map(|n| w.number(n as u64)).unwrap_or_default().into(),
+        on: *tab == app.tab,
+    });
+    sync(&app.shown.tabs, tabs.collect());
+}
+
+/// Fills the menu and returns the name of the chosen section.
+fn menu(app: &App, ui: &Main) -> String {
     let w = app.words;
     let head = |ru, en| Section { text: w.t(ru, en).into(), ..Section::default() };
-    let item = |id: &str, icon: &str, ru, en, count: String| Section {
-        id: id.into(),
+    let item = |tab: Tab, icon: &str, ru, en, count: String| Section {
+        id: name_of(tab).into(),
         icon: icon.into(),
         text: w.t(ru, en).into(),
         count: count.into(),
-        ready: TABS.iter().any(|(_, name)| *name == id),
+        dot: false,
     };
     let size = |bytes: u64| if bytes > 0 { w.size(bytes) } else { String::new() };
     let number = |n: Option<usize>| n.filter(|n| *n > 0).map(|n| w.number(n as u64)).unwrap_or_default();
     let none = String::new;
-    let boot = app.overall.boot.map(|(last, _)| format!("{}\u{a0}{}", last.round(), w.t("с", "s"))).unwrap_or_default();
-    let allowed = app.overall.privacy.map(|(off, all)| all - off);
     let updates = app.market.count(true).unwrap_or_else(|| number(app.market.updates_found()));
+    let back = app.watch.as_ref().map_or(0, |g| g.back.count());
     let sections = vec![
-        item("overview", icons::LAYOUT_GRID, "Обзор", "Overview", none()),
+        item(Tab::Overview, icons::LAYOUT_GRID, "Обзор", "Overview", none()),
         head("Очистка", "Clean-up"),
-        item("junk", icons::TRASH_2, "Мусор", "Junk", size(app.junk_bytes())),
-        item("drives", icons::HARD_DRIVE, "Диски", "Drives", size(app.drive_bytes(false))),
-        item("registry", icons::DATABASE, "Реестр", "Registry", number(app.overall.registry)),
-        item("gone", icons::FOLDER_X, "Остатки программ", "Traces of programs", none()),
+        item(Tab::Junk, icons::TRASH_2, "Мусор", "Junk", size(app.junk_bytes())),
+        item(Tab::Drives, icons::HARD_DRIVE, "Диски", "Drives", size(app.drive_bytes(false))),
+        item(Tab::Registry, icons::FOLDER_X, "Остатки", "Leftovers", number(app.overall.registry)),
         head("Программы", "Programs"),
-        item("programs", icons::BOX, "Установленные", "Installed", number(app.installed.count())),
-        item("updates", icons::CIRCLE_ARROW_UP, "Обновления", "Updates", updates),
-        item("install", icons::DOWNLOAD, "Установка", "Install", app.market.count(false).unwrap_or_default()),
-        item("builtin", icons::BLOCKS, "Встроенные", "Built-in", none()),
+        item(Tab::Programs, icons::BOX, "Установленные", "Installed", number(app.installed.count())),
+        item(Tab::Updates, icons::CIRCLE_ARROW_UP, "Обновления", "Updates", updates),
+        item(Tab::Install, icons::DOWNLOAD, "Установка", "Install", app.market.count(false).unwrap_or_default()),
         head("Windows", "Windows"),
-        item("startup", icons::POWER, "Автозагрузка", "Startup", number(app.overall.startup)),
-        item("boot", icons::TIMER, "Запуск Windows", "Windows start", boot),
-        item("privacy", icons::EYE_OFF, "Слежка и реклама", "Tracking and ads", number(allowed)),
-        item("guard", icons::RADAR, "Страж", "Guard", number(app.watch.as_ref().map(|g| g.back.count()))),
-        item("services", icons::COG, "Службы", "Services", none()),
-        item("speed", icons::SLIDERS_HORIZONTAL, "Скорость", "Speed", none()),
-        item("system", icons::CPU, "Система", "System", none()),
+        item(Tab::Boot, icons::TIMER, "Запуск Windows", "Windows start", none()),
+        item(Tab::Privacy, icons::EYE_OFF, "Слежка и реклама", "Tracking and ads", none()),
+        Section { dot: back > 0, ..item(Tab::Guard, icons::RADAR, "Страж", "Guard", number(Some(back))) },
+        item(Tab::Speed, icons::SLIDERS_HORIZONTAL, "Скорость", "Speed", none()),
+        item(Tab::System, icons::CPU, "Система", "System", none()),
     ];
-    let nav = ui.global::<Nav>();
-    sync(&app.shown.sections, sections);
     let mut below = Vec::new();
     if let Some(new) = app.own.new_version() {
         below.push(Section {
@@ -215,18 +272,158 @@ fn menu(app: &App, ui: &Main) {
             icon: icons::CIRCLE_ARROW_UP.into(),
             text: format!("Sweep {}", new.version).into(),
             count: w.t("новая", "new").into(),
-            ready: true,
+            dot: true,
         });
     }
     below.extend([
-        item("history", icons::HISTORY, "История", "History", none()),
-        item("quarantine", icons::ARCHIVE, "Карантин", "Quarantine", none()),
-        item("backups", icons::ARCHIVE_RESTORE, "Копии реестра", "Registry backups", none()),
-        item("settings", icons::SETTINGS, "Настройки", "Settings", none()),
+        item(Tab::History, icons::HISTORY, "История", "History", none()),
+        item(Tab::Quarantine, icons::ARCHIVE, "Карантин", "Quarantine", none()),
+        item(Tab::Settings, icons::SETTINGS, "Настройки", "Settings", none()),
     ]);
+    let current = name_of(first_of(app.tab));
+    let name = sections.iter().chain(&below).find(|s| s.id == current).map(|s| s.text.to_string()).unwrap_or_default();
+    sync(&app.shown.sections, sections);
     sync(&app.shown.below, below);
-    let current = TABS.iter().find(|(tab, _)| *tab == app.tab).map_or("", |(_, name)| name);
-    nav.set_current(current.into());
+    ui.global::<Nav>().set_current(current.into());
+    name
+}
+
+/// Every page and what people may call it, for the search.
+const PLACES: [(Tab, &str, Text, &str); 20] = [
+    (
+        Tab::Overview,
+        icons::LAYOUT_GRID,
+        Text::new("Обзор", "Overview"),
+        "главная место анализ проверить home space scan check",
+    ),
+    (
+        Tab::Junk,
+        icons::TRASH_2,
+        Text::new("Мусор", "Junk"),
+        "очистить кэш временные браузер корзина куки clean cache temp browser cookies bin",
+    ),
+    (
+        Tab::Drives,
+        icons::HARD_DRIVE,
+        Text::new("Диски", "Drives"),
+        "место старые файлы windows.old disk space old files",
+    ),
+    (Tab::Registry, icons::DATABASE, Text::new("Реестр", "Registry"), "остатки ошибки записи leftovers entries errors"),
+    (
+        Tab::Gone,
+        icons::FOLDER_X,
+        Text::new("Остатки удалённых программ", "Traces of removed programs"),
+        "папки следы leftovers folders",
+    ),
+    (
+        Tab::Programs,
+        icons::BOX,
+        Text::new("Установленные программы", "Installed programs"),
+        "удалить удаление деинсталляция uninstall remove",
+    ),
+    (
+        Tab::Builtin,
+        icons::BLOCKS,
+        Text::new("Встроенные в Windows", "Built into Windows"),
+        "xbox удалить приложения стандартные apps bloatware remove",
+    ),
+    (
+        Tab::Updates,
+        icons::CIRCLE_ARROW_UP,
+        Text::new("Обновления программ", "Program updates"),
+        "обновить версии winget update upgrade versions",
+    ),
+    (
+        Tab::Install,
+        icons::DOWNLOAD,
+        Text::new("Установка программ", "Install programs"),
+        "скачать поставить каталог winget download catalogue",
+    ),
+    (
+        Tab::Boot,
+        icons::TIMER,
+        Text::new("Скорость запуска Windows", "How fast Windows starts"),
+        "загрузка долго включается ускорить boot slow",
+    ),
+    (
+        Tab::Startup,
+        icons::POWER,
+        Text::new("Автозагрузка", "Startup programs"),
+        "запуск вместе с windows отключить autostart disable",
+    ),
+    (
+        Tab::Privacy,
+        icons::EYE_OFF,
+        Text::new("Слежка и реклама", "Tracking and ads"),
+        "телеметрия приватность privacy telemetry copilot",
+    ),
+    (Tab::Guard, icons::RADAR, Text::new("Страж", "Guard"), "защита вернула изменения watch changes"),
+    (
+        Tab::Speed,
+        icons::SLIDERS_HORIZONTAL,
+        Text::new("Скорость", "Speed"),
+        "память питание анимация производительность memory power animation performance",
+    ),
+    (Tab::Services, icons::COG, Text::new("Службы Windows", "Windows services"), "отключить services disable"),
+    (
+        Tab::System,
+        icons::CPU,
+        Text::new("Система", "System"),
+        "железо процессор видеокарта сведения hardware processor graphics",
+    ),
+    (Tab::History, icons::HISTORY, Text::new("История", "History"), "журнал что сделано log undo"),
+    (
+        Tab::Quarantine,
+        icons::ARCHIVE,
+        Text::new("Карантин", "Quarantine"),
+        "вернуть восстановить файлы restore return files",
+    ),
+    (
+        Tab::Backups,
+        icons::ARCHIVE_RESTORE,
+        Text::new("Копии реестра", "Registry backups"),
+        "вернуть восстановить restore reg",
+    ),
+    (
+        Tab::Settings,
+        icons::SETTINGS,
+        Text::new("Настройки", "Settings"),
+        "обои версия расписание schedule version about",
+    ),
+];
+
+/// What fits the letters, the best first: pages, and two actions that people look for among them.
+pub fn find(app: &App, text: &str) -> Vec<Section> {
+    let w = app.words;
+    let text = text.trim().to_lowercase();
+    let actions = [
+        (
+            "theme",
+            icons::SUN_MOON,
+            w.t("Чёрное или белое оформление", "Black or white look"),
+            "тема стиль светлая тёмная theme dark light",
+        ),
+        ("language", icons::LANGUAGES, "English / Русский".to_string(), "язык language английский русский"),
+    ];
+    let places = PLACES.iter().map(|(tab, icon, name, words)| (name_of(*tab), *icon, w.of(name).to_string(), *words));
+    let mut hits: Vec<(usize, Section)> = places
+        .chain(actions)
+        .filter_map(|(id, icon, name, words)| {
+            let low = name.to_lowercase();
+            let rank = if low.starts_with(&text) {
+                0
+            } else if low.contains(&text) {
+                1
+            } else if words.split(' ').any(|word| word.starts_with(&text)) {
+                2
+            } else {
+                return None;
+            };
+            Some((rank, Section { id: id.into(), icon: icon.into(), text: name.into(), ..Section::default() }))
+        })
+        .collect();
+    hits.sort_by_key(|h| h.0);
+    hits.into_iter().map(|h| h.1).take(8).collect()
 }
 
 // ---- the big number and what stands next to it ----
@@ -253,8 +450,22 @@ pub fn field(shares: &[Share], columns: usize, lines: usize) -> (Vec<i32>, u64, 
     (cells, one, starts)
 }
 
+/// The kind of cell for a share: the chosen row is the brightest one, what is not ticked is only found.
+pub fn tone(ticked: bool, chosen: bool) -> i32 {
+    match (ticked, chosen) {
+        (true, true) => 1,
+        (true, false) => 8,
+        (false, chosen) => 5 + i32::from(chosen),
+    }
+}
+
 pub fn act(id: &str, label: String, main: bool) -> Act {
-    Act { id: id.into(), text: label.into(), main }
+    Act { id: id.into(), text: label.into(), main, ..Act::default() }
+}
+
+/// A button without a frame, for what is less important than the one next to it.
+pub fn quiet(id: &str, label: String, icon: &str) -> Act {
+    Act { id: id.into(), text: label.into(), icon: icon.into(), quiet: true, ..Act::default() }
 }
 
 pub fn tool(id: &str, icon: &str, label: String, enabled: bool) -> Tool {
@@ -375,173 +586,13 @@ fn after(app: &App, shares: &mut Vec<Share>) {
 
 // ---- pages ----
 
-fn overview(app: &App) -> View {
-    let w = app.words;
-    let (junk, drives) = (app.junk_bytes(), app.drive_bytes(true));
-    let mut shares = vec![(junk, 1), (drives, 2)];
-    after(app, &mut shares);
-    let columns = (app.field / 34.0).round().clamp(12.0, 80.0) as usize;
-    let (cells, one, starts) = field(&shares, columns, 3);
-    let mut v = View {
-        title: w.t("Обзор", "Overview"),
-        tools: vec![tool("look", icons::REFRESH_CW, w.t("Проверить снова", "Check again"), app.busy.is_none())],
-        cells,
-        columns_of_cells: columns,
-        columns: vec![column("", 230.0, false), column("", 0.0, false), column("", 150.0, true)],
-        facts: Vec::new(),
-        remark: if app.checked_at.is_empty() {
-            String::new()
-        } else {
-            w.t("Проверено в ", "Checked at ") + &app.checked_at
-        },
-        ..View::default()
-    };
-    let found = junk + drives;
-    let clean = found == 0 && !app.checked_at.is_empty();
-    let what = if clean {
-        w.t("мусора нет", "no junk")
-    } else {
-        w.t("можно освободить", "can be freed")
-    };
-    let more = if found > 0 {
-        w.t("одна ячейка ", "one cell is ") + &w.size(one)
-    } else if clean {
-        w.t("всё чисто", "all clean")
-    } else {
-        w.t("ещё не проверено", "not checked yet")
-    };
-    hero(app, &mut v, found, what, more);
-    if shares.len() == 2 && shares.iter().any(|s| s.0 > 0) {
-        let names = [w.t("мусор", "junk"), w.t("на дисках", "on the drives")];
-        for ((share, start), name) in shares.iter().zip(starts).zip(names).filter(|((s, _), _)| s.0 > 0) {
-            // A short share leaves no room for the words of the next one
-            let at =
-                if v.marks.is_empty() { start as f32 } else { (start as f32).max(170.0 / app.field * columns as f32) };
-            v.marks.push(Mark {
-                text: w.size(share.0).into(),
-                note: name.into(),
-                at: at / columns as f32,
-                ..Mark::default()
-            });
-        }
-    }
-    let o = &app.overall;
-    let wait = || (w.t("ещё не проверено", "not checked yet"), DIM);
-    let value = |s: Option<String>| s.map_or_else(wait, |s| (s, PLAIN));
-    let known = |bytes: u64, done: bool| if done { amount(w, bytes) } else { wait() };
-    let programs = |n| w.count(n, ["программа", "программы", "программ"], ["program", "programs"]);
-    let letters: Vec<String> = app.drives.iter().map(|d| format!("{}:", d.volume.letter)).collect();
-    let rows = [
-        (
-            icons::TRASH_2,
-            w.t("Мусор", "Junk"),
-            w.t("временные файлы, кэш, журналы", "temporary files, caches, logs"),
-            known(junk, app.junk.iter().all(Option::is_some)),
-        ),
-        (
-            icons::HARD_DRIVE,
-            w.t("Диски", "Drives"),
-            w.t("забытые файлы на ", "forgotten files on ") + &w.list(&letters),
-            known(drives, !app.drives.is_empty() && app.drives.iter().all(|d| d.junk.is_some())),
-        ),
-        (
-            icons::DATABASE,
-            w.t("Реестр", "Registry"),
-            w.t("записи удалённых программ", "entries of removed programs"),
-            match o.registry {
-                Some(0) => (w.t("чисто", "clean"), DIM),
-                n => value(n.map(|n| w.number(n as u64))),
-            },
-        ),
-        (
-            icons::POWER,
-            w.t("Автозагрузка", "Startup"),
-            w.t("запускаются вместе с Windows", "start together with Windows"),
-            value(o.startup.map(programs)),
-        ),
-        (
-            icons::EYE_OFF,
-            w.t("Слежка и реклама", "Tracking and ads"),
-            w.t("Windows отправляет данные", "Windows sends data"),
-            value(
-                o.privacy
-                    .map(|(off, all)| format!("{} {} {} {}", all - off, w.t("из", "of"), all, w.t("включено", "on"))),
-            ),
-        ),
-        (
-            icons::CIRCLE_ARROW_UP,
-            w.t("Обновления", "Updates"),
-            w.t("новые версии программ", "newer versions of programs"),
-            match app.market.updates_found() {
-                Some(0) => (w.t("всё обновлено", "up to date"), DIM),
-                None => (w.t("проверить", "check"), LINK),
-                n => value(n.map(programs)),
-            },
-        ),
-        (
-            icons::TIMER,
-            w.t("Запуск Windows", "Windows start"),
-            o.boot
-                .map(|(_, usual)| format!("{} {}\u{a0}{}", w.t("обычно", "usually"), usual.round(), w.t("с", "s")))
-                .unwrap_or_else(|| w.t("как быстро включается ПК", "how fast the PC starts")),
-            match o.boot {
-                // Everything else is known, so Windows has simply not measured a start yet
-                None if o.registry.is_some() => (w.t("нет данных", "no data"), DIM),
-                boot => value(boot.map(|(last, _)| format!("{}\u{a0}{}", w.decimal(last, 1), w.t("с", "s")))),
-            },
-        ),
-    ];
-    v.rows = rows
-        .into_iter()
-        .map(|(icon, name, note, (value, tone))| Row {
-            tick: -1,
-            flip: -1,
-            leads: true,
-            icon: icon.into(),
-            name: name.into(),
-            cells: list(vec![cell(note, DIM), cell(value, tone)]),
-            ..Row::default()
-        })
-        .collect();
-    v.facts = overview_facts(app);
-    v
-}
-
-pub fn overview_facts(app: &App) -> Vec<Pair> {
-    let w = app.words;
-    let l = &app.load;
-    let mut facts = Vec::new();
-    if l.memory.total > 0 {
-        let used = l.memory.total.saturating_sub(l.memory.free);
-        let of = if w.0 == sweep_core::Lang::Ru { "из" } else { "of" };
-        facts.push(pair(w.t("Процессор", "Processor"), format!("{}\u{a0}%", l.processor.round())));
-        facts.push(pair(
-            w.t("Память", "Memory"),
-            format!("{} {of} {}", w.decimal(used as f64 / (1u64 << 30) as f64, 1), w.size(l.memory.total)),
-        ));
-    }
-    if let Some(d) = app.drives.first() {
-        facts.push(pair(
-            format!("{} {}:", w.t("Диск", "Drive"), d.volume.letter),
-            w.t("свободно ", "free ") + &w.size(d.volume.free),
-        ));
-    }
-    facts
-}
-
 fn junk(app: &App) -> View {
     let w = app.words;
     let ticked = app.junk_bytes();
     let mut shares: Vec<Share> = Vec::new();
     for on in [true, false] {
         for (n, look) in app.junk.iter().enumerate().filter(|(n, _)| app.ticks[*n] == on) {
-            let kind = match (on, n == app.chosen) {
-                (true, false) => 1,
-                (true, true) => 2,
-                (false, false) => 5,
-                (false, true) => 6,
-            };
-            shares.push((look.as_ref().map_or(0, |l| l.bytes), kind));
+            shares.push((look.as_ref().map_or(0, |l| l.bytes), tone(on, n == app.chosen)));
         }
     }
     after(app, &mut shares);
@@ -550,7 +601,6 @@ fn junk(app: &App) -> View {
     let free = !matches!(app.busy, Some(Busy::Cleaning { .. }));
     let count = app.ticks.iter().filter(|t| **t).count();
     let mut v = View {
-        title: w.t("Мусор", "Junk"),
         tools: vec![
             tool("look", icons::REFRESH_CW, w.t("Проверить снова", "Check again"), app.busy.is_none()),
             select_all(app, free),
@@ -635,8 +685,7 @@ fn drives(app: &App) -> View {
     let mut shares: Vec<Share> = Vec::new();
     for on in [true, false] {
         for (row, (d, n)) in at.iter().enumerate().filter(|(_, (d, n))| app.drives[*d].ticks[*n] == on) {
-            let kind = if on { 1 } else { 5 } + i32::from(row == app.chosen);
-            shares.push((pile(*d, *n).bytes, kind));
+            shares.push((pile(*d, *n).bytes, tone(on, row == app.chosen)));
         }
     }
     after(app, &mut shares);
@@ -644,7 +693,6 @@ fn drives(app: &App) -> View {
     let (cells, _, _) = field(&shares, columns, 2);
     let free = !matches!(app.busy, Some(Busy::Cleaning { .. }));
     let mut v = View {
-        title: w.t("Диски", "Drives"),
         tools: vec![
             tool("look", icons::REFRESH_CW, w.t("Проверить снова", "Check again"), app.busy.is_none()),
             select_all(app, free),

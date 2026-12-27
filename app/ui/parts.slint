@@ -23,47 +23,58 @@ export component Line inherits Rectangle {
     background: Theme.line;
 }
 
-// One section in the menu on the left
+// One section in the menu on the left; without words when the menu is folded
 export component NavRow inherits Rectangle {
     in property <string> icon;
     in property <string> text;
     in property <string> count;
     in property <bool> chosen;
-    in property <bool> ready: true;
+    in property <bool> folded;
+    // Something waits there
+    in property <bool> dot;
     callback clicked <=> touch.clicked;
 
-    opacity: root.ready ? 1 : 0.42;
-    border-radius: 7px;
+    border-radius: 8px;
     background: root.chosen ? Theme.section : touch.has-hover ? Theme.hover : transparent;
-    border-width: 1px;
-    border-color: root.chosen ? Theme.button-edge : transparent;
-    animate background, border-color { duration: Theme.quick; }
+    animate background { duration: Theme.quick; }
     accessible-role: tab;
     accessible-label: root.text;
     accessible-item-selected: root.chosen;
     accessible-action-default => { touch.clicked(); }
 
-    touch := TouchArea { enabled: root.ready; }
+    touch := TouchArea { }
+    if root.chosen: Rectangle {
+        x: 0px;
+        width: 3px;
+        height: root.height * 0.46;
+        border-radius: 1.5px;
+        background: Theme.ink;
+    }
 
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 10px;
+    if root.folded: Icon { size: 18px; commands: root.icon; stroke: root.chosen || touch.has-hover ? Theme.ink : Theme.icon; }
+    if !root.folded: HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
         VerticalLayout {
             alignment: center;
-            Icon { commands: root.icon; }
+            Icon { size: 17px; commands: root.icon; stroke: root.chosen ? Theme.ink : Theme.icon; }
         }
-        Label { text: root.text; horizontal-stretch: 1; }
-        Label { text: root.count; color: root.chosen ? Theme.ink : Theme.sub; font-size: 14px; }
+        Label { text: root.text; horizontal-stretch: 1; font-weight: root.chosen ? 600 : 400; }
+        if root.count != "": Label { text: root.count; color: root.chosen ? Theme.sub : Theme.dim; font-size: 12.5px; }
+        if root.dot: VerticalLayout {
+            alignment: center;
+            Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: Theme.warn; }
+        }
     }
 }
 
 export component NavHead inherits Text {
-    x: 10px;
-    y: -5px;
-    color: Theme.sub;
-    font-size: 13.5px;
-    font-weight: 600;
+    x: 12px;
+    y: -6px;
+    color: Theme.dim;
+    font-size: 12.5px;
+    font-weight: 500;
     vertical-alignment: bottom;
 }
 
@@ -78,8 +89,8 @@ export component ToolButton inherits Rectangle {
     callback clicked <=> touch.clicked;
 
     horizontal-stretch: 0;
-    height: 30px;
-    border-radius: 6px;
+    height: 31px;
+    border-radius: 7px;
     background: touch.has-hover && root.enabled ? Theme.hover : transparent;
     animate background { duration: Theme.quick; }
     opacity: root.enabled ? 1 : 0.45;
@@ -107,19 +118,25 @@ export component ToolButton inherits Rectangle {
 
 export component Button inherits Rectangle {
     in property <string> text;
+    in property <string> icon;
     in property <bool> main;
+    // Only words until the pointer is there
+    in property <bool> quiet;
+    // A quiet one that stands right under other text begins where that text begins
+    in property <bool> flush;
     in property <bool> enabled: true;
     in property <length> size: 36px;
     callback clicked <=> touch.clicked;
 
     height: root.size;
     min-width: caption.min-width;
-    border-radius: 6px;
+    border-radius: 8px;
     background: root.main
         ? (touch.has-hover ? Theme.primary-hover : Theme.primary)
+        : root.quiet ? (touch.has-hover ? Theme.hover : transparent)
         : (touch.has-hover ? Theme.chosen : Theme.field);
     animate background { duration: Theme.quick; }
-    border-width: root.main ? 0px : 1px;
+    border-width: root.main || root.quiet ? 0px : 1px;
     border-color: Theme.button-edge;
     opacity: root.enabled ? 1 : 0.45;
     accessible-role: button;
@@ -129,14 +146,20 @@ export component Button inherits Rectangle {
     touch := TouchArea { enabled: root.enabled; }
 
     caption := HorizontalLayout {
-        padding-left: 20px;
-        padding-right: 20px;
+        y: touch.pressed ? 1px : 0px;
+        padding-left: root.quiet ? (root.flush ? 0px : 12px) : root.size > 37px ? 22px : 18px;
+        padding-right: root.quiet ? 12px : self.padding-left;
+        spacing: 9px;
+        alignment: center;
+        if root.icon != "": VerticalLayout {
+            alignment: center;
+            Icon { size: root.main ? 18px : 16px; commands: root.icon; stroke: root.main ? Theme.on-primary : root.quiet && !touch.has-hover ? Theme.sub : Theme.ink; }
+        }
         Text {
             text: root.text;
-            color: root.main ? Theme.on-primary : Theme.ink;
-            font-size: root.size > 34px ? 15.5px : 15px;
-            font-weight: root.main ? 600 : Theme.weight;
-            horizontal-alignment: center;
+            color: root.main ? Theme.on-primary : root.quiet && !touch.has-hover ? Theme.sub : Theme.ink;
+            font-size: root.size > 37px ? 15px : 14px;
+            font-weight: root.main ? 600 : root.quiet ? 400 : 500;
             vertical-alignment: center;
         }
     }
@@ -144,22 +167,24 @@ export component Button inherits Rectangle {
 
 export component Check inherits Rectangle {
     in property <bool> on;
+    // Not everything of it: a dash instead of the check mark
+    in property <bool> part;
     in property <bool> hover;
-    width: 16px;
-    height: 16px;
-    border-radius: 3.5px;
+    width: 17px;
+    height: 17px;
+    border-radius: 4.5px;
     background: root.on ? Theme.check : transparent;
     animate background { duration: Theme.quick; }
     border-width: root.on ? 0px : 1px;
     border-color: root.hover ? Theme.ink : Theme.dim;
     if root.on: Path {
-        width: 16px;
-        height: 16px;
+        width: 17px;
+        height: 17px;
         viewbox-width: 15;
         viewbox-height: 15;
-        commands: "M3.9 7.7 6.4 10.2 11.2 5.1";
+        commands: root.part ? "M4.3 7.5H10.7" : "M3.9 7.7 6.4 10.2 11.2 5.1";
         stroke: Theme.on-primary;
-        stroke-width: 1.8px;
+        stroke-width: 1.9px;
         stroke-line-cap: round;
         stroke-line-join: round;
     }
@@ -170,7 +195,7 @@ export component WindowButton inherits Rectangle {
     in property <string> kind;
     in property <string> name;
     callback clicked <=> touch.clicked;
-    width: 46px;
+    width: 45px;
     background: !touch.has-hover ? transparent : root.kind == "close" ? #c42b1c : Theme.hover;
     animate background { duration: Theme.quick; }
     accessible-role: button;
@@ -179,7 +204,7 @@ export component WindowButton inherits Rectangle {
     touch := TouchArea { }
     // The sun and the moon of Lucide
     if root.kind == "theme": Icon {
-        size: 15px;
+        size: 17px;
         stroke: touch.has-hover ? Theme.ink : Theme.sub;
         commands: Theme.light ? "M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"
             : "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z M12 2v2 M12 20v2 M4.93 4.93l1.41 1.41 M17.66 17.66l1.41 1.41 M2 12h2 M20 12h2 M6.34 17.66l-1.41 1.41 M19.07 4.93l-1.41 1.41";
@@ -192,7 +217,7 @@ export component WindowButton inherits Rectangle {
         commands: root.kind == "close" ? "M0 0 10 10M10 0 0 10"
             : root.kind == "minimise" ? "M0 5.5H10"
             : root.kind == "restore" ? "M.5 2.5h7v7h-7zM2.5 2.5v-2h7v7h-2" : "M.5.5h9v9h-9z";
-        stroke: touch.has-hover && root.kind == "close" ? #ffffff : Theme.ink;
+        stroke: touch.has-hover && root.kind == "close" ? #ffffff : Theme.sub;
         stroke-width: 1px;
     }
 }
@@ -255,15 +280,15 @@ export component Search inherits Rectangle {
     callback edited();
     callback accepted();
     callback left();
-    height: 30px;
+    height: 32px;
     min-width: 120px;
-    preferred-width: 210px;
-    max-width: 210px;
+    preferred-width: 240px;
+    max-width: 240px;
     horizontal-stretch: 1;
-    border-radius: 6px;
+    border-radius: 7px;
     background: Theme.field;
     border-width: 1px;
-    border-color: input.has-focus ? Theme.check : Theme.button-edge;
+    border-color: input.has-focus ? Theme.dim : Theme.button-edge;
     animate border-color { duration: Theme.quick; }
     TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
     Icon { x: 9px; size: 14px; stroke: Theme.sub; commands: "M21 21l-4.34-4.34 M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0Z"; }

@@ -1,48 +1,53 @@
-// Colours, fonts and the shapes that never change, for the dark and the light glass. The values are the designer's.
+import "../fonts/SweepText-Regular.ttf";
+import "../fonts/SweepText-Medium.ttf";
+import "../fonts/SweepText-SemiBold.ttf";
+import "../fonts/SweepDisplay-Medium.ttf";
+
+// Two looks, black and white, and no colour of its own: colour belongs to the user's wallpaper and to the pictures of
+// the programs. Amber and green only say that something needs a look or is done.
 export global Theme {
     in property <bool> light;
-    // Violet, cyan, green, amber or rose: the lists below keep this order
-    in property <int> accent;
-    in property <string> text-font: "Segoe UI";
-    in property <string> number-font: "Segoe UI";
 
-    out property <color> ink: root.light ? #101012 : #ffffff;
-    out property <color> sub: root.light ? #2c2c31 : #e0e0e4;
-    out property <color> dim: root.light ? #46464d : #c4c4cb;
+    out property <string> text-font: "Sweep Text";
+    out property <string> number-font: "Sweep Display";
+
+    out property <color> ink: root.light ? #131315 : #f6f5f3;
+    out property <color> sub: root.light ? #3f3f44 : #cbcac7;
+    out property <color> dim: root.light ? #606066 : #a2a19e;
     // Lines, the window's own edge, and the edges of buttons
-    out property <color> line: root.light ? #0a0a0e20 : #ffffff1c;
-    out property <color> edge: root.light ? #0000003b : #ffffff33;
-    out property <color> button-edge: root.light ? #0a0a0a2b : #ffffff1f;
-    // What lies under a row, a button, the current section, the page
-    out property <color> hover: root.light ? #08080a0d : #ffffff0f;
-    out property <color> chosen: root.light ? #08080b16 : #ffffff1b;
-    out property <color> field: root.light ? #ffffffa3 : #ffffff17;
-    out property <color> section: root.light ? #ffffff7a : #ffffff24;
-    out property <color> dialog: root.light ? #fafafa : #242426;
+    out property <color> line: root.light ? #1414181c : #ffffff17;
+    out property <color> edge: root.light ? #ffffffd8 : #ffffff38;
+    out property <color> button-edge: root.light ? #1414182b : #ffffff24;
+    // What lies under a row, a button, the current section
+    out property <color> hover: root.light ? #1414180b : #ffffff0d;
+    out property <color> chosen: root.light ? #14141814 : #ffffff19;
+    out property <color> field: root.light ? #1414180e : #ffffff0f;
+    out property <color> section: root.light ? #ffffffc7 : #ffffff1c;
+    out property <color> dialog: root.light ? #fbfbfa : #1e1e20;
     out property <color> grip: root.light ? #17171b47 : #ececf04d;
 
-    out property <color> primary: root.light ? [#653dc8, #006e77, #116b43, #984100, #ad2f63][root.accent] : [#ad91ff, #56dcdc, #81dba1, #ffa362, #fa96be][root.accent];
-    out property <color> primary-hover: root.light ? [#5530b1, #00636c, #0a5b39, #873900, #9b2355][root.accent] : [#bda7ff, #7de7e8, #9beab7, #ffb980, #ffacce][root.accent];
-    out property <color> on-primary: root.light ? [#ffffff, #ffffff, #ffffff, #ffffff, #ffffff][root.accent] : [#170e2f, #061a1e, #0a1a14, #211106, #250b19][root.accent];
-    out property <color> check: root.light ? [#6235c8, #006e77, #116b43, #984100, #ad2f63][root.accent] : [#b59aff, #88e8ee, #a3edb7, #ffbc7f, #ffb5d0][root.accent];
-    out property <color> icon: root.light ? [#5427ad, #005f69, #125f3f, #883900, #9f2156][root.accent] : [#c3adff, #86eeee, #9ceab8, #ffc28f, #ffb7d4][root.accent];
+    // The one button that matters is white on black and black on white
+    out property <color> primary: root.light ? #18181b : #f4f2ee;
+    out property <color> primary-hover: root.light ? #34343a : #ffffff;
+    out property <color> on-primary: root.light ? #ffffff : #131315;
+    out property <color> check: root.light ? #1c1c1f : #efede9;
+    out property <color> icon: root.light ? #48484e : #c3c2bf;
     out property <color> warn: root.light ? #8a4b00 : #f0bd76;
     out property <color> good: root.light ? #1c6b3a : #8fd6a8;
-    out property <color> link: root.light ? [#5427ad, #005f69, #125f3f, #883900, #9f2156][root.accent] : [#e0d7ff, #adeff1, #b8f3cb, #ffce98, #ffcade][root.accent];
+    out property <color> link: root.light ? #131315 : #ffffff;
 
-    // Thin light letters look weaker than they are, so all text is a little bolder than usual
-    out property <int> weight: 450;
+    out property <int> weight: 400;
     out property <duration> quick: 110ms;
 
     // Cells: the main share, the second one, and places where nothing is
-    out property <color> cell: root.light ? [#7446da, #00707b, #196e48, #a44b06, #af2b63][root.accent] : [#a98bff, #50d4d8, #74d497, #ff994d, #fb8fbb][root.accent];
-    out property <color> cell-pale: root.light ? [#c6b3f6, #a0cbd0, #a2ccb4, #e4ba8e, #e9b0c8][root.accent] : [#e0d7ff, #c2f3f4, #caf6d8, #ffdab2, #ffd7e6][root.accent];
-    out property <color> cell-middle: root.light ? [#9c7ce8, #509ea6, #5e9d7e, #c4824a, #cc6e96][root.accent] : [#c5b2ff, #89e4e6, #9fe5b8, #ffba80, #fdb3d0][root.accent];
-    out property <color> cell-off: root.light ? #1e1e2218 : #f5f5f817;
-    out property <color> cell-found: root.light ? #1e1e223d : #f5f5f833;
-    out property <color> cell-found-chosen: root.light ? #1e1e2278 : #f5f5f878;
+    out property <color> cell: root.light ? #232327 : #eceae6;
+    out property <color> cell-middle: root.light ? #7c7c83 : #a5a4a1;
+    out property <color> cell-pale: root.light ? #b9b9bf : #6d6d70;
+    out property <color> cell-off: root.light ? #14141815 : #ffffff14;
+    out property <color> cell-found: root.light ? #14141836 : #ffffff30;
+    out property <color> cell-found-chosen: root.light ? #1414186e : #ffffff70;
+    // The shares of the map, the largest first; src/relief.rs has the same colours as materials
+    out property <[color]> shares: root.light ? [#232327, #55555b, #86868c, #b0b0b5, #d0d0d4] : [#f4f2ee, #c6c4c0, #969592, #6b6b6f, #48484d];
 
-    // The mark is violet whatever the user chooses
-    out property <color> mark: root.light ? #5930b8 : #a583fe;
-    out property <color> crumbs: root.light ? #472397 : #d3c7ff;
+    out property <color> mark: root.light ? #131315 : #f8f7f4;
 }

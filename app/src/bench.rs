@@ -48,10 +48,10 @@ pub fn run(file: &Path) -> Result<(), Box<dyn std::error::Error>> {
         "ms", "lens", "glass", "paint", "page", "hover", "row", "tick", "eraser"
     )?;
     for (w, h, scale) in
-        [(1160, 760, 1.0), (1160, 760, 1.5), (1920, 1040, 1.0), (2560, 1400, 1.0), (2560, 1400, 1.5), (3840, 2100, 2.0)]
+        [(1220, 800, 1.0), (1220, 800, 1.5), (1920, 1040, 1.0), (2560, 1400, 1.0), (2560, 1400, 1.5), (3840, 2100, 2.0)]
     {
         // The first is the window as it opens, the others are maximised
-        let k = if w == 1160 { scale } else { 1.0 };
+        let k = if w == 1220 { scale } else { 1.0 };
         let size = PhysicalSize::new((w as f32 * k) as u32, (h as f32 * k) as u32);
         let mut pixels = vec![PremultipliedRgbaColor::default(); (size.width * size.height) as usize];
         window.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: scale });
@@ -63,8 +63,8 @@ pub fn run(file: &Path) -> Result<(), Box<dyn std::error::Error>> {
             });
         };
         let (gw, gh) = (size.width as usize, size.height as usize);
-        let lens = time(|| drop(Glass::new(gw, gh, scale)));
-        let glass = Glass::new(gw, gh, scale);
+        let lens = time(|| drop(Glass::new(gw, gh, scale, false)));
+        let glass = Glass::new(gw, gh, scale, false);
         let (mut x, mut used) = (0, Pictures::default());
         let draw = time(|| {
             x += 1;
@@ -96,7 +96,7 @@ pub fn run(file: &Path) -> Result<(), Box<dyn std::error::Error>> {
             |x: f32, y: f32| window.dispatch_event(WindowEvent::PointerMoved { position: LogicalPosition::new(x, y) });
         let hover = time(|| {
             n += 1;
-            point(100.0, if n % 2 == 0 { 124.0 } else { 153.0 });
+            point(100.0, if n % 2 == 0 { 208.0 } else { 244.0 });
             frame();
         });
         state::with(|a| {
@@ -106,11 +106,11 @@ pub fn run(file: &Path) -> Result<(), Box<dyn std::error::Error>> {
         frame();
         let row = time(|| {
             n += 1;
-            point(500.0, if n % 2 == 0 { 300.0 } else { 333.0 });
+            point(500.0, if n % 2 == 0 { 328.0 } else { 366.0 });
             frame();
         });
         let tick = time(|| {
-            let position = LogicalPosition::new(252.0, 293.0);
+            let position = LogicalPosition::new(284.0, 328.0);
             for e in [
                 WindowEvent::PointerMoved { position },
                 WindowEvent::PointerPressed { position, button: PointerEventButton::Left },

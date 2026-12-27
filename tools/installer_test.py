@@ -142,16 +142,16 @@ def over_old(setup: Path, version: str) -> None:
         check("no terms to accept again, junk is counted", look.can_clean(hwnd))
         shot("upgrade-overview")
         left, top, right, _ = rect(hwnd)
-        light = sum(look.ImageGrab.grab().getpixel((right - 300, top + 700))[:3]) > 380
-        check("the light theme is the light glass", light)
-        press(hwnd, 100, 680, 2)
+        light = sum(look.ImageGrab.grab().getpixel((right - 300, top + 400))[:3]) > 600
+        check("the light theme is the white look", light)
+        press(hwnd, 100, 734, 2)
         shot("upgrade-quarantine")
-        press(hwnd, 1028, 647, 6)                            # Put the files back
+        press(hwnd, 1089, 685, 6)                            # Put the files back
         shot("upgrade-returned")
         check("the file that 1.x cleaned goes back", OLD_FILE.exists())
-        press(hwnd, 100, 651, 2)
+        press(hwnd, 100, 698, 2)
         shot("upgrade-history")
-        press(hwnd, -23, 22, 2)
+        press(hwnd, -24, 31, 2)
     now = json.loads((DATA / "settings.json").read_text("utf-8"))
     kept = [k for k in ("lang", "theme", "junk", "autoPurge", "termsAccepted", "closeAction") if now.get(k) != told[k]]
     check("the settings are kept", not kept and now["progUpdates"]["skip"] == ["Git.Git"], str(kept))

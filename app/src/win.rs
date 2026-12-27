@@ -13,18 +13,24 @@ pub fn attributes(a: WindowAttributes) -> WindowAttributes {
     a
 }
 
-/// Text and large numbers: Windows 11 has a newer cut of its font.
-pub fn fonts() -> (&'static str, &'static str) {
+/// The part of the main screen without the taskbar in its own pixels (left, top, width, height), and the scale of Windows.
+pub fn work_area() -> Option<([f32; 4], f32)> {
     #[cfg(windows)]
     {
-        let folder = std::env::var_os("WINDIR").map(std::path::PathBuf::from).unwrap_or_default().join("Fonts");
-        if folder.join("SegUIVar.ttf").exists() {
-            return ("Segoe UI Variable", "Segoe UI Variable");
-        }
-        ("Segoe UI", "Segoe UI")
+        use windows::Win32::Foundation::RECT;
+        use windows::Win32::UI::HiDpi::GetDpiForSystem;
+        use windows::Win32::UI::WindowsAndMessaging::{SPI_GETWORKAREA, SystemParametersInfoW};
+        let mut r = RECT::default();
+        // SAFETY: Windows writes one rectangle into the one that is given to it
+        let scale = unsafe {
+            SystemParametersInfoW(SPI_GETWORKAREA, 0, Some((&raw mut r).cast()), Default::default()).ok()?;
+            GetDpiForSystem() as f32 / 96.0
+        };
+        let area = [r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32];
+        (area[2] > 0.0 && area[3] > 0.0 && scale > 0.0).then_some((area, scale))
     }
     #[cfg(not(windows))]
-    ("Open Sans", "Open Sans")
+    None
 }
 
 /// Round corners on Windows 11 and no line of Windows' own around the window. Windows 10 ignores both.

@@ -7,10 +7,9 @@
 *.ps1   text eol=crlf
 *.iss   text eol=crlf
 *.reg   text eol=crlf
-app/installer/*.txt text eol=crlf
 
 # Real console output with carriage returns: never touch
-app/tests/fixtures/** -text
+core/tests/fixtures/** -text
 
 *.png   binary
 *.ico   binary

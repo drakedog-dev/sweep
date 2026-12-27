@@ -81,6 +81,11 @@ impl Words {
     }
 }
 
+/// Text for a narrow place: long paths in it break after a backslash, and never after the letter of a drive.
+pub fn narrow(text: &str) -> String {
+    text.replace('\\', "\\\u{200b}").replace(":\\", ":\u{2060}\\")
+}
+
 /// A round amount of bytes for one cell, so that `parts` together take up at most `cells` cells.
 pub fn cell_size(parts: &[u64], cells: usize) -> u64 {
     const STEPS: [u64; 21] = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 25, 28, 30, 35, 40, 45, 50, 60, 70, 80, 90];
