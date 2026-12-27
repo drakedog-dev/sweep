@@ -1,0 +1,380 @@
+//! Quarantine: everything Sweep removes from the disk is moved here first and can be put back.
+//!
+//! Each cleaning is a session, a folder named by its time (`20261227_140509`). `manifest.txt` inside it has a line
+//! `where it lies now|where it was` for every item; the format is the one Sweep 1.x uses.
+
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::path::{Component, Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+use chrono::{DateTime, Local, NaiveDateTime, TimeZone};
+
+use crate::{Ctx, Job, fsx};
+
+const STAMP: &str = "%Y%m%d_%H%M%S";
+
+/// What one cleaning step did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Moved {
+    pub bytes: u64,
+    pub items: usize,
+    /// Left where they were: open in a program or protected.
+    pub skipped: usize,
+}
+
+impl std::ops::AddAssign for Moved {
+    fn add_assign(&mut self, other: Self) {
+        self.bytes += other.bytes;
+        self.items += other.items;
+        self.skipped += other.skipped;
+    }
+}
+
+/// The name of a new session. Two cleanings within one second still get different names.
+pub fn new_session(ctx: &Ctx) -> String {
+    let mut time = Local::now();
+    loop {
+        let name = time.format(STAMP).to_string();
+        if !ctx.dirs.quarantine.join(&name).exists() && backups(ctx, Some(&name)).is_empty() {
+            return name;
+        }
+        time += chrono::Duration::seconds(1);
+    }
+}
+
+pub fn session_time(name: &str) -> Option<DateTime<Local>> {
+    let time = NaiveDateTime::parse_from_str(name, STAMP).ok()?;
+    Local.from_local_datetime(&time).earliest()
+}
+
+/// Move the items into `session`, into its folder `bucket`.
+pub fn stash(ctx: &Ctx, session: &str, bucket: &str, items: &[PathBuf], job: &Job) -> io::Result<Moved> {
+    let mut done = Moved::default();
+    if items.is_empty() {
+        return Ok(done);
+    }
+    let home = ctx.dirs.quarantine.join(session);
+    let folder = home.join(bucket);
+    fs::create_dir_all(&folder)?;
+    let first = fs::read_dir(&folder)?.count();
+    for (n, item) in items.iter().enumerate() {
+        if job.cancelled() {
+            break;
+        }
+        job.step(bucket, n as u64, items.len() as u64);
+        let bytes = fsx::size(item);
+        let name = item.file_name().unwrap_or_default().to_string_lossy();
+        let target = folder.join(format!("{:05}_{name}", first + n + 1));
+        // The line goes first: if the PC loses power right after the move, the file is still known.
+        // A line whose file never moved is harmless, restoring skips it.
+        note(&home, &target, item)?;
+        match fsx::move_item(item, &target) {
+            Ok(()) => {
+                done.bytes += bytes;
+                done.items += 1;
+            }
+            Err(_) => done.skipped += 1,
+        }
+    }
+    job.step(bucket, items.len() as u64, items.len() as u64);
+    Ok(done)
+}
+
+/// Remember in the session's manifest that `copy` came from `original`.
+pub fn note(session_dir: &Path, copy: &Path, original: &Path) -> io::Result<()> {
+    let mut f = OpenOptions::new().create(true).append(true).open(session_dir.join("manifest.txt"))?;
+    f.write_all(format!("{}|{}\n", copy.display(), original.display()).as_bytes())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Session {
+    pub name: String,
+    pub path: PathBuf,
+    /// Seconds since 1970.
+    pub time: i64,
+    pub bytes: u64,
+}
+
+/// Newest first.
+pub fn sessions(ctx: &Ctx) -> Vec<Session> {
+    let Ok(entries) = fs::read_dir(&ctx.dirs.quarantine) else { return Vec::new() };
+    let mut out: Vec<Session> = entries
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let changed = || e.metadata().and_then(|m| m.modified()).map(DateTime::<Local>::from).ok();
+            let time = session_time(&name).or_else(changed).map_or(0, |t| t.timestamp());
+            Session { bytes: fsx::size(&e.path()), path: e.path(), name, time }
+        })
+        .collect();
+    out.sort_by(|a, b| b.name.cmp(&a.name));
+    out
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Restored {
+    pub items: usize,
+    /// Could not go back and stay in quarantine: nothing is lost.
+    pub kept: Vec<PathBuf>,
+}
+
+/// Put everything from a session back where it was.
+pub fn restore(ctx: &Ctx, session: &str) -> io::Result<Restored> {
+    let home = own_session(ctx, session)?;
+    let manifest = home.join("manifest.txt");
+    let text = fs::read_to_string(&manifest)?;
+    let mut out = Restored::default();
+    let mut left = String::new();
+    for line in text.lines() {
+        let Some((copy, original)) = line.split_once('|') else { continue };
+        let (copy, original) = (Path::new(copy), Path::new(original));
+        if fs::symlink_metadata(copy).is_err() {
+            continue; // never moved, or already back
+        }
+        if let Err(e) = put_back(&home, copy, original) {
+            ctx.log(&format!("restore {}: {e}, kept in quarantine", original.display()));
+            out.kept.push(original.to_path_buf());
+            left.push_str(line);
+            left.push('\n');
+        } else {
+            out.items += 1;
+        }
+    }
+    if left.is_empty() {
+        if let Err(e) = fsx::remove(&home) {
+            ctx.log(&format!("restore {session}: the empty session stays: {e}"));
+        }
+    } else {
+        fsx::write_whole(&manifest, &left)?;
+    }
+    Ok(out)
+}
+
+fn put_back(home: &Path, copy: &Path, original: &Path) -> io::Result<()> {
+    let plain = |p: &Path| p.is_absolute() && !p.components().any(|c| matches!(c, Component::ParentDir));
+    if !plain(copy) || !copy.starts_with(home) || !plain(original) {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "the manifest line is not Sweep's"));
+    }
+    if fs::symlink_metadata(copy)?.is_dir() && original.exists() {
+        // moved onto an existing folder, the copy would land inside it
+        return Err(io::Error::new(io::ErrorKind::AlreadyExists, "the folder exists again"));
+    }
+    if let Some(parent) = original.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fsx::move_item(copy, original)?;
+    if original.extension().is_some_and(|e| e.eq_ignore_ascii_case("sqlite")) {
+        // a journal written for the newer database would damage the one that just came back
+        for suffix in ["-wal", "-shm"] {
+            let mut name = original.as_os_str().to_os_string();
+            name.push(suffix);
+            fsx::remove(Path::new(&name))?;
+        }
+    }
+    Ok(())
+}
+
+/// The folder of a session, only if it really is one of ours: a single name directly in the quarantine.
+fn own_session(ctx: &Ctx, session: &str) -> io::Result<PathBuf> {
+    let mut parts = Path::new(session).components();
+    let single = matches!((parts.next(), parts.next()), (Some(Component::Normal(_)), None));
+    let home = ctx.dirs.quarantine.join(session);
+    if single && fs::symlink_metadata(&home).is_ok_and(|m| m.is_dir()) {
+        Ok(home)
+    } else {
+        Err(io::Error::new(io::ErrorKind::NotFound, format!("no session {session} in quarantine")))
+    }
+}
+
+/// Registry, scheduled task and service backups: all of them, or those made in one session.
+pub fn backups(ctx: &Ctx, session: Option<&str>) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(&ctx.dirs.reg_backup) else { return Vec::new() };
+    let start = session.map(|s| format!("{s}_"));
+    let mut out: Vec<PathBuf> = entries
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().to_lowercase();
+            (name.ends_with(".reg") || (name.contains("_task_") && name.ends_with(".xml")))
+                && start.as_ref().is_none_or(|s| name.starts_with(s))
+        })
+        .map(|e| e.path())
+        .collect();
+    out.sort();
+    out
+}
+
+/// Delete one session for good, together with the backups made in it. Returns how many things went.
+pub fn delete(ctx: &Ctx, session: &str) -> usize {
+    let mut n = 0;
+    if let Ok(home) = own_session(ctx, session) {
+        match fsx::remove(&home) {
+            Ok(()) => n += 1,
+            Err(e) => ctx.log(&format!("delete {}: {e}", home.display())),
+        }
+    }
+    n + delete_backups(ctx, session)
+}
+
+/// Delete the registry, task and service backups made in one session.
+pub fn delete_backups(ctx: &Ctx, session: &str) -> usize {
+    if session_time(session).is_none() {
+        return 0;
+    }
+    backups(ctx, Some(session)).iter().filter(|f| delete_file(ctx, f)).count()
+}
+
+fn delete_file(ctx: &Ctx, file: &Path) -> bool {
+    match fsx::remove(file) {
+        Ok(()) => true,
+        Err(e) => {
+            ctx.log(&format!("delete {}: {e}", file.display()));
+            false
+        }
+    }
+}
+
+/// Delete quarantine and backups for good: everything, or only what is older than `max_age`.
+/// Returns the bytes freed.
+pub fn purge(ctx: &Ctx, max_age: Option<Duration>) -> u64 {
+    let limit = max_age.and_then(|age| SystemTime::now().checked_sub(age));
+    if max_age.is_some() && limit.is_none() {
+        return 0;
+    }
+    let limit = limit.map(|t| DateTime::<Local>::from(t).timestamp());
+    let mut freed = 0;
+    for s in sessions(ctx) {
+        if limit.is_none_or(|limit| s.time < limit) && delete_file(ctx, &s.path) {
+            freed += s.bytes;
+        }
+    }
+    for f in backups(ctx, None) {
+        let name = f.file_name().unwrap_or_default().to_string_lossy();
+        let changed = || fs::metadata(&f).and_then(|m| m.modified()).map(DateTime::<Local>::from).ok();
+        let time = name.get(..15).and_then(session_time).or_else(changed).map_or(i64::MAX, |t| t.timestamp());
+        if limit.is_none_or(|limit| time < limit) {
+            delete_file(ctx, &f);
+        }
+    }
+    freed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Env;
+
+    fn setup() -> (tempfile::TempDir, Ctx) {
+        let t = tempfile::tempdir().unwrap();
+        let c = Ctx::at(Env::sandbox(t.path()), t.path().join("data")).unwrap();
+        (t, c)
+    }
+
+    fn put(path: &Path, text: &str) -> PathBuf {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+        path.to_path_buf()
+    }
+
+    #[test]
+    fn there_and_back_again() {
+        let (t, c) = setup();
+        let a = put(&t.path().join("x/файл.tmp"), "12345");
+        put(&t.path().join("x/dir/in"), "123");
+        let dir = t.path().join("x/dir");
+        let s = new_session(&c);
+        let moved = stash(&c, &s, "temp", &[a.clone(), dir.clone()], &Job::silent()).unwrap();
+        assert_eq!(moved, Moved { bytes: 8, items: 2, skipped: 0 });
+        assert!(!a.exists() && !dir.exists());
+        assert_eq!(sessions(&c)[0].name, s);
+        assert!(sessions(&c)[0].bytes >= 8);
+        // the same folder of the same session is used again, nothing is overwritten
+        let b = put(&t.path().join("x/файл.tmp"), "9");
+        stash(&c, &s, "temp", std::slice::from_ref(&b), &Job::silent()).unwrap();
+        assert_eq!(fs::read_dir(c.dirs.quarantine.join(&s).join("temp")).unwrap().count(), 3);
+        let r = restore(&c, &s).unwrap();
+        assert_eq!((r.items, r.kept.len()), (3, 0));
+        assert_eq!(fs::read_to_string(dir.join("in")).unwrap(), "123");
+        assert!(sessions(&c).is_empty(), "an empty session disappears");
+    }
+
+    #[test]
+    fn a_folder_that_exists_again_is_kept_in_quarantine() {
+        let (t, c) = setup();
+        put(&t.path().join("x/dir/old"), "old");
+        let dir = t.path().join("x/dir");
+        let s = new_session(&c);
+        stash(&c, &s, "temp", std::slice::from_ref(&dir), &Job::silent()).unwrap();
+        put(&dir.join("new"), "new");
+        let r = restore(&c, &s).unwrap();
+        assert_eq!((r.items, r.kept.as_slice()), (0, std::slice::from_ref(&dir)));
+        assert!(!dir.join("old").exists() && dir.join("new").exists());
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(restore(&c, &s).unwrap().items, 1, "and goes back once there is room");
+        assert!(dir.join("old").exists());
+    }
+
+    #[test]
+    fn a_foreign_manifest_cannot_move_anything() {
+        let (t, c) = setup();
+        let home = c.dirs.quarantine.join("20260101_000000");
+        let outside = put(&t.path().join("secret"), "s");
+        let inside = put(&home.join("a"), "evil");
+        let lines = [
+            format!("{}|{}", outside.display(), t.path().join("stolen").display()),
+            format!("{}|{}", inside.display(), t.path().join("up/../../evil").display()),
+            format!("{}|relative/evil", inside.display()),
+        ];
+        fs::write(home.join("manifest.txt"), lines.join("\n")).unwrap();
+        let r = restore(&c, "20260101_000000").unwrap();
+        assert_eq!((r.items, r.kept.len()), (0, 3));
+        assert!(outside.exists() && inside.exists());
+        for name in ["..", "../data", "", "20260101_000000/..", "/"] {
+            assert!(restore(&c, name).is_err(), "{name:?} is not a session");
+        }
+    }
+
+    #[test]
+    fn a_stale_journal_does_not_meet_the_restored_database() {
+        let (t, c) = setup();
+        let db = put(&t.path().join("p/places.sqlite"), "old");
+        let s = new_session(&c);
+        stash(&c, &s, "history", std::slice::from_ref(&db), &Job::silent()).unwrap();
+        put(&db, "new");
+        let wal = put(&t.path().join("p/places.sqlite-wal"), "for the new one");
+        assert_eq!(restore(&c, &s).unwrap().items, 1);
+        assert_eq!(fs::read_to_string(&db).unwrap(), "old");
+        assert!(!wal.exists());
+    }
+
+    #[test]
+    fn old_sessions_go_and_fresh_ones_stay() {
+        let (_t, c) = setup();
+        let fresh = new_session(&c);
+        for s in ["20200101_120000", fresh.as_str()] {
+            put(&c.dirs.quarantine.join(s).join("temp/00001_a"), "12345");
+            put(&c.dirs.reg_backup.join(format!("{s}_HKCU_Run.reg")), "x");
+            put(&c.dirs.reg_backup.join(format!("{s}_task_Updater.xml")), "x");
+        }
+        assert_eq!(backups(&c, None).len(), 4);
+        assert_eq!(purge(&c, Some(Duration::from_secs(30 * 86400))), 5);
+        assert_eq!(sessions(&c).len(), 1);
+        assert_eq!(backups(&c, None).len(), 2);
+        assert_eq!(delete(&c, "nothing like that"), 0);
+        assert_eq!(delete(&c, &fresh), 3);
+        assert!(sessions(&c).is_empty() && backups(&c, None).is_empty());
+        assert_ne!(new_session(&c), "");
+    }
+
+    #[test]
+    fn stopping_keeps_what_is_done_and_leaves_the_rest() {
+        let (t, c) = setup();
+        let files: Vec<PathBuf> = (0..5).map(|n| put(&t.path().join(format!("x/{n}")), "1")).collect();
+        let job = std::sync::Arc::new(Job::silent());
+        job.cancel();
+        let s = new_session(&c);
+        assert_eq!(stash(&c, &s, "temp", &files, &job).unwrap().items, 0);
+        assert!(files.iter().all(|f| f.exists()));
+    }
+}

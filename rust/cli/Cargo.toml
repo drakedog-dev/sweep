@@ -1,0 +1,16 @@
+[package]
+name = "sweep-cli"
+description = "Sweep's core from the command line: used by CI to compare it with Sweep 1.x on a real Windows PC"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sweep-core = { path = "../core" }
+
+[lints]
+workspace = true
