@@ -488,7 +488,6 @@ fn tuning_goes_there_and_back() {
     if power != tuning::Power::Other {
         tuning::set_power(power).unwrap();
     }
-    println!("memory freed: {} MB", tuning::free_memory() >> 20);
 }
 
 /// A program that leaves something everywhere, with an uninstaller that removes nothing.

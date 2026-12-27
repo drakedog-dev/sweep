@@ -711,6 +711,7 @@ fn flow_page(app: &App, flow: &Flow) -> View {
             for (n, s) in state.iter_mut().enumerate() {
                 *s = match n.cmp(at) {
                     std::cmp::Ordering::Less => (w.t("пройдено", "done"), DIM),
+                    std::cmp::Ordering::Equal if watch.is_stuck() => (w.t("не отвечает", "no answer"), WARN),
                     std::cmp::Ordering::Equal => (w.t("удаляется", "going"), PLAIN),
                     std::cmp::Ordering::Greater => (w.t("в очереди", "waiting"), DIM),
                 };
