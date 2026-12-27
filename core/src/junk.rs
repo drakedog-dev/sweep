@@ -327,7 +327,7 @@ pub fn clean(ctx: &Ctx, category: &Category, session: &str, reg: &impl Registry,
     if category.kind == Kind::Bin {
         let bin = sys::recycle_bin(None);
         sys::empty_recycle_bin(None)?;
-        return Ok(Moved { bytes: bin.bytes, items: bin.items as usize, skipped: 0 });
+        return Ok(Moved { bytes: bin.bytes, items: bin.items as usize, ..Moved::default() });
     }
     let items = items(ctx, category, reg);
     if category.kind != Kind::WindowsUpdate {

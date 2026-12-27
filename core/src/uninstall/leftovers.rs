@@ -9,7 +9,7 @@ use serde::Serialize;
 use super::names;
 use crate::host::{self, Host};
 use crate::programs::Program;
-use crate::regclean::{is_gone, program_of};
+use crate::regclean::{is_dead_command, is_gone, program_of};
 use crate::registry::Registry;
 use crate::startup::shell_folder;
 use crate::{Ctx, fsx, shortcut, sys};
@@ -324,21 +324,19 @@ fn of_gone_with(
     }
     for key in RUN_KEYS {
         for (value, command) in reg.values(key) {
-            let program = command.text().map(program_of).unwrap_or_default();
-            if gone(&program) {
-                note(product(ctx, &program), Kind::Startup, format!(r"{key}\{value}"));
+            if let Some(command) = command.text().filter(|c| is_dead_command(c, gone)) {
+                note(product(ctx, &program_of(command)), Kind::Startup, format!(r"{key}\{value}"));
             }
         }
     }
     for (path, starts) in traces.tasks.iter().filter(|(path, _)| !is_windows_task(path)) {
-        let programs: Vec<String> = starts.iter().map(|c| program_of(c)).collect();
-        if !programs.is_empty() && programs.iter().all(|p| gone(p)) {
-            note(product(ctx, &programs[0]), Kind::Task, path.clone());
+        if let Some(first) = starts.first().filter(|_| starts.iter().all(|c| is_dead_command(c, gone))) {
+            note(product(ctx, &program_of(first)), Kind::Task, path.clone());
         }
     }
     for (name, command) in &traces.services {
         let program = program_of(command);
-        if gone(&program) && !names::is_inside(&program, &ctx.env.windows.to_string_lossy()) {
+        if is_dead_command(command, gone) && !names::is_inside(&program, &ctx.env.windows.to_string_lossy()) {
             note(product(ctx, &program), Kind::Service, name.clone());
         }
     }
@@ -377,8 +375,7 @@ struct Trace {
 
 /// Windows lists it, but its folder, its uninstaller and its icon are gone.
 fn is_dead(p: &Program, gone: &dyn Fn(&str) -> bool) -> bool {
-    let uninstaller = program_of(&p.uninstall);
-    !p.msi && p.location.is_empty() && p.icon.is_empty() && gone(&uninstaller)
+    !p.msi && p.location.is_empty() && p.icon.is_empty() && is_dead_command(&p.uninstall, gone)
 }
 
 /// The product behind a path: `C:\Program Files\Foo\bin\foo.exe` is Foo, `C:\Games\Foo\foo.exe` too.

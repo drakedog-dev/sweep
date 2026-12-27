@@ -121,6 +121,9 @@ pub fn show(app: &mut App, ui: &Main) {
         .into(),
     );
 
+    // When only some drives are looked through, the share says which
+    let on: Vec<String> = app.drives.iter().filter(|d| d.on).map(|d| format!("{}:", d.volume.letter)).collect();
+    let some = (on.len() < app.drives.len()).then(|| w.list(&on));
     let largest = parts.iter().map(|p| p.found).max().unwrap_or(1).max(1);
     let shares = parts.iter().enumerate().map(|(n, p)| {
         let bytes = if p.ticked > 0 { p.ticked } else { p.found };
@@ -131,7 +134,11 @@ pub fn show(app: &mut App, ui: &Main) {
                 Stage::Stored => 3,
                 Stage::Freed => 4,
             },
-            name: w.of(&p.name).into(),
+            name: match &some {
+                Some(letters) if p.kind == Kind::Drives => w.t("Файлы на ", "Files on ") + letters,
+                _ => w.of(&p.name).to_string(),
+            }
+            .into(),
             tone: n.min(4) as i32,
             part: (bytes as f64 / largest as f64) as f32,
             size: w.size(bytes).into(),
@@ -174,7 +181,7 @@ fn stage(app: &App) -> Stage {
     match (&app.busy, &app.outcome) {
         (Some(Busy::Cleaning { tab: Tab::Overview, .. }), _) => Stage::Moving,
         (Some(Busy::Looking { .. }), _) => Stage::Found,
-        (_, Some((Tab::Overview, Outcome::Stored { done }))) if done.moved.bytes > 0 => Stage::Stored,
+        (_, Some((Tab::Overview, Outcome::Stored { done }))) if done.moved.items > 0 => Stage::Stored,
         (_, Some((Tab::Overview, Outcome::Stored { .. } | Outcome::Freed { .. }))) => Stage::Freed,
         _ => Stage::Found,
     }
@@ -194,7 +201,7 @@ fn parts(app: &App, stage: Stage) -> Vec<Part> {
                 part.found += if ticked || safe { bytes } else { 0 };
             };
             if *kind == Kind::Drives {
-                for d in &app.drives {
+                for d in app.drives.iter().filter(|d| d.on) {
                     let Some(junk) = &d.junk else { continue };
                     for (n, row) in ROWS.iter().enumerate() {
                         add(junk.pile(row.kind).bytes, app.drive_row_counts(d, n, true), is_safe(n));
@@ -280,13 +287,8 @@ fn head(app: &App, stage: Stage, parts: &[Part]) -> Head {
                 return h;
             }
             (h.question, h.bytes) = (w.t("В карантине", "In quarantine"), done.moved.bytes);
-            h.caption = if done.moved.skipped > 0 {
-                let files = w.count(
-                    done.moved.skipped,
-                    ["файл занят", "файла заняты", "файлов заняты"],
-                    ["file is", "files are"],
-                );
-                files + &w.t(" другими программами и остались на месте", " in use by other programs and stayed")
+            h.caption = if let Some(why) = crate::pages::stayed(w, &done.moved) {
+                why
             } else if done.emptied > 0 {
                 emptied()
             } else {

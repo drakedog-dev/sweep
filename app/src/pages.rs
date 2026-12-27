@@ -3,12 +3,13 @@
 use slint::{ComponentHandle, Model};
 use sweep_core::drives::ROWS;
 use sweep_core::junk::CATEGORIES;
+use sweep_core::quarantine::Moved;
 
 use crate::state::{App, Busy, Outcome, TABS, Tab, list, sync};
 use crate::words::{Text, Words, cell_size, narrow};
 use crate::{
-    Act, Block, Cell, Column, Finder, Main, Mark, Nav, Page, Pair, Row, Run, Section, Toggle, Tool, icons, lists,
-    overview,
+    Act, Block, Cell, Column, DriveBox, Finder, Main, Mark, Nav, Page, Pair, Row, Run, Section, Toggle, Tool, icons,
+    lists, overview,
 };
 
 /// Pages that belong together stand under one name in the menu and next to each other above the page. The first one opens.
@@ -66,6 +67,9 @@ pub struct View {
     pub remark: String,
     /// The page as text, for the clipboard.
     pub copy: String,
+    /// Drives to choose from, and the words in front of them.
+    pub drives: Vec<DriveBox>,
+    pub drives_title: String,
     /// Words at the right end of the line above.
     pub corner: String,
     pub search: Option<Search>,
@@ -140,6 +144,8 @@ pub fn show(app: &mut App, ui: &Main) {
         page.set_title(v.title.into());
     }
     sync(&app.shown.tools, v.tools);
+    sync(&app.shown.drives, v.drives);
+    page.set_drives_title(v.drives_title.into());
     page.set_number_tail(v.number_tail.into());
     page.set_say(v.say.into());
     page.set_say_more(v.say_more.into());
@@ -306,7 +312,7 @@ const PLACES: [(Tab, &str, Text, &str); 20] = [
         Tab::Drives,
         icons::HARD_DRIVE,
         Text::new("Диски", "Drives"),
-        "место старые файлы windows.old disk space old files",
+        "место старые файлы выбрать диск windows.old disk space old files choose drive",
     ),
     (Tab::Registry, icons::DATABASE, Text::new("Реестр", "Registry"), "остатки ошибки записи leftovers entries errors"),
     (
@@ -531,13 +537,8 @@ fn hero(app: &App, v: &mut View, found: u64, what: String, more: String) {
                     act("free", w.t("Освободить сейчас", "Free it now"), true),
                 ];
             }
-            if done.moved.skipped > 0 {
-                let files = w.count(
-                    done.moved.skipped,
-                    ["файл занят", "файла заняты", "файлов заняты"],
-                    ["file is", "files are"],
-                );
-                v.remark = files + &w.t(" другими программами и остались", " in use by other programs and stayed");
+            if let Some(why) = stayed(w, &done.moved) {
+                v.remark = why;
             } else if done.emptied > 0 && done.moved.bytes > 0 {
                 v.remark =
                     w.t("Корзина очищена, освободилось ", "The Recycle Bin is empty, freed ") + &w.size(done.emptied);
@@ -679,6 +680,7 @@ fn short_note(id: &str) -> (Text, i32) {
 
 fn drives(app: &App) -> View {
     let w = app.words;
+    let none = !app.drives.is_empty() && app.drives.iter().all(|d| !d.on);
     let at = app.drive_rows();
     let pile =
         |d: usize, n: usize| app.drives[d].junk.as_ref().map(|j| j.pile(ROWS[n].kind)).cloned().unwrap_or_default();
@@ -694,8 +696,8 @@ fn drives(app: &App) -> View {
     let free = !matches!(app.busy, Some(Busy::Cleaning { .. }));
     let mut v = View {
         tools: vec![
-            tool("look", icons::REFRESH_CW, w.t("Проверить снова", "Check again"), app.busy.is_none()),
-            select_all(app, free),
+            tool("look", icons::REFRESH_CW, w.t("Проверить снова", "Check again"), app.busy.is_none() && !none),
+            select_all(app, free && !at.is_empty()),
         ],
         cells,
         columns_of_cells: columns,
@@ -706,7 +708,22 @@ fn drives(app: &App) -> View {
             column(&w.t("Размер", "Size"), 84.0, true),
         ],
         chosen: Some(app.chosen),
-        empty: if is_looking(app) {
+        drives: app
+            .drives
+            .iter()
+            .map(|d| DriveBox {
+                id: d.volume.letter.to_string().into(),
+                name: d.volume.label.as_str().into(),
+                on: d.on,
+            })
+            .collect(),
+        drives_title: w.t("Искать на", "Look at"),
+        empty: if none {
+            w.t(
+                "Отметьте выше диск, на котором искать забытые файлы",
+                "Tick a drive above to look for forgotten files on it",
+            )
+        } else if is_looking(app) {
             String::new()
         } else {
             w.t("Забытых файлов нет", "No forgotten files")
@@ -716,13 +733,20 @@ fn drives(app: &App) -> View {
     };
     v.facts = free_space(app);
     let ticked = app.drive_bytes(false);
-    let what = if at.is_empty() && !is_looking(app) {
+    let what = if none {
+        w.t("диски не выбраны", "no drives chosen")
+    } else if at.is_empty() && !is_looking(app) {
         w.t("мусора нет", "no junk")
     } else {
         w.t("выбрано", "selected")
     };
-    let letters: Vec<String> = app.drives.iter().map(|d| format!("{}:", d.volume.letter)).collect();
-    hero(app, &mut v, ticked, what, w.t("забытые файлы на ", "forgotten files on ") + &w.list(&letters));
+    let letters: Vec<String> = app.drives.iter().filter(|d| d.on).map(|d| format!("{}:", d.volume.letter)).collect();
+    let more = if none {
+        String::new()
+    } else {
+        w.t("забытые файлы на ", "forgotten files on ") + &w.list(&letters)
+    };
+    hero(app, &mut v, ticked, what, more);
     v.rows = at
         .iter()
         .map(|(d, n)| {
@@ -759,6 +783,34 @@ fn drives(app: &App) -> View {
 }
 
 // ---- small things ----
+
+/// What a cleaning had to leave where it was, and why.
+pub fn stayed(w: Words, moved: &Moved) -> Option<String> {
+    if moved.no_room > 0 {
+        let files = w.count(
+            moved.no_room,
+            ["файл не поместился", "файла не поместились", "файлов не поместились"],
+            ["file", "files"],
+        );
+        return Some(
+            files
+                + &w.t(
+                    " в карантин: на диске с Windows мало места",
+                    " did not fit into quarantine: the drive with Windows is nearly full",
+                ),
+        );
+    }
+    let files = || w.count(moved.skipped, ["файл занят", "файла заняты", "файлов заняты"], ["file is", "files are"]);
+    let one = moved.skipped == 1;
+    let rest = || {
+        if one {
+            w.t(" другой программой и остался", " in use by another program and stayed")
+        } else {
+            w.t(" другими программами и остались", " in use by other programs and stayed")
+        }
+    };
+    (moved.skipped > 0).then(|| files() + &rest())
+}
 
 /// `share` of `cells` cells of one kind, the rest empty.
 pub fn filled(cells: usize, share: f32, kind: i32) -> Vec<i32> {

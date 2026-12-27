@@ -39,8 +39,8 @@ pub const ROWS: [Row; 5] = [
         id: "tmp",
         name: Text::new("Временные и недокачанные файлы", "Temporary and unfinished downloads"),
         hint: Text::new(
-            "*.tmp, *.temp, *.crdownload, *.part, ~$-файлы Office старше суток",
-            "*.tmp, *.temp, *.crdownload, *.part, Office ~$ files older than a day",
+            "*.tmp, *.temp и ~$-файлы Office старше суток, недокачанные *.crdownload и *.part старше недели",
+            "*.tmp, *.temp and Office ~$ files older than a day, unfinished *.crdownload and *.part older than a week",
         ),
     },
     Row {
@@ -48,8 +48,8 @@ pub const ROWS: [Row; 5] = [
         id: "logs",
         name: Text::new("Старые журналы и дампы", "Old logs and dumps"),
         hint: Text::new(
-            "*.log старше 30 дней, *.dmp, *.chk, папки found.000 после проверки диска",
-            "*.log older than 30 days, *.dmp, *.chk, found.000 folders left by disk check",
+            "*.log старше 30 дней, дампы сбоев *.dmp, обрывки файлов в папках found.000 после проверки диска",
+            "*.log older than 30 days, crash dumps *.dmp, pieces of files in found.000 folders left by disk check",
         ),
     },
     Row {
@@ -69,8 +69,9 @@ pub const ROWS: [Row; 5] = [
     },
 ];
 
-const TMP: [&str; 7] = ["tmp", "temp", "crdownload", "part", "partial", "download", "bak~"];
-const DUMPS: [&str; 4] = ["dmp", "chk", "mdmp", "hdmp"];
+const TMP: [&str; 3] = ["tmp", "temp", "bak~"];
+/// Downloads that can still be resumed for a while.
+const UNFINISHED: [&str; 4] = ["crdownload", "part", "partial", "download"];
 const OFFICE: [&str; 6] = ["docx", "xlsx", "pptx", "doc", "xls", "ppt"];
 const THUMBS: [&str; 4] = ["thumbs.db", "ehthumbs.db", "ehthumbs_vista.db", ".ds_store"];
 const OLD_WINDOWS: [&str; 3] = ["windows.old", "$windows.~bt", "$windows.~ws"];
@@ -155,8 +156,8 @@ pub fn scan(letter: char, job: &Job) -> DriveJunk {
 fn scan_folder(root: &Path, job: &Job) -> DriveJunk {
     let mut out = DriveJunk::default();
     let ago = |days: u64| SystemTime::now().checked_sub(Duration::from_secs(days * 86400));
-    // A .tmp or .part touched today may still be written or resumed
-    let (day, month) = (ago(1), ago(30));
+    // A .tmp touched today may still be written
+    let (day, week, month) = (ago(1), ago(7), ago(30));
     let older = |md: &Metadata, limit: Option<SystemTime>| limit.is_some_and(|l| md.modified().is_ok_and(|t| t < l));
     let mut folders = 0;
     fsx::walk(root, &mut |path, md| {
@@ -190,14 +191,35 @@ fn scan_folder(root: &Path, job: &Job) -> DriveJunk {
         let is = |list: &[&str]| list.contains(&ext);
         if THUMBS.contains(&name.as_str()) {
             out.thumbs.add(path, md.len());
-        } else if (is(&TMP) || (name.starts_with("~$") && is(&OFFICE))) && older(md, day) {
+        } else if (is(&TMP) || (name.starts_with("~$") && is(&OFFICE))) && older(md, day)
+            || is(&UNFINISHED) && older(md, week)
+        {
             out.tmp.add(path, md.len());
-        } else if is(&DUMPS) || (ext == "log" && older(md, month)) {
+        } else if is_crash_dump(path, ext) || is_piece(&name) || (ext == "log" && older(md, month)) {
             out.logs.add(path, md.len());
         }
         false
     });
     out
+}
+
+/// Databases are exported to `.dmp` files too, so the first letters inside decide.
+fn is_crash_dump(path: &Path, ext: &str) -> bool {
+    match ext {
+        "mdmp" | "hdmp" => true,
+        "dmp" => {
+            let mut head = [0; 4];
+            let read = std::fs::File::open(path).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head));
+            read.is_ok() && matches!(&head, b"MDMP" | b"PAGE")
+        }
+        _ => false,
+    }
+}
+
+/// `FILE0000.CHK`, what a disk check has put together. Other programs keep their work in files with this ending.
+fn is_piece(name: &str) -> bool {
+    let number = name.strip_prefix("file").and_then(|n| n.strip_suffix(".chk"));
+    number.is_some_and(|n| n.len() == 4 && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// A OneDrive file that is not on this disk: moving it would download it first and delete it in the cloud.
@@ -221,7 +243,7 @@ fn lives_in_the_cloud(md: &Metadata) -> bool {
 pub fn clean(ctx: &Ctx, letter: char, row: &Row, pile: &Pile, session: &str, job: &Job) -> std::io::Result<Moved> {
     if row.kind == Kind::Bin {
         sys::empty_recycle_bin(Some(letter))?;
-        return Ok(Moved { bytes: pile.bytes, items: pile.items as usize, skipped: 0 });
+        return Ok(Moved { bytes: pile.bytes, items: pile.items as usize, ..Moved::default() });
     }
     quarantine::stash(ctx, session, &format!("{letter}_{}", row.id), &pile.paths, job)
 }
@@ -247,6 +269,9 @@ mod tests {
         let office = put(r.join("Docs/~$report.docx"), 2);
         let log = put(r.join("Games/old.log"), 60);
         let dump = put(r.join("Games/crash.dmp"), 0);
+        fs::write(&dump, "MDMP5").unwrap();
+        let piece = put(r.join("FILE0003.CHK"), 0);
+        let film = put(r.join("Downloads/old film.part"), 9);
         let thumbs = put(r.join("Photos/Thumbs.db"), 0);
         put(r.join("found.000/FILE0000.CHK"), 0);
         put(r.join("Windows.old/Users/x.log"), 90);
@@ -258,20 +283,28 @@ mod tests {
             "Users/a/AppData/Local/x.tmp",
             "Windows/Temp/x.tmp",
             "Program Files/App/x.tmp",
+            "Work/database export.dmp",
+            "Work/calculation.chk",
         ] {
-            let fresh = keep.ends_with(".part") || keep.ends_with("new.log");
-            put(r.join(keep), if fresh { 0 } else { 60 });
+            let days = if keep.ends_with(".part") {
+                3
+            } else if keep.ends_with("new.log") {
+                0
+            } else {
+                60
+            };
+            put(r.join(keep), days);
         }
         let got = scan_folder(r, &Job::silent());
         let mut names = got.tmp.paths.clone();
         names.sort();
-        assert_eq!(names, [office, tmp]);
+        assert_eq!(names, [office, film, tmp]);
         let mut names = got.logs.paths.clone();
         names.sort();
-        assert_eq!(names, [dump, log, r.join("found.000")]);
+        assert_eq!(names, [piece, dump, log, r.join("found.000")]);
         assert_eq!(got.thumbs.paths, [thumbs]);
         assert_eq!(got.old_windows.paths, [r.join("Windows.old")]);
-        assert_eq!(got.bytes(), 7 * 5);
+        assert_eq!(got.bytes(), 9 * 5);
     }
 
     #[test]

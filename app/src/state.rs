@@ -2,9 +2,9 @@
 //! of its own and hands its results back through [`later`].
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
@@ -80,9 +80,18 @@ pub const TABS: [(Tab, &str); 20] = [
 
 pub struct Drive {
     pub volume: Volume,
+    /// The user wants forgotten files to be looked for here.
+    pub on: bool,
     pub junk: Option<DriveJunk>,
     /// One for each of [`ROWS`].
     pub ticks: [bool; ROWS.len()],
+}
+
+/// Where a look is right now. The window shares it with the thread that looks, so a drive can be switched off meanwhile.
+#[derive(Default)]
+pub struct Search {
+    off: BTreeSet<char>,
+    now: Option<(char, Arc<Job>)>,
 }
 
 /// Work in progress. The window stays alive, but nothing else can be started.
@@ -141,6 +150,9 @@ pub struct App {
     pub junk: [Option<Look>; CATEGORIES.len()],
     pub ticks: [bool; CATEGORIES.len()],
     pub drives: Vec<Drive>,
+    search: Arc<Mutex<Search>>,
+    /// Drives that were switched on and still wait for their look.
+    asked: Vec<char>,
     pub overall: Overall,
     pub load: Load,
     pub checked_at: String,
@@ -214,6 +226,8 @@ impl App {
             junk: Default::default(),
             ticks,
             drives: Vec::new(),
+            search: Arc::default(),
+            asked: Vec::new(),
             overall: Overall::default(),
             load: Load::default(),
             checked_at: String::new(),
@@ -236,6 +250,7 @@ impl App {
             leaving: false,
             pc,
         };
+        app.tell_search();
         APP.with(|a| *a.borrow_mut() = Some(app));
     }
 
@@ -339,12 +354,19 @@ impl App {
         }
         self.outcome = None;
         let (junk, drives) = (self.tab != Tab::Drives, self.tab != Tab::Junk);
-        if junk {
-            self.junk = Default::default();
-        }
         if drives {
             self.drives.iter_mut().for_each(|d| d.junk = None);
         }
+        self.asked.clear();
+        self.look_through(junk, drives, None);
+    }
+
+    /// Looks for junk, and for forgotten files on the chosen drives, or `only` on some of them.
+    fn look_through(&mut self, junk: bool, drives: bool, only: Option<Vec<char>>) {
+        if junk {
+            self.junk = Default::default();
+        }
+        let search = Arc::clone(&self.search);
         let job = Arc::new(Job::silent());
         self.busy = Some(Busy::Looking { at: String::new(), job: Arc::clone(&job) });
         self.look += 1;
@@ -381,17 +403,26 @@ impl App {
             if drives && !job.cancelled() {
                 let overall = pc.overall();
                 let volumes = pc.volumes();
-                let letters: Vec<char> = volumes.iter().map(|v| v.letter).collect();
+                let letters: Vec<char> =
+                    volumes.iter().map(|v| v.letter).filter(|l| only.as_ref().is_none_or(|o| o.contains(l))).collect();
                 tell(Box::new(move |a| {
                     a.overall = overall;
                     a.take_volumes(volumes);
                 }));
                 for letter in letters {
+                    let here = Arc::new(Job::linked(&job, |_, _, _| {}));
+                    {
+                        let mut search = search.lock().unwrap_or_else(PoisonError::into_inner);
+                        if search.off.contains(&letter) {
+                            continue;
+                        }
+                        search.now = Some((letter, Arc::clone(&here)));
+                    }
                     now(words.t("диск ", "drive ") + &letter.to_string() + ":");
-                    let junk = pc.drive(letter, &job);
+                    let junk = pc.drive(letter, &here);
                     // Half of a drive says nothing about the whole of it
-                    if job.cancelled() {
-                        break;
+                    if here.cancelled() {
+                        continue;
                     }
                     tell(Box::new(move |a| {
                         if let Some(d) = a.drives.iter_mut().find(|d| d.volume.letter == letter) {
@@ -400,12 +431,60 @@ impl App {
                     }));
                 }
             }
-            tell(Box::new(|a| {
+            tell(Box::new(move |a| {
                 a.busy = None;
                 a.checked_at = chrono::Local::now().format("%H:%M").to_string();
+                if job.cancelled() {
+                    a.asked.clear();
+                }
+                a.look_at_asked();
             }));
         });
         self.show();
+    }
+
+    /// A drive was switched on: only that one is looked through, what is known about the others stays.
+    fn look_at_asked(&mut self) {
+        if self.busy.is_some() {
+            return;
+        }
+        let mut asked = std::mem::take(&mut self.asked);
+        asked.retain(|l| self.drives.iter().any(|d| d.volume.letter == *l && d.on && d.junk.is_none()));
+        if !asked.is_empty() {
+            self.look_through(false, true, Some(asked));
+        }
+    }
+
+    /// Whether forgotten files are looked for on this drive.
+    pub fn switch_drive(&mut self, letter: char) {
+        if matches!(self.busy, Some(Busy::Cleaning { .. } | Busy::Finishing(..))) {
+            return;
+        }
+        let Some(d) = self.drives.iter_mut().find(|d| d.volume.letter == letter) else { return };
+        d.on = !d.on;
+        let on = d.on;
+        if on && !self.asked.contains(&letter) {
+            self.asked.push(letter);
+        }
+        self.settings.search_drives.insert(letter.to_string(), on);
+        self.pc.save(&self.settings);
+        self.tell_search();
+        self.chosen = 0;
+        if !matches!(self.outcome, Some((_, Outcome::Stored { .. }))) {
+            self.outcome = None;
+        }
+        self.look_at_asked();
+        self.show();
+    }
+
+    /// The thread that looks passes over what is switched off, and leaves a drive it is on.
+    fn tell_search(&self) {
+        let mut search = self.search.lock().unwrap_or_else(PoisonError::into_inner);
+        search.off =
+            self.settings.search_drives.iter().filter(|(_, on)| !**on).filter_map(|(l, _)| l.chars().next()).collect();
+        if let Some((_, job)) = search.now.as_ref().filter(|(l, _)| search.off.contains(l)) {
+            job.cancel();
+        }
     }
 
     /// Something can be cleaned although the look is not over: junk is known in a second, a full drive takes minutes.
@@ -416,14 +495,16 @@ impl App {
     }
 
     fn take_volumes(&mut self, volumes: Vec<Volume>) {
-        let old = std::mem::take(&mut self.drives);
+        let mut old = std::mem::take(&mut self.drives);
         self.drives = volumes
             .into_iter()
             .map(|volume| {
-                let ticks = old.iter().find(|d| d.volume.letter == volume.letter).map(|d| d.ticks);
+                let was = old.iter().position(|d| d.volume.letter == volume.letter).map(|n| old.swap_remove(n));
+                let (ticks, junk) = was.map_or((None, None), |d| (Some(d.ticks), d.junk));
                 // Old Windows installations and the Recycle Bin only go when the user ticks them
                 let safe = |n: usize| !matches!(ROWS[n].kind, drives::Kind::Bin | drives::Kind::OldWindows);
-                Drive { volume, junk: None, ticks: ticks.unwrap_or_else(|| std::array::from_fn(safe)) }
+                let on = self.settings.searches(volume.letter);
+                Drive { volume, on, junk, ticks: ticks.unwrap_or_else(|| std::array::from_fn(safe)) }
             })
             .collect();
     }
@@ -441,6 +522,18 @@ impl App {
         self.last_cleaning = self.pc.last_cleaning();
         self.checked_at = "14:30".into();
         self.load = Pc::demo_load();
+    }
+
+    /// For screenshots: this many drives more.
+    pub fn many_drives(&mut self, more: usize) {
+        self.drives.truncate(2);
+        for (letter, label) in
+            ['E', 'F', 'G', 'H', 'I'].into_iter().zip(["Games", "Фильмы и сериалы", "", "Backup", "SSD"]).take(more)
+        {
+            let Some(d) = self.drives.last() else { return };
+            let volume = Volume { letter, label: label.into(), ..d.volume.clone() };
+            self.drives.push(Drive { volume, on: letter != 'F', junk: Some(DriveJunk::default()), ticks: d.ticks });
+        }
     }
 
     // ---- what is ticked ----
@@ -462,7 +555,7 @@ impl App {
 
     fn drive_parts(&self, with_junk: bool) -> Vec<(Part, u64)> {
         let mut out = Vec::new();
-        for d in &self.drives {
+        for d in self.drives.iter().filter(|d| d.on) {
             let Some(junk) = &d.junk else { continue };
             for (n, row) in ROWS.iter().enumerate() {
                 let pile = junk.pile(row.kind);
@@ -526,7 +619,10 @@ impl App {
     pub fn all_ticked(&self) -> bool {
         match self.tab {
             Tab::Junk => self.ticks.iter().all(|t| *t),
-            _ => self.drives.iter().all(|d| d.ticks.iter().all(|t| *t)),
+            _ => {
+                let mut on = self.drives.iter().filter(|d| d.on).peekable();
+                on.peek().is_some() && on.all(|d| d.ticks.iter().all(|t| *t))
+            }
         }
     }
 
@@ -545,7 +641,7 @@ impl App {
             }
             Tab::Drives => {
                 let all = self.all_ticked();
-                self.drives.iter_mut().for_each(|d| d.ticks = [!all; ROWS.len()]);
+                self.drives.iter_mut().filter(|d| d.on).for_each(|d| d.ticks = [!all; ROWS.len()]);
             }
             _ => {}
         }
@@ -555,7 +651,7 @@ impl App {
     /// Rows of the Drives page: only piles that hold something. Drive and pile of a row.
     pub fn drive_rows(&self) -> Vec<(usize, usize)> {
         let mut out = Vec::new();
-        for (d, drive) in self.drives.iter().enumerate() {
+        for (d, drive) in self.drives.iter().enumerate().filter(|(_, d)| d.on) {
             let Some(junk) = &drive.junk else { continue };
             out.extend((0..ROWS.len()).filter(|n| junk.pile(ROWS[*n].kind).bytes > 0).map(|n| (d, n)));
         }
@@ -874,10 +970,18 @@ impl App {
     }
 
     pub fn cleaned(&mut self, tab: Tab, parts: &[(Part, u64)], done: Done) {
-        let failed = done.moved.items == 0 && done.emptied == 0 && !done.errors.is_empty();
-        let outcome = if failed { Outcome::Failed(done.errors.join(" ")) } else { Outcome::Stored { done } };
+        let nothing = done.moved.items == 0 && done.emptied == 0;
         // What was cleaned is gone from the lists; the next look tells about files that were in use
-        for (part, _) in parts {
+        let through = if nothing { 0 } else { done.through };
+        let outcome = if !nothing {
+            Some(Outcome::Stored { done })
+        } else if !done.errors.is_empty() {
+            Some(Outcome::Failed(done.errors.join(" ")))
+        } else {
+            // Stopped before the first file, or every file stayed where it was
+            pages::stayed(self.words, &done.moved).map(Outcome::Failed)
+        };
+        for (part, _) in parts.iter().take(through) {
             match part {
                 Part::Junk(n) => self.junk[*n] = Some(Look::default()),
                 Part::Drive(letter, row, _) => {
@@ -896,7 +1000,7 @@ impl App {
             }
         }
         self.last_cleaning = self.pc.last_cleaning();
-        self.outcome = Some((tab, outcome));
+        self.outcome = outcome.map(|o| (tab, o));
         self.show();
     }
 
@@ -1116,6 +1220,7 @@ pub struct Shown {
     pub pane_acts: Rc<VecModel<Act>>,
     pub facts: Rc<VecModel<Pair>>,
     pub tabs: Rc<VecModel<crate::Tab>>,
+    pub drives: Rc<VecModel<crate::DriveBox>>,
     pub shares: Rc<VecModel<Share>>,
     pub notes: Rc<VecModel<Note>>,
     pub pc_facts: Rc<VecModel<Fact>>,
@@ -1148,6 +1253,7 @@ impl Shown {
             pane_acts: made(|m| page.set_pane_acts(m)),
             facts: made(|m| page.set_facts(m)),
             tabs: made(|m| page.set_tabs(m)),
+            drives: made(|m| page.set_drives(m)),
             shares: made(|m| view.set_shares(m)),
             notes: made(|m| view.set_notes(m)),
             pc_facts: made(|m| view.set_facts(m)),
@@ -1167,7 +1273,7 @@ pub trait Same {
 macro_rules! same_when_equal {
     ($($t:ty),*) => { $(impl Same for $t { fn same(&self, other: &Self) -> bool { self == other } })* };
 }
-same_when_equal!(i32, Section, Tool, Act, Mark, Run, Column, Pair, Toggle, Share, Fact, crate::Tab);
+same_when_equal!(i32, Section, Tool, Act, Mark, Run, Column, Pair, Toggle, Share, Fact, crate::Tab, crate::DriveBox);
 
 impl Same for Note {
     fn same(&self, other: &Self) -> bool {

@@ -109,6 +109,22 @@ pub fn take(
             shot(&format!("{tag}-{name}"), full, 1.0)?;
             shot(&format!("{tag}-{name}-small"), (900, 600), 1.0)?;
         }
+        // Not every drive is looked through, and the overview says so; then a PC with many drives
+        state::with(|a| a.switch_drive('D'));
+        show(Tab::Drives, 1);
+        shot(&format!("{tag}-drives-one"), full, 1.0)?;
+        shot(&format!("{tag}-drives-one-small"), (900, 600), 1.0)?;
+        show(Tab::Overview, 0);
+        shot(&format!("{tag}-overview-one-drive"), full, 1.0)?;
+        state::with(|a| a.switch_drive('C'));
+        show(Tab::Drives, 0);
+        shot(&format!("{tag}-drives-none"), full, 1.0)?;
+        state::with(|a| ['C', 'D'].map(|l| a.switch_drive(l)));
+        state::with(|a| a.many_drives(5));
+        show(Tab::Drives, 1);
+        shot(&format!("{tag}-drives-many"), full, 1.0)?;
+        shot(&format!("{tag}-drives-many-small"), (900, 600), 1.0)?;
+        state::with(|a| a.many_drives(0));
         // Every page but the three above, so a new one cannot be forgotten
         for (tab, _) in state::TABS.into_iter().skip(3) {
             state::with(|a| a.pc.read(tab).map(|r| a.take(r)));
@@ -176,7 +192,7 @@ pub fn take(
         shot(&format!("{tag}-cleaning"), full, 1.0)?;
         let done = Done {
             session: "demo".into(),
-            moved: Moved { bytes: 8_300_000_000, items: 14_231, skipped: 3 },
+            moved: Moved { bytes: 8_300_000_000, items: 14_231, skipped: 3, no_room: 0 },
             ..Done::default()
         };
         state::with(|a| {

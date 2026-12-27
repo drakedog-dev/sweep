@@ -18,6 +18,9 @@ pub struct Settings {
     /// Kinds of junk that were ticked or unticked by hand, by id.
     #[serde(deserialize_with = "lenient")]
     pub junk: BTreeMap<String, bool>,
+    /// Drives the user switched on or off for the search for forgotten files, by letter. The others are looked at.
+    #[serde(deserialize_with = "lenient")]
+    pub search_drives: BTreeMap<String, bool>,
     /// Empty copies in quarantine after 30 days.
     #[serde(deserialize_with = "lenient_yes")]
     pub auto_purge: bool,
@@ -54,6 +57,7 @@ impl Default for Settings {
         Self {
             lang: String::new(),
             junk: BTreeMap::new(),
+            search_drives: BTreeMap::new(),
             auto_purge: true,
             restore_point: true,
             last_restore_point: String::new(),
@@ -102,6 +106,12 @@ fn lenient_yes<'de, D: Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
 
 fn file(ctx: &Ctx) -> std::path::PathBuf {
     ctx.dirs.root.join("settings.json")
+}
+
+impl Settings {
+    pub fn searches(&self, drive: char) -> bool {
+        self.search_drives.get(drive.encode_utf8(&mut [0; 4]) as &str).copied().unwrap_or(true)
+    }
 }
 
 pub fn load(ctx: &Ctx) -> Settings {

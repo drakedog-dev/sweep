@@ -137,6 +137,8 @@ pub struct Done {
     /// Bytes of the Recycle Bin, which is emptied at once.
     pub emptied: u64,
     pub errors: Vec<String>,
+    /// So many parts, from the first one, were gone through to their end. The rest was stopped.
+    pub through: usize,
 }
 
 impl Pc {
@@ -260,8 +262,8 @@ impl Pc {
                 self.wait(30);
             }
             let bytes = parts.iter().map(|(_, b)| b).sum();
-            let moved = Moved { bytes, items: 14_231, skipped: 0 };
-            return Done { session: "demo".into(), moved, ..Done::default() };
+            let moved = Moved { bytes, items: 14_231, ..Moved::default() };
+            return Done { session: "demo".into(), moved, through: parts.len(), ..Done::default() };
         };
         let reg = sys::registry();
         let mut done = Done { session: quarantine::new_session(ctx), ..Done::default() };
@@ -291,11 +293,20 @@ impl Pc {
                 Err(e) => done.errors.push(e.to_string()),
             }
             before += bytes;
+            if !job.cancelled() {
+                done.through += 1;
+            }
         }
         let freed = done.moved.bytes + done.emptied;
         ctx.log(&format!(
-            "{what} {}: {} files, {} bytes to quarantine, {} left in use, {} bytes from the Recycle Bin, errors: {:?}",
-            done.session, done.moved.items, done.moved.bytes, done.moved.skipped, done.emptied, done.errors
+            "{what} {}: {} files, {} bytes to quarantine, {} left in use, {} without room, {} bytes from the Recycle Bin, errors: {:?}",
+            done.session,
+            done.moved.items,
+            done.moved.bytes,
+            done.moved.skipped,
+            done.moved.no_room,
+            done.emptied,
+            done.errors
         ));
         if freed > 0 {
             let session = done.session.clone();
@@ -463,7 +474,7 @@ impl Pc {
         let Self::This(ctx) = self else {
             self.wait(400);
             if let Ok(mut d) = DEMO.lock() {
-                d.registry = [0; 4];
+                d.registry = Default::default();
             }
             return ("demo".into(), found.len());
         };
@@ -611,7 +622,7 @@ struct Demo {
     privacy: Vec<bool>,
     startup: Vec<StartItem>,
     services: Vec<(usize, bool)>,
-    registry: [usize; 4],
+    registry: [usize; regclean::CATEGORIES.len()],
     gone: Vec<Trace>,
     builtin: Vec<(&'static str, Vec<String>)>,
     speed: Speed,
@@ -622,7 +633,7 @@ struct Demo {
     forgotten: bool,
 }
 
-const DEMO_REGISTRY: [usize; 4] = [64, 17, 4, 7];
+const DEMO_REGISTRY: [usize; regclean::CATEGORIES.len()] = [64, 12, 3, 6, 5, 2];
 
 static DEMO: std::sync::LazyLock<Mutex<Demo>> = std::sync::LazyLock::new(|| {
     let item = |title: &str, command: &str, from, on| StartItem {
@@ -781,10 +792,12 @@ impl Demo {
                 })
             }
             Tab::Registry => {
+                let lists = regclean::CATEGORIES[0].keys;
+                let old = [r"Opera GX\launcher.exe", r"Zoom\bin\Zoom.exe", r"CCleaner\CCleaner64.exe"];
                 let found = |n: usize| Found {
-                    backup: String::new(),
-                    key: format!(r"HKCU\Software\Example{n}"),
-                    value: Some(format!(r"C:\Program Files\Old Program {n}\program.exe")),
+                    backup: lists[(n * n) % lists.len()].into(),
+                    key: r"HKCU\Software\Example".into(),
+                    value: Some(format!(r"C:\Program Files\{}", old[n % old.len()])),
                 };
                 Read::Registry(self.registry.iter().map(|n| (1..=*n).map(found).collect()).collect())
             }

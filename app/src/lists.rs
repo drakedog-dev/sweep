@@ -9,7 +9,7 @@ use sweep_core::privacy::{self, Group, ITEMS};
 use sweep_core::quarantine::{KEEP, Session};
 use sweep_core::regclean::{self, Backup, Found};
 use sweep_core::services::SERVICES;
-use sweep_core::settings::UpdateMode;
+use sweep_core::settings::{Settings, UpdateMode};
 use sweep_core::sys;
 
 use crate::pages::{DIM, LINK, PLAIN, Pane, View, act, amount, cell, column, day, field, pair, tone, tool};
@@ -62,6 +62,8 @@ pub struct Lists {
     weekly: bool,
     /// Work in progress: the page and the row, or the whole page.
     working: Option<(Tab, Option<usize>)>,
+    /// What it is doing, in words, when it can take longer than a moment.
+    doing: String,
     /// What to say in the line below, on one page.
     pub note: Option<(Tab, String)>,
     /// The registry was cleaned: the session with the copy, and how many entries went.
@@ -157,6 +159,27 @@ impl App {
         }
     }
 
+    /// Something that takes longer than a moment, with words about it on the page. `point`: Windows may make a restore
+    /// point first, and that alone can take a minute.
+    pub fn long_work(
+        &mut self,
+        row: Option<usize>,
+        point: bool,
+        doing: String,
+        work: impl FnOnce(&crate::pc::Pc) -> Option<String> + Send + 'static,
+    ) {
+        let w = self.words;
+        let point = point && sweep_core::restore_point::is_due(&self.settings);
+        let first = || {
+            w.t("Windows делает точку восстановления, это до минуты", "Windows makes a restore point, up to a minute")
+        };
+        self.work(row, work);
+        if self.lists.working == Some((self.tab, row)) {
+            self.lists.doing = if point { first() } else { doing };
+            self.show();
+        }
+    }
+
     /// Do something slow for this page, then read it again. `work` returns what to say about it, if anything.
     pub fn work(&mut self, row: Option<usize>, work: impl FnOnce(&crate::pc::Pc) -> Option<String> + Send + 'static) {
         // Looking through a slow drive takes minutes and gets in nobody's way
@@ -166,22 +189,32 @@ impl App {
         }
         let (pc, tab) = (self.pc.clone(), self.tab);
         (self.lists.working, self.lists.note) = (Some((tab, row)), None);
+        self.lists.doing.clear();
         self.show();
         std::thread::spawn(move || {
             let note = work(&pc);
             let read = pc.read(tab);
-            // The guard remembers what was switched off; the settings on the disk are the newer ones now
-            let guard = pc.settings().guard;
+            // The guard remembers what was switched off, and a restore point its time; what is on the disk is newer now
+            let disk = pc.settings();
             later(move |a| {
                 a.lists.working = None;
                 a.lists.note = note.map(|n| (tab, n));
-                a.settings.guard = guard;
+                a.settle(disk);
                 if let Some(read) = read {
                     a.take(read);
                 }
                 a.show();
             });
         });
+    }
+
+    /// Something slow has written the settings, and the user may have changed others meanwhile: both stay.
+    pub fn settle(&mut self, disk: Settings) {
+        self.settings.guard = disk.guard.clone();
+        self.settings.last_restore_point.clone_from(&disk.last_restore_point);
+        if self.settings != disk {
+            self.pc.save(&self.settings);
+        }
     }
 
     // ---- switches ----
@@ -277,18 +310,20 @@ impl App {
 
     fn set_privacy(&mut self, row: Option<usize>, items: Vec<usize>, off: bool) {
         let w = self.words;
-        self.work(row, move |pc| {
+        // One switch is quick, for all of them Windows makes a restore point first
+        let many = items.len() > 1;
+        let doing = if many {
+            w.t("меняю настройки Windows", "changing the settings of Windows")
+        } else {
+            String::new()
+        };
+        self.long_work(row, many, doing, move |pc| {
             let failed = pc.set_privacy(&items, off);
             let names: Vec<String> = failed.iter().map(|n| w.of(&ITEMS[*n].name).to_string()).collect();
             if names.is_empty() {
                 return None;
             }
-            let why = match pc.antivirus() {
-                _ if !pc.is_admin() => w.t("нужны права администратора", "administrator rights are needed"),
-                Some(name) => format!("{} {name}", w.t("запись, скорее всего, блокирует", "probably blocked by")),
-                None => w.t("Windows не сохранила изменение", "Windows did not keep the change"),
-            };
-            Some(format!("{} {}: {why}", w.t("Не получилось:", "Did not work:"), names.join(", ")))
+            Some(format!("{} {}: {}", w.t("Не получилось:", "Did not work:"), names.join(", "), why_not(w, pc)))
         });
     }
 
@@ -458,13 +493,28 @@ impl App {
             return;
         }
         let w = self.words;
-        self.work(None, move |pc| {
-            let (session, n) = pc.clean_registry(&all);
-            let refused = all.len().saturating_sub(n);
-            later(move |a| a.lists.cleaned = (n > 0).then_some((session, n)));
-            (refused > 0)
-                .then(|| w.t("Windows не дала удалить записей: ", "Entries Windows kept: ") + &refused.to_string())
-        });
+        self.long_work(
+            None,
+            true,
+            w.t("сохраняю копию и убираю записи", "saving a copy and removing the entries"),
+            move |pc| {
+                let (session, n) = pc.clean_registry(&all);
+                let refused = all.len().saturating_sub(n);
+                later(move |a| a.lists.cleaned = (n > 0).then_some((session, n)));
+                (refused > 0).then(|| {
+                    format!("{} {refused}, {}", w.t("Осталось записей:", "Entries that stayed:"), why_not(w, pc))
+                })
+            },
+        );
+    }
+}
+
+/// Why Windows did not change something, as far as it can be told.
+fn why_not(w: Words, pc: &crate::pc::Pc) -> String {
+    match pc.antivirus() {
+        _ if !pc.is_admin() => w.t("нужны права администратора", "administrator rights are needed"),
+        Some(name) => format!("{} {name}", w.t("запись, скорее всего, блокирует", "probably blocked by")),
+        None => w.t("Windows не сохранила изменение", "Windows did not keep the change"),
     }
 }
 
@@ -528,6 +578,10 @@ pub fn view(app: &App) -> View {
 fn noted(app: &App, mut v: View) -> View {
     if !app.lists.idle() {
         v.acts.iter_mut().for_each(|a| a.main = false);
+    }
+    if !app.lists.doing.is_empty() && app.lists.working.is_some_and(|(tab, _)| tab == app.tab) {
+        v.acts.clear();
+        v.say_more = app.lists.doing.clone();
     }
     if let Some((_, note)) = app.lists.note.as_ref().filter(|(tab, _)| *tab == app.tab) {
         v.remark = note.clone();
@@ -939,22 +993,46 @@ fn registry_page(app: &App) -> View {
         })
         .collect();
     if let Some(c) = regclean::CATEGORIES.get(app.chosen) {
-        let names: Vec<String> = found(app.chosen)
-            .iter()
-            .take(6)
-            .map(|f| {
-                let name = f.value.as_deref().unwrap_or(&f.key);
-                name.rsplit('\\').next().unwrap_or(name).to_string()
-            })
-            .collect();
-        v.pane = Some(Pane {
-            title: w.of(&c.name).into(),
-            text: w.of(&c.hint).into(),
-            note: names.join("\n"),
-            ..Default::default()
-        });
+        let (pairs, note) = if c.problem {
+            (Vec::new(), names_of(w, found(app.chosen)))
+        } else {
+            (lists_of(w, c, found(app.chosen)), String::new())
+        };
+        v.pane =
+            Some(Pane { title: w.of(&c.name).into(), text: w.of(&c.hint).into(), pairs, note, ..Default::default() });
     }
     v
+}
+
+/// The first things that were found, by the names people know: `Zoom\bin\Zoom.exe`.
+fn names_of(w: Words, found: &[Found]) -> String {
+    const MOST: usize = 7;
+    let mut names: Vec<String> = Vec::new();
+    for f in found {
+        let name = f.value.as_deref().unwrap_or(&f.key);
+        let name =
+            [".FriendlyAppName", ".ApplicationCompany"].iter().fold(name, |n, end| n.strip_suffix(end).unwrap_or(n));
+        let parts: Vec<&str> = name.split('\\').collect();
+        // A path says more with its folder, a key is known by its last part
+        let from = if name.contains(r":\") { parts.len().saturating_sub(2).max(1) } else { parts.len() - 1 };
+        let name = parts[from..].join(r"\");
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    let more = names.len().saturating_sub(MOST);
+    names.truncate(MOST);
+    if more > 0 {
+        names.push(w.t("и ещё ", "and ") + &more.to_string() + &w.t("", " more"));
+    }
+    names.join("\n")
+}
+
+/// How much stands in every list of the user's history.
+fn lists_of(w: Words, c: &regclean::Category, found: &[Found]) -> Vec<crate::Pair> {
+    let count = |key: &str| found.iter().filter(|f| f.backup == key).count();
+    let name = |key: &str| key.rsplit('\\').next().unwrap_or(key).to_string();
+    c.keys.iter().filter(|k| count(k) > 0).map(|k| pair(name(k), w.number(count(k) as u64))).collect()
 }
 
 /// `27 декабря, 14:05`

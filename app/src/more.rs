@@ -59,7 +59,7 @@ impl App {
             return;
         }
         let w = self.words;
-        self.work(None, move |pc| {
+        self.long_work(None, false, w.t("убираю в карантин", "moving to quarantine"), move |pc| {
             let (session, bytes, items, failed) = pc.remove_traces(&ticked);
             crate::state::later(move |a| a.more.removed = (items > 0).then_some((session, bytes, items)));
             (failed > 0).then(|| w.t("Не удалось убрать: ", "Could not remove: ") + &failed.to_string())
@@ -140,15 +140,20 @@ impl App {
 
     pub fn recommend(&mut self, class: Class) {
         let w = self.words;
-        self.work(None, move |pc| {
-            let left = pc.apply_recommendations(class);
-            Some(if left.is_empty() {
-                w.t("Готово: всё лишнее отключено", "Done: everything needless is off")
-            } else {
-                w.t("Готово, но не поддались пункты слежки: ", "Done, but some tracking items stayed on: ")
-                    + &left.len().to_string()
-            })
-        });
+        self.long_work(
+            None,
+            true,
+            w.t("меняю настройки Windows", "changing the settings of Windows"),
+            move |pc| {
+                let left = pc.apply_recommendations(class);
+                Some(if left.is_empty() {
+                    w.t("Готово: всё лишнее отключено", "Done: everything needless is off")
+                } else {
+                    w.t("Готово, но не поддались пункты слежки: ", "Done, but some tracking items stayed on: ")
+                        + &left.len().to_string()
+                })
+            },
+        );
     }
 
     pub fn free_memory(&mut self) {
@@ -182,10 +187,15 @@ impl App {
 
     pub fn remove_apps(&mut self) {
         let (w, ids) = (self.words, self.ticked_apps());
-        self.work(None, move |pc| {
-            let failed: Vec<String> = pc.remove_apps(&ids);
-            (!failed.is_empty()).then(|| w.t("Windows не дала удалить: ", "Windows kept: ") + &w.list(&failed))
-        });
+        self.long_work(
+            None,
+            false,
+            w.t("Windows удаляет приложения", "Windows is removing the apps"),
+            move |pc| {
+                let failed: Vec<String> = pc.remove_apps(&ids);
+                (!failed.is_empty()).then(|| w.t("Windows не дала удалить: ", "Windows kept: ") + &w.list(&failed))
+            },
+        );
     }
 }
 

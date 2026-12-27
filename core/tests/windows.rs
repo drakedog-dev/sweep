@@ -14,6 +14,8 @@ use sweep_core::{Ctx, Env, Job, drives, fsx, junk, programs, quarantine, regclea
 
 const RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 const APP_PATHS: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths";
+const STORE: &str = r"HKCU\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Store";
+const SHARED: &str = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\SharedDLLs";
 const MUI: &str = r"HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache";
 const GONE: &str = r"C:\SweepGone\gone.exe";
 
@@ -281,6 +283,16 @@ fn registry_cleaning_for_real() {
     }
     r.set(RUN, "SweepRust bare", &text("rundll32.exe shell32.dll,Control_RunDLL")).unwrap();
     r.set(RUN, "SweepRust gone", &text(&format!("\"{GONE}\" /quiet"))).unwrap();
+    // Paths that are easy to misread: spaces without quotes, no .exe, ".com" inside the name of a folder
+    let tool = put(t.path().join("ivan.company").join("my tool.exe"), "12345").to_string_lossy().into_owned();
+    let gone_x86 = r"C:\Program Files (x86)\Sweep Gone\old one.exe -tray";
+    r.set(RUN, "SweepRust no quotes", &text(&format!("{tool} -tray"))).unwrap();
+    r.set(RUN, "SweepRust no exe", &text(&format!("{} -tray", tool.trim_end_matches(".exe")))).unwrap();
+    r.set(RUN, "SweepRust gone x86", &text(gone_x86)).unwrap();
+    r.set(STORE, GONE, &Value::Bytes(3, vec![1, 2, 3])).unwrap();
+    r.set(STORE, &tool, &Value::Bytes(3, vec![1, 2, 3])).unwrap();
+    r.set(SHARED, GONE, &Value::Number(1)).unwrap();
+    r.set(SHARED, &tool, &Value::Number(2)).unwrap();
 
     let s = quarantine::new_session(&c);
     for category in regclean::CATEGORIES.iter().filter(|x| x.problem) {
@@ -295,7 +307,12 @@ fn registry_cleaning_for_real() {
         assert!(r.key_exists(&format!(r"{APP_PATHS}\sweeprust-here.exe")));
         assert!(alias.is_none() || r.key_exists(&format!(r"{APP_PATHS}\sweeprust-alias.exe")), "a Store alias");
         assert!(r.value(RUN, "SweepRust bare").is_some(), "a command without a path");
+        assert!(r.value(RUN, "SweepRust no quotes").is_some() && r.value(RUN, "SweepRust no exe").is_some());
+        assert!(r.value(STORE, &tool).is_some() && r.value(SHARED, &tool).is_some(), "files that are there");
         assert_eq!(r.value(RUN, "SweepRust gone").is_some(), ok);
+        assert_eq!(r.value(RUN, "SweepRust gone x86").is_some(), ok);
+        assert_eq!(r.value(STORE, GONE), ok.then(|| Value::Bytes(3, vec![1, 2, 3])));
+        assert_eq!(r.value(SHARED, GONE), ok.then_some(Value::Number(1)));
         assert_eq!(r.key_exists(&format!(r"{APP_PATHS}\sweeprust-gone.exe")), ok);
         assert_eq!(r.value(MUI, &format!("{GONE}.FriendlyAppName")).is_some(), ok);
     };
@@ -311,6 +328,13 @@ fn registry_cleaning_for_real() {
         (MUI, format!("{GONE}.FriendlyAppName")),
         (RUN, "SweepRust bare".into()),
         (RUN, "SweepRust gone".into()),
+        (RUN, "SweepRust gone x86".into()),
+        (RUN, "SweepRust no quotes".into()),
+        (RUN, "SweepRust no exe".into()),
+        (STORE, GONE.into()),
+        (STORE, tool.clone()),
+        (SHARED, GONE.into()),
+        (SHARED, tool.clone()),
     ] {
         r.delete_value(key, &name).unwrap();
     }
