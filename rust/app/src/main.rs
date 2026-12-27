@@ -1,0 +1,146 @@
+//! Sweep's window.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod glass;
+mod icons;
+mod pages;
+mod pc;
+mod shots;
+mod state;
+mod wall;
+mod win;
+mod wipe;
+mod words;
+
+#[allow(clippy::all, clippy::undocumented_unsafe_blocks)]
+mod ui {
+    slint::include_modules!();
+}
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::Duration;
+
+use slint::ComponentHandle;
+use slint::winit_030::WinitWindowAccessor;
+use ui::{Act, Ask, Cell, Column, Main, Mark, Nav, Page, Pair, Row, Section, Theme, Tool};
+
+use crate::pc::Pc;
+use crate::state::App;
+use crate::words::Words;
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(PathBuf::from);
+    if let Some(folder) = value("--shots") {
+        return match shots::take(&folder, value("--wall").as_deref()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("no screenshots: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    let demo = args.iter().any(|a| a == "--demo");
+    let pc = if demo { Pc::Demo { slow: true } } else { Pc::this().unwrap_or(Pc::Demo { slow: true }) };
+    let log = pc.clone();
+    match run(pc) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            log.log(&format!("the window did not open: {e}"));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(pc: Pc) -> Result<(), slint::PlatformError> {
+    slint::BackendSelector::new()
+        .backend_name("winit".into())
+        .renderer_name("software".into())
+        .with_winit_window_attributes_hook(win::attributes)
+        .select()?;
+    let ui = Main::new()?;
+    let light = App::is_light(&pc.settings());
+    ui.global::<Theme>().set_light(light);
+    let lang = state::language(&pc.settings().lang, sweep_core::sys::ui_language());
+    pages::frame(Words(lang), &ui);
+    App::start(&ui, pc, lang);
+    setup(&ui);
+    wall::follow(&ui, light);
+
+    let weak = ui.as_weak();
+    ui.on_theme(move || {
+        if let (Some(ui), Some(light)) = (weak.upgrade(), state::with(App::switch_glass)) {
+            ui.global::<Theme>().set_light(light);
+            ui.window().with_winit_window(|w| win::dress(w, light));
+            wall::set_light(&ui, light);
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_minimise(move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.window().set_minimized(true);
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_maximise(move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.window().set_maximized(!ui.window().is_maximized());
+        }
+    });
+    ui.on_leave(|| {
+        let _ = slint::quit_event_loop();
+    });
+
+    ui.show()?;
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(Duration::ZERO, move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.window().with_winit_window(|w| {
+                win::dress(w, light);
+                wall::check(w);
+            });
+        }
+        state::with(|a| {
+            if a.settings.auto_purge {
+                let pc = a.pc.clone();
+                std::thread::spawn(move || pc.purge_old());
+            }
+            a.look();
+        });
+    });
+    let load = slint::Timer::default();
+    load.start(slint::TimerMode::Repeated, Duration::from_secs(2), || {
+        state::with(App::measure);
+    });
+    slint::run_event_loop()
+}
+
+/// Fonts, and what every press leads to.
+fn setup(ui: &Main) {
+    let theme = ui.global::<Theme>();
+    let (text, number) = win::fonts();
+    theme.set_text_font(text.into());
+    theme.set_number_font(number.into());
+    let page = ui.global::<Page>();
+    page.on_tool(|id| {
+        state::with(|a| a.act(&id));
+    });
+    page.on_act(|id| {
+        state::with(|a| a.act(&id));
+    });
+    page.on_tick(|n| {
+        state::with(|a| a.tick(n as usize));
+    });
+    page.on_pick(|n| {
+        state::with(|a| a.pick(n as usize));
+    });
+    page.on_field_width(|w| state::later(move |a| a.field_width(w)));
+    ui.global::<Nav>().on_go(|id| {
+        state::with(|a| a.go(&id));
+    });
+    ui.global::<Ask>().on_answer(|yes| {
+        state::with(|a| a.answer(yes));
+    });
+}

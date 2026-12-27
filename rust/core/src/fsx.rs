@@ -10,16 +10,24 @@ const KEEP_FREE: u64 = 1 << 30;
 
 /// Size of a file, or of everything inside a folder. Links count as nothing.
 pub fn size(path: &Path) -> u64 {
-    let Ok(md) = fs::symlink_metadata(path) else { return 0 };
+    measure(path).0
+}
+
+/// Bytes and files: of one file, or of everything inside a folder. Links count as nothing.
+pub fn measure(path: &Path) -> (u64, u64) {
+    let Ok(md) = fs::symlink_metadata(path) else { return (0, 0) };
     if md.is_file() {
-        return md.len();
+        return (md.len(), 1);
     }
-    let mut total = 0;
+    let (mut bytes, mut files) = (0, 0);
     walk(path, &mut |_, md| {
-        total += if md.is_file() { md.len() } else { 0 };
+        if md.is_file() {
+            bytes += md.len();
+            files += 1;
+        }
         true
     });
-    total
+    (bytes, files)
 }
 
 /// Visit everything inside a folder. `visit` returns whether to go into the folder it was given.

@@ -1,0 +1,324 @@
+import { Theme } from "theme.slint";
+import { Icon, Label, Line, ToolButton, Button, Check, Scroll } from "parts.slint";
+
+export struct Tool { id: string, icon: string, text: string, enabled: bool }
+export struct Act { id: string, text: string, main: bool }
+// tone: 0 dim, 1 plain, 2 warning, 3 a link that can be pressed, 4 good
+export struct Cell { text: string, tone: int }
+// width 0 takes the room that is left
+export struct Column { title: string, width: length, right: bool }
+// tick: -1 none, 0 off, 1 on
+export struct Row { tick: int, icon: string, name: string, cells: [Cell] }
+export struct Pair { name: string, value: string }
+export struct Mark { text: string, note: string, at: float }
+
+// What the page shows. Every page is the same frame: tools, one big number with a field of cells, a list, a pane, a line below.
+export global Page {
+    in property <string> title;
+    in property <[Tool]> tools;
+
+    in property <string> number;
+    in property <string> say;
+    in property <string> say-more;
+    in property <[Act]> acts;
+
+    // 0 empty, 1 and 2 the two shares, 3 and 4 the same shares already in quarantine, 5 and 6 found but not chosen
+    in property <[int]> cells;
+    in property <int> cell-columns: 26;
+    in property <[Mark]> marks;
+    // Room for the marks is kept also when there are none, so the list below does not jump
+    in property <bool> marks-room;
+    in property <bool> eraser;
+    in property <float> eraser-x;
+    in property <float> eraser-y;
+    in property <string> eraser-shape;
+    in property <string> eraser-crumbs;
+
+    in property <[Column]> columns;
+    in property <[Row]> rows;
+    in property <int> chosen-row: -1;
+    in property <string> empty;
+
+    in property <bool> has-pane;
+    in-out property <bool> pane-open: true;
+    in property <string> pane-title;
+    in property <string> pane-text;
+    in property <[Pair]> pane-pairs;
+    in property <string> pane-note;
+    in property <string> pane-act;
+
+    in property <[Pair]> facts;
+    in property <string> remark;
+
+    callback tool(string);
+    callback act(string);
+    callback tick(int);
+    callback pick(int);
+    callback link(int, int);
+    callback pane-action();
+    callback field-width(length);
+}
+
+component Cells inherits Rectangle {
+    private property <int> n: Page.cell-columns;
+    private property <length> gap: self.n > 30 ? 3px : 4px;
+    private property <length> step: (self.width + self.gap) / self.n;
+    private property <length> size: Math.floor((self.step - self.gap) / 1px) * 1px;
+    private property <int> lines: Math.ceil(Page.cells.length / self.n);
+    height: root.lines * root.step - root.gap;
+
+    for kind[i] in Page.cells: Rectangle {
+        private property <int> column: i - Math.floor(i / n) * n;
+        x: round(self.column * step / 1px) * 1px;
+        y: round(Math.floor(i / n) * step / 1px) * 1px;
+        width: size;
+        height: size;
+        border-radius: 3px;
+        background: kind == 1 ? Theme.cell : kind == 2 ? Theme.cell-pale
+            : kind == 3 ? Theme.cell.with-alpha(0.32) : kind == 4 ? Theme.cell-pale.with-alpha(0.32)
+            : kind == 5 ? Theme.cell-found : kind == 6 ? Theme.cell-found-chosen : Theme.cell-off;
+    }
+    if Page.eraser: Rectangle {
+        x: root.width * Page.eraser-x - self.width / 2;
+        y: root.height / 2 - self.height / 2 + Page.eraser-y * 1px - 8px;
+        width: 140px;
+        height: 140px;
+        Path { y: 7px; viewbox-width: 32; viewbox-height: 32; commands: Page.eraser-shape; fill: #00000040; }
+        Path { viewbox-width: 32; viewbox-height: 32; commands: Page.eraser-shape; fill: Theme.mark; }
+        Path { viewbox-width: 32; viewbox-height: 32; commands: Page.eraser-crumbs; fill: Theme.crumbs; }
+    }
+}
+
+component Hero inherits Rectangle {
+    height: 24px + 46px + 18px + field.height + (Page.marks-room ? 27px : 0px) + 20px;
+    HorizontalLayout {
+        x: 20px;
+        y: 14px;
+        width: root.width - 42px;
+        height: 64px;
+        spacing: 16px;
+        Text {
+            text: Page.number;
+            color: Theme.ink;
+            vertical-alignment: center;
+            font-family: Theme.number-font;
+            font-size: 58px;
+            font-weight: 600;
+            letter-spacing: -2.4px;
+            horizontal-stretch: 0;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Label { text: Page.say; font-size: 15px; font-weight: 600; height: 22px; }
+            Label { text: Page.say-more; color: Theme.sub; height: 20px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            HorizontalLayout {
+                spacing: 8px;
+                for a in Page.acts: Button { text: a.text; main: a.main; clicked => { Page.act(a.id); } }
+            }
+        }
+    }
+    field := Cells {
+        x: 22px;
+        y: 88px;
+        width: root.width - 44px;
+        changed width => { Page.field-width(self.width); }
+        init => { Page.field-width(self.width); }
+    }
+    for m in Page.marks: HorizontalLayout {
+        x: 22px + field.width * m.at;
+        y: field.y + field.height + 7px;
+        width: self.preferred-width;
+        height: 20px;
+        spacing: 5px;
+        Label { text: m.text; font-weight: 600; }
+        Label { text: m.note; color: Theme.sub; }
+    }
+    Line { y: root.height - 1px; height: 1px; }
+}
+
+component Head inherits Rectangle {
+    height: 32px;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 22px;
+        spacing: 14px;
+        for c in Page.columns: Label {
+            text: c.title;
+            color: Theme.sub;
+            font-size: 12px;
+            horizontal-stretch: c.width == 0px ? 1 : 0;
+            min-width: c.width;
+            max-width: c.width == 0px ? 10000px : c.width;
+            horizontal-alignment: c.right ? right : left;
+        }
+    }
+    Line { y: parent.height - 1px; height: 1px; }
+}
+
+component ListRow inherits Rectangle {
+    in property <Row> data;
+    in property <int> index;
+    height: 33px;
+    border-radius: 5px;
+    background: Page.chosen-row == root.index ? Theme.chosen : touch.has-hover ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.data.name;
+
+    touch := TouchArea {
+        clicked => { Page.pick(root.index); }
+        double-clicked => { if (root.data.tick >= 0) { Page.tick(root.index); } }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 16px;
+        spacing: 14px;
+        HorizontalLayout {
+            spacing: 11px;
+            horizontal-stretch: Page.columns[0].width == 0px ? 1 : 0;
+            min-width: Page.columns[0].width;
+            max-width: Page.columns[0].width == 0px ? 10000px : Page.columns[0].width;
+            if root.data.tick >= 0: Rectangle {
+                width: 15px;
+                Check { on: root.data.tick == 1; hover: box.has-hover; }
+                box := TouchArea {
+                    x: -10px;
+                    width: 34px;
+                    height: 33px;
+                    clicked => { Page.tick(root.index); }
+                    accessible-role: checkbox;
+                    accessible-label: root.data.name;
+                    accessible-checkable: true;
+                    accessible-checked: root.data.tick == 1;
+                    accessible-action-default => { Page.tick(root.index); }
+                }
+            }
+            if root.data.icon != "": VerticalLayout {
+                alignment: center;
+                Icon { commands: root.data.icon; }
+            }
+            Label { text: root.data.name; horizontal-stretch: 1; }
+        }
+        for c[i] in root.data.cells: Label {
+            text: c.text;
+            color: c.tone == 0 ? Theme.dim : c.tone == 1 ? Theme.ink : c.tone == 2 ? Theme.warn : c.tone == 3 ? Theme.link : Theme.good;
+            horizontal-stretch: Page.columns[i + 1].width == 0px ? 1 : 0;
+            min-width: Page.columns[i + 1].width;
+            max-width: Page.columns[i + 1].width == 0px ? 10000px : Page.columns[i + 1].width;
+            horizontal-alignment: Page.columns[i + 1].right ? right : left;
+            if c.tone == 3: TouchArea { mouse-cursor: pointer; clicked => { Page.link(root.index, i); } }
+        }
+    }
+}
+
+component Pane inherits Rectangle {
+    width: 246px;
+    Line { width: 1px; x: 0px; }
+    VerticalLayout {
+        padding: 18px;
+        padding-top: 16px;
+        spacing: 4px;
+        Label { text: Page.pane-title; font-size: 14px; font-weight: 600; vertical-stretch: 0; }
+        Text { text: Page.pane-text; color: Theme.sub; wrap: word-wrap; vertical-stretch: 0; }
+        if Page.pane-pairs.length > 0: Rectangle {
+            vertical-stretch: 0;
+            height: pairs.preferred-height + 34px;
+            Line { y: 9px; height: 1px; }
+            pairs := VerticalLayout {
+                y: 20px;
+                height: self.preferred-height;
+                spacing: 7px;
+                for p in Page.pane-pairs: HorizontalLayout {
+                    spacing: 10px;
+                    Label { text: p.name; color: Theme.sub; horizontal-stretch: 1; }
+                    Label { text: p.value; }
+                }
+            }
+            Line { y: parent.height - 3px; height: 1px; }
+        }
+        Text { text: Page.pane-note; color: Theme.sub; wrap: word-wrap; vertical-stretch: 0; }
+        Rectangle { vertical-stretch: 1; }
+        if Page.pane-act != "": Button { text: Page.pane-act; size: 32px; clicked => { Page.pane-action(); } }
+    }
+}
+
+export component PageView inherits Rectangle {
+    private property <bool> pane: Page.has-pane && Page.pane-open && self.width > 720px;
+    background: Theme.panel;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: Theme.line;
+
+    VerticalLayout {
+        padding: 1px;
+        Rectangle {
+            height: 43px;
+            HorizontalLayout {
+                padding-left: 15px;
+                padding-right: 10px;
+                spacing: 4px;
+                Label { text: Page.title; font-size: 14px; font-weight: 600; horizontal-stretch: 0; }
+                Rectangle { width: 12px; Line { width: 1px; height: 18px; } }
+                for t in Page.tools: VerticalLayout {
+                    alignment: center;
+                    ToolButton { icon: t.icon; text: t.text; enabled: t.enabled; clicked => { Page.tool(t.id); } }
+                }
+                Rectangle { horizontal-stretch: 100; }
+                if Page.has-pane && root.width > 720px: VerticalLayout {
+                    alignment: center;
+                    ToolButton {
+                        icon: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M15 3v18";
+                        pressed-in: Page.pane-open;
+                        clicked => { Page.pane-open = !Page.pane-open; }
+                    }
+                }
+            }
+            Line { y: parent.height - 1px; height: 1px; }
+        }
+        if Page.number != "": Hero { }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                if Page.columns[0].title != "": Head { }
+                Scroll {
+                    vertical-stretch: 1;
+                    full-height: Page.rows.length * 33px + 8px;
+                    for r[i] in Page.rows: ListRow {
+                        x: 6px;
+                        y: 4px + i * 33px;
+                        width: parent.width - 12px;
+                        data: r;
+                        index: i;
+                    }
+                    if Page.rows.length == 0: Text {
+                        y: 22px;
+                        x: 16px;
+                        text: Page.empty;
+                        color: Theme.dim;
+                    }
+                }
+            }
+            if root.pane: Pane { }
+        }
+        Rectangle {
+            height: 32px;
+            Line { y: 0px; height: 1px; }
+            HorizontalLayout {
+                padding-left: 15px;
+                padding-right: 15px;
+                spacing: 20px;
+                for f in Page.facts: HorizontalLayout {
+                    spacing: 5px;
+                    if f.name != "": Label { text: f.name; color: Theme.dim; font-size: 12px; }
+                    Label { text: f.value; color: Theme.sub; font-size: 12px; }
+                }
+                Label { text: Page.remark; color: Theme.sub; font-size: 12px; horizontal-stretch: 1; horizontal-alignment: right; }
+            }
+        }
+    }
+}
