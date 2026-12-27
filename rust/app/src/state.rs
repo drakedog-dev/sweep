@@ -2,6 +2,7 @@
 //! of its own and hands its results back through [`later`].
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -14,12 +15,15 @@ use sweep_core::settings::Settings;
 use sweep_core::sys::Volume;
 use sweep_core::{Job, Lang};
 
+use crate::installed::Installed;
 use crate::lists::Lists;
+use crate::market::Market;
 use crate::more::More;
+use crate::pc::programs::Watch;
 use crate::pc::{Done, Overall, Part, Pc};
 use crate::wipe::Wipe;
 use crate::words::Words;
-use crate::{Act, Ask, Column, Main, Mark, Nav, Page, Pair, Row, Run, Section, Tool, pages};
+use crate::{Act, Ask, Block, Column, Main, Mark, Nav, Page, Pair, Row, Run, Section, Toggle, Tool, pages};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -39,10 +43,14 @@ pub enum Tab {
     Builtin,
     System,
     Speed,
+    Programs,
+    Updates,
+    Install,
+    Guard,
 }
 
 /// The names the menu knows them by.
-pub const TABS: [(Tab, &str); 16] = [
+pub const TABS: [(Tab, &str); 20] = [
     (Tab::Overview, "overview"),
     (Tab::Junk, "junk"),
     (Tab::Drives, "drives"),
@@ -59,6 +67,10 @@ pub const TABS: [(Tab, &str); 16] = [
     (Tab::Builtin, "builtin"),
     (Tab::System, "system"),
     (Tab::Speed, "speed"),
+    (Tab::Programs, "programs"),
+    (Tab::Updates, "updates"),
+    (Tab::Install, "install"),
+    (Tab::Guard, "guard"),
 ];
 
 pub struct Drive {
@@ -127,6 +139,11 @@ pub struct App {
     pub wish: Option<Wish>,
     pub lists: Lists,
     pub more: More,
+    pub installed: Installed,
+    pub market: Market,
+    pub watch: Option<Watch>,
+    /// Pictures of programs by the file they come from.
+    pub pictures: HashMap<String, slint::Image>,
     /// Width of the field of cells in logical pixels.
     pub field: f32,
     pub cells: Rc<VecModel<i32>>,
@@ -191,6 +208,10 @@ impl App {
             wish: None,
             lists: Lists::default(),
             more: More::default(),
+            installed: Installed::default(),
+            market: Market::default(),
+            watch: None,
+            pictures: HashMap::new(),
             field: 880.0,
             cells,
             timer: slint::Timer::default(),
@@ -204,10 +225,14 @@ impl App {
     /// Close Sweep. Files on their way to quarantine or back get there first: cleaning stops after the file at hand.
     pub fn leave(&mut self) {
         self.leaving = true;
+        // An installer at work is waited for, the ones after it are not started
+        self.market.stop();
+        self.installed.cancel();
+        let working = self.lists.is_working() || self.market.is_working() || self.installed.is_working();
         match &self.busy {
             Some(Busy::Cleaning { job, .. }) => job.cancel(),
             Some(Busy::Finishing(..)) => {}
-            _ if self.lists.is_working() => {}
+            _ if working => {}
             _ => {
                 let _ = slint::quit_event_loop();
                 return;
@@ -216,6 +241,10 @@ impl App {
         if let Some(ui) = self.ui.upgrade() {
             let _ = ui.hide();
         }
+    }
+
+    pub fn is_leaving(&self) -> bool {
+        self.leaving
     }
 
     pub fn show(&mut self) {
@@ -249,6 +278,11 @@ impl App {
     pub fn look(&mut self) {
         if self.busy.is_some() {
             return;
+        }
+        match self.tab {
+            Tab::Updates => return self.check_updates(),
+            Tab::Install => return self.look_here(),
+            _ => {}
         }
         if !matches!(self.tab, Tab::Overview | Tab::Junk | Tab::Drives) {
             // "Refresh" shows the page as it is now, without what was done last
@@ -417,6 +451,9 @@ impl App {
             Tab::Registry => return self.tick_registry(row),
             Tab::Gone => return self.tick_more(|m| &mut m.gone_ticks, row),
             Tab::Builtin => return self.tick_more(|m| &mut m.builtin_ticks, row),
+            Tab::Programs => return self.tick_program(row),
+            Tab::Updates => return self.tick_update(row),
+            Tab::Install => return self.tick_offer(row),
             Tab::Junk => {
                 let Some(t) = self.ticks.get_mut(row) else { return };
                 *t = !*t;
@@ -495,7 +532,35 @@ impl App {
             "back" => self.give_back(),
             "free" => self.ask_to_free(),
             "all" => self.tick_all(),
-            other => self.list_act(other),
+            other => {
+                let _ = self.installed_act(other) || self.market_act(other) || self.watch_act(other) || {
+                    self.list_act(other);
+                    true
+                };
+            }
+        }
+    }
+
+    // ---- the parts of the page that only some sections have ----
+
+    pub fn sort(&mut self, column: usize) {
+        if self.tab == Tab::Programs {
+            self.sort_programs(column);
+        }
+    }
+
+    pub fn searched(&mut self, text: String) {
+        match self.tab {
+            Tab::Programs => (self.installed.search, self.chosen) = (text, 0),
+            Tab::Install => (self.market.search, self.chosen) = (text, 0),
+            _ => return,
+        }
+        self.show();
+    }
+
+    pub fn search_enter(&mut self) {
+        if self.tab == Tab::Install {
+            self.search_everywhere();
         }
     }
 
@@ -780,8 +845,11 @@ impl App {
             }
             return;
         }
+        if self.tab == Tab::Install && self.pick_offer(row) {
+            return;
+        }
         // The name of a group is not a row to choose
-        if self.tab != Tab::Privacy || crate::lists::privacy_rows().get(row).is_some_and(Option::is_some) {
+        if self.shown.rows.row_data(row).is_some_and(|r| !r.head) {
             self.chosen = row;
             self.show();
         }
@@ -832,6 +900,9 @@ pub struct Shown {
     pub pairs: Rc<VecModel<Pair>>,
     pub pane_acts: Rc<VecModel<Act>>,
     pub facts: Rc<VecModel<Pair>>,
+    pub menu: Rc<VecModel<Act>>,
+    pub toggles: Rc<VecModel<Toggle>>,
+    pub blocks: Rc<VecModel<Block>>,
 }
 
 impl Shown {
@@ -855,6 +926,9 @@ impl Shown {
             pairs: made(|m| page.set_pane_pairs(m)),
             pane_acts: made(|m| page.set_pane_acts(m)),
             facts: made(|m| page.set_facts(m)),
+            menu: made(|m| page.set_menu(m)),
+            toggles: made(|m| page.set_pane_toggles(m)),
+            blocks: made(|m| page.set_blocks(m)),
         }
     }
 }
@@ -867,13 +941,20 @@ pub trait Same {
 macro_rules! same_when_equal {
     ($($t:ty),*) => { $(impl Same for $t { fn same(&self, other: &Self) -> bool { self == other } })* };
 }
-same_when_equal!(i32, Section, Tool, Act, Mark, Run, Column, Pair);
+same_when_equal!(i32, Section, Tool, Act, Mark, Run, Column, Pair, Toggle);
+
+impl Same for Block {
+    fn same(&self, other: &Self) -> bool {
+        self.label == other.label && self.strong == other.strong && self.cells.iter().eq(other.cells.iter())
+    }
+}
 
 impl Same for Row {
     fn same(&self, other: &Self) -> bool {
         // The list inside a row is a new one every time, what counts is what stands in it
-        let plain = |r: &Self| (r.tick, r.flip, r.head, r.busy, r.leads, r.icon.clone(), r.name.clone());
-        plain(self) == plain(other) && self.cells.iter().eq(other.cells.iter())
+        let plain = |r: &Self| (r.tick, r.flip, r.head, r.busy, r.leads, r.bin, r.icon.clone(), r.name.clone());
+        let pictures = self.pictured == other.pictured && self.picture == other.picture;
+        plain(self) == plain(other) && pictures && self.cells.iter().eq(other.cells.iter())
     }
 }
 

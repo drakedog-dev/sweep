@@ -89,6 +89,88 @@ def press(hwnd: int, x: int, y: int, wait: float = 0.6) -> None:
     time.sleep(wait)
 
 
+def write(text: str) -> None:
+    """Into the field that has the focus; "\x1b" empties a search."""
+    for c in text:
+        code = 0x1B if c == "\x1b" else user32.VkKeyScanW(ord(c))
+        shift = code >> 8 & 1
+        if shift:
+            user32.keybd_event(0x10, 0, 0, 0)
+        user32.keybd_event(code & 255, 0, 0, 0)
+        user32.keybd_event(code & 255, 0, 2, 0)
+        if shift:
+            user32.keybd_event(0x10, 0, 2, 0)
+        time.sleep(0.04)
+    time.sleep(0.5)
+
+
+def said_in(log: Path, words: str, seconds: float) -> bool:
+    end = time.time() + seconds
+    while time.time() < end:
+        if log.exists() and words in log.read_text("utf-8", "replace"):
+            return True
+        time.sleep(1)
+    return False
+
+
+def programs(hwnd: int, log: Path) -> None:
+    """Looks for updates, installs two programs and removes them again, all with the mouse."""
+    press(hwnd, 100, 303, 1.5)                               # Updates
+    shot("real-updates-looking")
+    check("winget lists updates", said_in(log, "updates: Exit", 300))
+    time.sleep(45)
+    shot("real-updates")
+
+    press(hwnd, 100, 332, 30)                                # Install
+    for name in ("sumatra", "notepad++"):
+        press(hwnd, -176, 69)
+        write("\x1b" + name)
+        press(hwnd, 253, 348)
+    shot("real-install-chosen")
+    press(hwnd, -90, 136, 8)                                 # Install chosen
+    shot("real-installing")
+    for name in ("SumatraPDF.SumatraPDF", "Notepad++.Notepad++"):
+        check(f"{name} is installed", said_in(log, f"winget install {name}: Exit(0)", 300))
+    time.sleep(3)
+    shot("real-installed")
+    press(hwnd, -90, 136, 8)                                 # Done
+
+    press(hwnd, 100, 274, 4)                                 # Installed
+    shot("real-programs")
+    press(hwnd, -110, 136)                                   # Choose several
+    for name in ("sumatra", "notepad++"):
+        press(hwnd, -176, 69)
+        write("\x1b" + name)
+        press(hwnd, 253, 336)
+    write("\x1b")
+    shot("real-programs-chosen")
+    press(hwnd, -90, 136, 2)                                 # Uninstall chosen
+    shot("real-removal-ask")
+    press(hwnd, -90, 136, 3)                                 # Uninstall
+    shot("real-removal-going")
+    for name in ("SumatraPDF", "Notepad++"):
+        check(f"{name} is removed", said_in(log, f"uninstall {name}", 400))
+    time.sleep(20)
+    shot("real-removal-choice")
+    press(hwnd, -90, 136, 8)                                 # Clear chosen, or Done when nothing is left
+    shot("real-removal-over")
+    gone = [line for line in log.read_text("utf-8").splitlines() if "uninstall " in line and "still_listed" in line]
+    check("Windows does not list them any more", len(gone) == 2 and all("still_listed: false" in g for g in gone), str(gone))
+
+
+def guard(hwnd: int, log: Path) -> None:
+    press(hwnd, 100, 510, 2)
+    press(hwnd, 1115, 273, 4)                                # on
+    shot("real-guard-on")
+    check("Guard is on", said_in(log, "guard: on", 5))
+    task = ["schtasks.exe", "/Query", "/TN", r"\Sweep Beta Guard"]
+    check("its task is there", subprocess.run(task, capture_output=True).returncode == 0)
+    check("it looks without a window", subprocess.run([EXE, "--guard"], timeout=90).returncode == 0)
+    press(hwnd, 1115, 273, 4)                                # and off again
+    check("Guard is off", said_in(log, "guard: off", 5))
+    check("its task is gone", subprocess.run(task, capture_output=True).returncode != 0)
+
+
 def memory(pid: int) -> float:
     said = subprocess.run(["powershell", "-NoProfile", "-Command", f"(Get-Process -Id {pid}).WorkingSet64; (Get-Process -Id {pid}).CPU"],
                           capture_output=True, text=True).stdout.replace(",", ".").split()
@@ -164,7 +246,7 @@ def main() -> None:
     check("junk can be cleaned", can_clean(hwnd), f"after {time.time() - t0:.0f} s")
     shot("real-overview")
     memory(p.pid)
-    for name, y in {"junk": 124, "drives": 153, "registry": 182, "gone": 210, "builtin": 360, "speed": 568, "system": 597, "startup": 423, "boot": 452, "privacy": 481, "services": 539,
+    for name, y in {"guard": 510, "junk": 124, "drives": 153, "registry": 182, "gone": 210, "builtin": 360, "speed": 568, "system": 597, "startup": 423, "boot": 452, "privacy": 481, "services": 539,
                     "history": 651, "quarantine": 680, "backups": 709, "settings": 738}.items():
         press(hwnd, 100, y, 1.5)
         shot(f"real-{name}")
@@ -187,8 +269,11 @@ def main() -> None:
         shot("real-returned")
         press(hwnd, 100, 651, 1.5)
         shot("real-history-full")
+        guard(hwnd, log)
+        programs(hwnd, log)
+        memory(p.pid)
         said = log.read_text("utf-8") if log.exists() else ""
-        print(said[-3000:] or "no log")
+        print(said[-9000:] or "no log")
         check("it cleaned and wrote it down", "to quarantine" in said)
         kinds = [(e["kind"], e.get("on")) for e in json.loads((log.parent / "history.json").read_text("utf-8"))]
         check("a switch went off and on again", ("privacy", True) in kinds and ("privacy", False) in kinds, str(kinds))

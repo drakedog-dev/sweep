@@ -12,10 +12,11 @@ use sweep_core::services::SERVICES;
 use sweep_core::sys;
 
 use crate::pages::{DIM, LINK, PLAIN, Pane, View, act, amount, cell, column, day, field, pair, tool};
+use crate::pc::programs::Watch;
 use crate::pc::{Speed, StartItem, Trace};
 use crate::state::{App, Busy, Tab, Wish, later, list};
 use crate::words::{Lang, Text, Words};
-use crate::{Cell, Mark, Row, Run, icons, more};
+use crate::{Cell, Mark, Row, Run, icons, installed, market, more, watch};
 
 /// What one page has read.
 pub enum Read {
@@ -36,6 +37,10 @@ pub enum Read {
     Builtin(Vec<(&'static str, Vec<String>)>),
     System(Box<Info>),
     Speed(Speed),
+    Programs(Vec<sweep_core::programs::Program>),
+    Guard(Box<Watch>),
+    /// Whether the weekly cleaning is on.
+    Weekly(bool),
 }
 
 /// Everything these pages know.
@@ -53,6 +58,7 @@ pub struct Lists {
     history: Option<Vec<Entry>>,
     sessions: Option<Vec<Session>>,
     backups: Option<Vec<Backup>>,
+    weekly: bool,
     /// Work in progress: the page and the row, or the whole page.
     working: Option<(Tab, Option<usize>)>,
     /// What to say in the line below, on one page.
@@ -64,6 +70,10 @@ pub struct Lists {
 impl Lists {
     pub fn is_working(&self) -> bool {
         self.working.is_some()
+    }
+
+    pub fn idle(&self) -> bool {
+        self.working.is_none()
     }
 }
 
@@ -90,8 +100,14 @@ fn group_name(g: Group) -> Text {
 impl App {
     /// Read what a page shows. The old state stays on the screen until the new one is there.
     pub fn read(&mut self, tab: Tab) {
-        if matches!(tab, Tab::Overview | Tab::Junk | Tab::Drives | Tab::Settings) {
-            return;
+        match tab {
+            Tab::Overview | Tab::Junk | Tab::Drives => return,
+            // These ask the catalogue on the internet: once, and then when the user wants it
+            Tab::Updates if self.knows_updates() => return,
+            Tab::Updates => return self.check_updates(),
+            Tab::Install if self.knows_here() => return,
+            Tab::Install => return self.look_here(),
+            _ => {}
         }
         let pc = self.pc.clone();
         std::thread::spawn(move || {
@@ -134,6 +150,9 @@ impl App {
             Read::Builtin(v) => self.more.take_builtin(v),
             Read::System(v) => self.more.info = Some(*v),
             Read::Speed(v) => self.more.speed = Some(v),
+            Read::Programs(v) => self.take_programs(v),
+            Read::Guard(v) => self.take_watch(*v),
+            Read::Weekly(on) => self.lists.weekly = on,
         }
     }
 
@@ -229,6 +248,15 @@ impl App {
             }
             2 => self.settings.auto_purge = !self.settings.auto_purge,
             3 => self.settings.restore_point = !self.settings.restore_point,
+            4 => {
+                let (w, on) = (self.words, !self.lists.weekly);
+                self.work(Some(4), move |pc| {
+                    let refused = w.t("Windows не дала создать задание: ", "Windows refused the scheduled task: ");
+                    pc.set_weekly(on).err().map(|e| refused + &e.to_string())
+                });
+                return;
+            }
+            5 => self.settings.prog_updates.auto = !self.settings.prog_updates.auto,
             _ => return,
         }
         self.pc.save(&self.settings);
@@ -445,8 +473,15 @@ pub fn view(app: &App) -> View {
         Tab::Registry => registry_page(app),
         Tab::History => history_page(app),
         Tab::Quarantine => quarantine_page(app),
+        Tab::Programs => installed::page(app),
+        Tab::Updates => return noted(app, market::updates_page(app)),
+        Tab::Install => return noted(app, market::install_page(app)),
+        Tab::Guard => return noted(app, watch::page(app)),
         _ => backups_page(app),
     };
+    if app.tab == Tab::Programs && app.installed.is_removing() {
+        return noted(app, v);
+    }
     let w = app.words;
     let idle = app.lists.working.is_none();
     // Searching for something is "check", reading a list anew is "refresh"
@@ -456,7 +491,12 @@ pub fn view(app: &App) -> View {
         w.t("Обновить", "Refresh")
     };
     v.tools.insert(0, tool("look", icons::REFRESH_CW, again, idle));
-    if !idle {
+    noted(app, v)
+}
+
+/// With what has just happened in the line below, and without a bright button while something is going on.
+fn noted(app: &App, mut v: View) -> View {
+    if !app.lists.idle() {
         v.acts.iter_mut().for_each(|a| a.main = false);
     }
     if let Some((_, note)) = app.lists.note.as_ref().filter(|(tab, _)| *tab == app.tab) {
@@ -522,8 +562,12 @@ fn privacy_page(app: &App) -> View {
         let of: Vec<usize> = (0..ITEMS.len()).filter(|i| ITEMS[*i].group == item.group).collect();
         let on = of.iter().filter(|i| !off[**i]).count();
         let count = format!("{on} {} {}", w.t("из", "of"), of.len());
-        let mark =
-            Mark { text: count.into(), note: w.of(&group_name(item.group)).into(), at: n as f32 / ITEMS.len() as f32 };
+        let mark = Mark {
+            text: count.into(),
+            note: w.of(&group_name(item.group)).into(),
+            at: n as f32 / ITEMS.len() as f32,
+            ..Mark::default()
+        };
         v.marks.push(mark);
     }
     let busy = working_row(app);
@@ -750,7 +794,7 @@ fn boot_page(app: &App) -> View {
         .collect();
     v.average = (average / highest) as f32;
     if let Some(b) = shown.get(app.lists.run) {
-        let mark = |text: String, note: String, at: f32| Mark { text: text.into(), note: note.into(), at };
+        let mark = |text: String, note: String, at: f32| Mark { text: text.into(), note: note.into(), at, kind: 0 };
         v.marks = vec![
             mark(seconds(b.main), w.t("до рабочего стола", "until the desktop"), 0.0),
             mark(seconds(b.post), w.t("после входа", "after signing in"), 0.29),
@@ -1002,6 +1046,11 @@ fn settings_page(app: &App) -> View {
             w.t("Точка восстановления перед большими изменениями", "A restore point before big changes"),
             Some(s.restore_point),
         ),
+        (w.t("Чистить мусор раз в неделю", "Clean junk once a week"), Some(app.lists.weekly)),
+        (
+            w.t("Искать обновления программ раз в день", "Look for program updates once a day"),
+            Some(s.prog_updates.auto),
+        ),
         (w.t("О программе", "About"), None),
     ];
     let hints = [
@@ -1012,6 +1061,10 @@ fn settings_page(app: &App) -> View {
             "Everything Sweep removes stays in quarantine for 30 days, then the space becomes free. Switched off, the files stay until you delete them."),
         w.t("Перед очисткой реестра и отключением всей слежки Windows запоминает своё состояние. Не чаще раза в сутки.",
             "Windows saves its state before the registry is cleaned or all tracking is switched off. Once a day at most."),
+        w.t("По воскресеньям в 12:00, без окна, с теми же галочками, что в «Мусоре». Корзину сама не трогает, файлы идут в карантин.",
+            "Sundays at 12:00, without a window, with the ticks of the Junk page. The Recycle Bin is left alone, files go to quarantine."),
+        w.t("Когда Sweep открыт, он раз в день спрашивает каталог winget. Что обновлять, решаете вы.",
+            "While Sweep is open, it asks the winget catalogue once a day. You decide what to update."),
         w.t("Бесплатная программа с открытым кодом.", "Free and open source."),
     ];
     let mark = |s: String, tone| list(vec![cell(s, tone)]);
@@ -1030,7 +1083,7 @@ fn settings_page(app: &App) -> View {
     v.pane = hints.get(app.chosen).map(|text| Pane {
         title: v.rows[app.chosen].name.to_string(),
         text: text.clone(),
-        pairs: if app.chosen == 4 {
+        pairs: if app.chosen == 6 {
             vec![
                 pair(w.t("Автор", "Author"), "Alex (Drakedog)".into()),
                 pair(w.t("Лицензия", "Licence"), "MIT".into()),
@@ -1042,7 +1095,7 @@ fn settings_page(app: &App) -> View {
         },
         acts: match app.chosen {
             0 => vec![act("language", "English / Русский".into(), false)],
-            1..=3 => vec![act(
+            1..=5 => vec![act(
                 "flip",
                 if v.rows[app.chosen].flip == 1 {
                     w.t("Выключить", "Switch off")
@@ -1108,7 +1161,7 @@ fn history_page(app: &App) -> View {
             _ => String::new(),
         };
         let pairs = e.names.iter().map(|n| pair(n.clone(), String::new())).collect();
-        Pane { title: said(app, e).0, text: time(e), pairs, note, acts }
+        Pane { title: said(app, e).0, text: time(e), pairs, note, acts, ..Pane::default() }
     });
     v
 }
@@ -1131,6 +1184,9 @@ fn said(app: &App, e: &Entry) -> (String, &'static str) {
         }
         "updates" => (w.t("Обновлено программ: ", "Programs updated: ") + &n.to_string(), icons::CIRCLE_ARROW_UP),
         "install" => (w.t("Установлено программ: ", "Programs installed: ") + &n.to_string(), icons::DOWNLOAD),
+        "uninstall" if e.n.is_some() => {
+            (w.t("Убраны остатки: ", "Leftovers cleared: ") + &e.what + ", " + &size, icons::FOLDER_X)
+        }
         "uninstall" => (w.t("Удалена программа ", "Program removed: ") + &e.what, icons::BOX),
         "privacy" => {
             let name = privacy::item(&e.what).map(|i| w.of(&i.name).to_string());

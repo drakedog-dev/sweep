@@ -18,10 +18,14 @@ use sweep_core::sys::Volume;
 use sweep_core::tuning::{self, Effects, Power};
 use sweep_core::uninstall::leftovers::{self, Gone, Traces};
 use sweep_core::uninstall::remove;
-use sweep_core::{Ctx, Job, Text, actions, apps, boot, pc, privacy, programs, regclean, restore_point, startup, sys};
+use sweep_core::{
+    Ctx, Job, Text, actions, apps, boot, pc, privacy, programs as installed, regclean, restore_point, startup, sys,
+};
 
 use crate::lists::Read;
 use crate::state::Tab;
+
+pub mod programs;
 
 #[derive(Clone)]
 pub enum Pc {
@@ -158,7 +162,10 @@ impl Pc {
 
     pub fn save(&self, settings: &Settings) {
         if let Self::This(ctx) = self {
-            settings::save(ctx, settings);
+            // Guard's own start may have written meanwhile, and the window never changes these by itself
+            let disk = settings::load(ctx);
+            let (guard, last_restore_point) = (disk.guard, disk.last_restore_point);
+            settings::save(ctx, &Settings { guard, last_restore_point, ..settings.clone() });
         }
     }
 
@@ -333,6 +340,9 @@ impl Pc {
     pub fn read(&self, tab: Tab) -> Option<Read> {
         let Self::This(ctx) = self else {
             self.wait(120);
+            if tab == Tab::Guard {
+                return Some(Read::Guard(Box::new(self.guard(false))));
+            }
             return DEMO.lock().ok()?.read(tab);
         };
         let reg = sys::registry();
@@ -355,7 +365,7 @@ impl Pc {
             Tab::Backups => Read::Backups(regclean::backups(ctx)),
             Tab::Gone => {
                 let traces = Traces::read(&reg, &ThisPc::new(ctx));
-                let gone = leftovers::of_gone(ctx, &reg, &traces, &programs::installed(&reg));
+                let gone = leftovers::of_gone(ctx, &reg, &traces, &installed::installed(&reg));
                 Read::Gone(gone.into_iter().map(Trace::new).collect())
             }
             Tab::Builtin => {
@@ -365,7 +375,10 @@ impl Pc {
             Tab::Speed => {
                 Read::Speed(Speed { effects: tuning::effects(&reg), power: tuning::power(&reg), memory: sys::memory() })
             }
-            Tab::Overview | Tab::Junk | Tab::Drives | Tab::Settings => return None,
+            Tab::Programs => Read::Programs(installed::installed(&reg)),
+            Tab::Guard => Read::Guard(Box::new(self.guard(false))),
+            Tab::Settings => Read::Weekly(self.weekly()),
+            Tab::Overview | Tab::Junk | Tab::Drives | Tab::Updates | Tab::Install => return None,
         })
     }
 
@@ -568,6 +581,9 @@ struct Demo {
     gone: Vec<Trace>,
     builtin: Vec<(&'static str, Vec<String>)>,
     speed: Speed,
+    programs: Vec<installed::Program>,
+    watch: programs::Watch,
+    weekly: bool,
 }
 
 const DEMO_REGISTRY: [usize; 4] = [64, 17, 4, 7];
@@ -609,6 +625,9 @@ static DEMO: std::sync::LazyLock<Mutex<Demo>> = std::sync::LazyLock::new(|| {
         ],
         services: (0..SERVICES.len()).map(|n| (n, !matches!(n, 7 | 8))).collect(),
         registry: DEMO_REGISTRY,
+        programs: programs::demo_programs(),
+        watch: programs::demo_watch(),
+        weekly: false,
         speed: Speed {
             effects: Effects::Pretty,
             power: Power::Balanced,
@@ -754,7 +773,9 @@ impl Demo {
             Tab::Builtin => Read::Builtin(self.builtin.clone()),
             Tab::System => Read::System(Box::new(demo_info())),
             Tab::Speed => Read::Speed(self.speed),
-            Tab::Overview | Tab::Junk | Tab::Drives | Tab::Settings => return None,
+            Tab::Programs => Read::Programs(self.programs.clone()),
+            Tab::Settings => Read::Weekly(self.weekly),
+            Tab::Overview | Tab::Junk | Tab::Drives | Tab::Updates | Tab::Install | Tab::Guard => return None,
         })
     }
 }

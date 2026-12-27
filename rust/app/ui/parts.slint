@@ -73,6 +73,8 @@ export component ToolButton inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
     in property <bool> pressed-in;
+    // A small arrow says that a list opens
+    in property <bool> opens;
     callback clicked <=> touch.clicked;
 
     horizontal-stretch: 0;
@@ -96,6 +98,10 @@ export component ToolButton inherits Rectangle {
             Icon { commands: root.icon; stroke: touch.has-hover || root.pressed-in ? Theme.ink : Theme.sub; }
         }
         if root.text != "": Label { text: root.text; color: touch.has-hover ? Theme.ink : Theme.sub; }
+        if root.opens: VerticalLayout {
+            alignment: center;
+            Icon { size: 13px; commands: "M6 9l6 6 6-6"; stroke: Theme.sub; }
+        }
     }
 }
 
@@ -227,5 +233,49 @@ export component Scroll inherits Rectangle {
                 }
             }
         }
+    }
+}
+
+// A field to find something in a list
+export component Search inherits Rectangle {
+    in property <string> hint;
+    in-out property <string> text <=> input.text;
+    callback edited();
+    callback accepted();
+    height: 30px;
+    min-width: 120px;
+    preferred-width: 210px;
+    max-width: 210px;
+    horizontal-stretch: 1;
+    border-radius: 6px;
+    background: Theme.field;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.check : Theme.button-edge;
+    animate border-color { duration: Theme.quick; }
+    TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+    Icon { x: 9px; size: 14px; stroke: Theme.sub; commands: "M21 21l-4.34-4.34 M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0Z"; }
+    if input.text == "": Label { x: 31px; width: parent.width - 40px; text: root.hint; color: Theme.dim; }
+    input := TextInput {
+        x: 31px;
+        width: parent.width - 31px - 26px;
+        height: parent.height;
+        vertical-alignment: center;
+        single-line: true;
+        color: Theme.ink;
+        selection-background-color: Theme.check;
+        selection-foreground-color: Theme.on-primary;
+        edited => { root.edited(); }
+        accepted => { root.accepted(); }
+        key-pressed(e) => {
+            if (e.text == Key.Escape && self.text != "") { self.text = ""; root.edited(); return accept; }
+            reject
+        }
+        accessible-label: root.hint;
+    }
+    if input.text != "": Rectangle {
+        x: parent.width - 26px;
+        width: 24px;
+        Icon { size: 13px; stroke: clear.has-hover ? Theme.ink : Theme.sub; commands: "M18 6L6 18 M6 6l12 12"; }
+        clear := TouchArea { clicked => { input.text = ""; root.edited(); input.focus(); } }
     }
 }
