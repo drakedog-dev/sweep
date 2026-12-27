@@ -15,6 +15,7 @@ use sweep_core::regclean::{Backup, Found};
 use sweep_core::services::{self, SERVICES};
 use sweep_core::settings::{self, Settings};
 use sweep_core::sys::Volume;
+use sweep_core::tuning::{self, Effects, Power};
 use sweep_core::uninstall::leftovers::{self, Gone, Traces};
 use sweep_core::uninstall::remove;
 use sweep_core::{Ctx, Job, Text, actions, apps, boot, pc, privacy, programs, regclean, restore_point, startup, sys};
@@ -99,6 +100,14 @@ impl Trace {
         };
         Self { name: g.name.clone(), items: g.items.iter().map(item).collect(), source: Some(g) }
     }
+}
+
+/// Speed settings of Windows.
+#[derive(Clone, Copy)]
+pub struct Speed {
+    pub effects: Effects,
+    pub power: Power,
+    pub memory: Memory,
 }
 
 /// Everything the overview says besides junk.
@@ -353,6 +362,9 @@ impl Pc {
                 Read::Builtin(apps::present(&reg, &ThisPc::new(ctx)).into_iter().map(|a| (a.id, a.opens)).collect())
             }
             Tab::System => Read::System(Box::new(pc::info(&reg))),
+            Tab::Speed => {
+                Read::Speed(Speed { effects: tuning::effects(&reg), power: tuning::power(&reg), memory: sys::memory() })
+            }
             Tab::Overview | Tab::Junk | Tab::Drives | Tab::Settings => return None,
         })
     }
@@ -466,6 +478,40 @@ impl Pc {
         failed
     }
 
+    pub fn set_effects(&self, to: Effects) -> std::io::Result<()> {
+        if let Self::This(_) = self {
+            return tuning::set_effects(&sys::registry(), to);
+        }
+        self.wait(200);
+        DEMO.lock().map(|mut d| d.speed.effects = to).map_err(|_| std::io::ErrorKind::Other.into())
+    }
+
+    pub fn set_power(&self, to: Power) -> std::io::Result<()> {
+        if let Self::This(_) = self {
+            return tuning::set_power(to);
+        }
+        self.wait(200);
+        DEMO.lock().map(|mut d| d.speed.power = to).map_err(|_| std::io::ErrorKind::Other.into())
+    }
+
+    /// Returns how much more is free now.
+    pub fn free_memory(&self) -> u64 {
+        if let Self::This(_) = self {
+            return tuning::free_memory();
+        }
+        self.wait(600);
+        1_720_000_000
+    }
+
+    /// Returns the drives that are done.
+    pub fn optimize_drives(&self) -> Vec<char> {
+        if let Self::This(ctx) = self {
+            return tuning::optimize_drives(ctx, &Job::silent());
+        }
+        self.wait(1500);
+        vec!['C', 'D']
+    }
+
     pub fn restore_registry(&self, session: &str) -> usize {
         let Self::This(ctx) = self else {
             self.wait(300);
@@ -521,6 +567,7 @@ struct Demo {
     registry: [usize; 4],
     gone: Vec<Trace>,
     builtin: Vec<(&'static str, Vec<String>)>,
+    speed: Speed,
 }
 
 const DEMO_REGISTRY: [usize; 4] = [64, 17, 4, 7];
@@ -562,6 +609,11 @@ static DEMO: std::sync::LazyLock<Mutex<Demo>> = std::sync::LazyLock::new(|| {
         ],
         services: (0..SERVICES.len()).map(|n| (n, !matches!(n, 7 | 8))).collect(),
         registry: DEMO_REGISTRY,
+        speed: Speed {
+            effects: Effects::Pretty,
+            power: Power::Balanced,
+            memory: Memory { total: 32 << 30, free: 21 << 30 },
+        },
         gone: vec![
             trace("Opera GX", 412, true),
             trace("Zoom Workplace", 186, true),
@@ -689,6 +741,7 @@ impl Demo {
             Tab::Gone => Read::Gone(self.gone.clone()),
             Tab::Builtin => Read::Builtin(self.builtin.clone()),
             Tab::System => Read::System(Box::new(demo_info())),
+            Tab::Speed => Read::Speed(self.speed),
             Tab::Overview | Tab::Junk | Tab::Drives | Tab::Settings => return None,
         })
     }

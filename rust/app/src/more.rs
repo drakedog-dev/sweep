@@ -2,13 +2,14 @@
 
 use sweep_core::apps;
 use sweep_core::pc::{Class, Info, profile};
+use sweep_core::tuning::{Effects, Power};
 use sweep_core::uninstall::leftovers::Kind;
 
 use crate::Row;
 use crate::icons;
-use crate::lists::row;
+use crate::lists::{refused, row, state, working_row};
 use crate::pages::{DIM, PLAIN, Pane, View, WARN, act, amount, cell, column, field, tool};
-use crate::pc::Trace;
+use crate::pc::{Speed, Trace};
 use crate::state::{App, Wish, list};
 use crate::words::Words;
 
@@ -21,6 +22,7 @@ pub struct More {
     pub builtin: Option<Vec<(&'static str, Vec<String>)>>,
     pub builtin_ticks: Vec<bool>,
     pub info: Option<Info>,
+    pub speed: Option<Speed>,
     /// The last removal of traces: its session and what it took.
     pub removed: Option<(String, u64, usize)>,
 }
@@ -95,6 +97,50 @@ impl App {
             text,
             w.t("Удалить", "Remove"),
         );
+    }
+
+    pub fn set_speed(&mut self, n: usize) {
+        let (w, Some(now)) = (self.words, self.more.speed) else { return };
+        self.chosen = n;
+        match n {
+            0 => {
+                let to = if now.effects == Effects::Fast { Effects::Balanced } else { Effects::Fast };
+                self.work(Some(n), move |pc| {
+                    pc.set_effects(to).err().map(|e| refused(w.0, &w.t("Визуальные эффекты", "Visual effects"), &e))
+                });
+            }
+            1 => {
+                let to = if now.power == Power::High { Power::Balanced } else { Power::High };
+                self.work(Some(n), move |pc| {
+                    pc.set_power(to).err().map(|e| refused(w.0, &w.t("Электропитание", "Power plan"), &e))
+                });
+            }
+            _ => {}
+        }
+    }
+
+    pub fn free_memory(&mut self) {
+        let w = self.words;
+        self.work(Some(2), move |pc| {
+            let more = pc.free_memory();
+            Some(if more > 1 << 20 {
+                w.t("Свободной памяти стало больше на ", "More free memory: ") + &w.size(more)
+            } else {
+                w.t("Лишней памяти программы не держат", "Programs hold no spare memory")
+            })
+        });
+    }
+
+    pub fn optimize_drives(&mut self) {
+        let w = self.words;
+        self.work(Some(3), move |pc| {
+            let done: Vec<String> = pc.optimize_drives().iter().map(|l| format!("{l}:")).collect();
+            Some(if done.is_empty() {
+                w.t("Windows не дала оптимизировать диски", "Windows did not optimise the drives")
+            } else {
+                w.t("Диски оптимизированы: ", "Drives optimised: ") + &w.list(&done)
+            })
+        });
     }
 
     fn ticked_apps(&self) -> Vec<&'static str> {
@@ -359,5 +405,63 @@ pub fn system_page(app: &App) -> View {
         .map(|(icon, name, value)| Row { icon: icon.into(), cells: list(vec![cell(value, PLAIN)]), ..row(name, -1) })
         .collect();
     v.copy = all.join("\r\n");
+    v
+}
+
+pub fn speed_page(app: &App) -> View {
+    let w = app.words;
+    let mut v = View {
+        title: w.t("Скорость", "Speed"),
+        columns: vec![column("", 0.0, false), column("", 130.0, true)],
+        columns_of_cells: 40,
+        flips: true,
+        chosen: Some(app.chosen),
+        ..View::default()
+    };
+    let Some(s) = app.more.speed else { return v };
+    v.number = w.size(s.memory.free);
+    v.say = w.t("памяти свободно", "of memory is free");
+    v.say_more = format!("{} {}", w.t("всего", "of"), w.size(s.memory.total));
+    let used = (s.memory.used_percent() as usize * 80).div_ceil(100);
+    // Column after column: what is in use, then what is free
+    v.cells = (0..80).map(|i| if (i % 40) * 2 + i / 40 < used { 1 } else { 0 }).collect();
+    let busy = working_row(app);
+    let working = |n: usize| busy == Some(n);
+    let flip = |n: usize, name: String, on: bool| Row {
+        busy: working(n),
+        cells: list(vec![state(w, on)]),
+        ..row(name, i32::from(on))
+    };
+    let once = |n: usize, name: String| Row {
+        cells: list(vec![cell(if working(n) { w.t("выполняется", "working") } else { String::new() }, DIM)]),
+        ..row(name, -1)
+    };
+    v.rows = vec![
+        flip(0, w.t("Меньше анимации и прозрачности", "Less animation and transparency"), s.effects == Effects::Fast),
+        flip(1, w.t("Электропитание на полную мощность", "Full power"), s.power == Power::High),
+        once(2, w.t("Освободить оперативную память", "Free the memory")),
+        once(3, w.t("Оптимизировать диски", "Optimise the drives")),
+    ];
+    let hints = [
+        w.t("Окна открываются без анимации, теней и прозрачности. На слабом компьютере это заметно, на мощном почти нет.",
+            "Windows open without animation, shadows and transparency. Noticeable on a modest PC, hardly on a fast one."),
+        w.t("Процессор не сбавляет частоту. Подходит для настольного компьютера, ноутбук будет быстрее разряжаться.",
+            "The processor does not slow down. For a desktop PC; a laptop's battery empties faster."),
+        w.t("Просит все программы отдать память, которую они держат про запас.", "Asks every program to give back the memory it keeps in reserve."),
+        w.t("TRIM для SSD, дефрагментация для жёсткого диска. То же раз в неделю делает сама Windows. Может занять несколько минут.",
+            "TRIM for an SSD, defragmentation for a hard disk. Windows does the same once a week. It may take a few minutes."),
+    ];
+    v.pane = hints.get(app.chosen).map(|text| Pane {
+        title: v.rows[app.chosen].name.to_string(),
+        text: text.clone(),
+        acts: match app.chosen {
+            _ if busy.is_some() => Vec::new(),
+            2 => vec![act("memory", w.t("Освободить", "Free"), false)],
+            3 => vec![act("optimize", w.t("Оптимизировать", "Optimise"), false)],
+            n if v.rows[n].flip == 1 => vec![act("flip", w.t("Выключить", "Switch off"), false)],
+            _ => vec![act("flip", w.t("Включить", "Switch on"), false)],
+        },
+        ..Pane::default()
+    });
     v
 }
