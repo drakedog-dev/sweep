@@ -2,10 +2,11 @@ use std::io;
 use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::UI::Shell::{
-    SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND, SHEmptyRecycleBinW, SHQUERYRBINFO, SHQueryRecycleBinW,
+    SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND, SHEmptyRecycleBinW, SHGetPathFromIDListW, SHQUERYRBINFO,
+    SHQueryRecycleBinW,
 };
 
-use super::wide;
+use super::{narrow, wide};
 use crate::sys::{BinInfo, run_hidden};
 
 fn root(drive: Option<char>) -> Option<Vec<u16>> {
@@ -39,4 +40,25 @@ pub fn empty_recycle_bin(drive: Option<char>) -> io::Result<()> {
 pub fn refresh_desktop() {
     // Not an official call, but the one every tool uses; without it the change comes with the next sign-in
     let _ = run_hidden("rundll32.exe", &["user32.dll,UpdatePerUserSystemParameters", "1", "True"]);
+}
+
+/// `None` when the list is damaged or names something that is not a file.
+pub fn path_of_items(list: &[u8]) -> Option<String> {
+    // Every item starts with its length, and a length of zero ends the list. Windows trusts the lengths, so they are
+    // checked here: a damaged shortcut must not make it read past the end
+    let mut at = 0;
+    loop {
+        let len = usize::from(u16::from_le_bytes(list.get(at..at + 2)?.try_into().ok()?));
+        if len == 0 {
+            break;
+        }
+        if len < 2 {
+            return None;
+        }
+        at += len;
+    }
+    let mut path = vec![0u16; 1024]; // the call writes up to 260 characters
+    // SAFETY: the list was checked to end inside its buffer, the path has more room than the call may use
+    let done = unsafe { SHGetPathFromIDListW(list.as_ptr().cast(), path.as_mut_ptr()) };
+    Some(narrow(&path)).filter(|p| done != 0 && !p.is_empty())
 }

@@ -14,6 +14,7 @@ regex-lite = "0.1.9"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+sha2 = "0.11.3"
 tempfile = "3"
 windows = "0.101.0"
 windows-sys = "0.101.0"

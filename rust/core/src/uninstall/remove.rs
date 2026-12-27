@@ -195,7 +195,7 @@ mod tests {
         let xml = format!("<Task><Command>{home}/a.exe</Command></Task>");
         pc.host = FakeHost::default().with_service("FooSvc", StartType::Manual).with_task(r"\Foo", &xml);
 
-        let found = leftovers::of(&pc.ctx, &pc.reg, &pc.host, &foo, &[]);
+        let found = leftovers::of(&pc.ctx, &pc.reg, &pc.traces(), &foo, &[]);
         assert_eq!(found.len(), 7, "{found:?}");
         let s = quarantine::new_session(&pc.ctx);
         let done = remove(&pc.ctx, &pc.reg, &pc.host, &found, "Foo Player 1.0", &s, &Job::silent());
@@ -204,7 +204,7 @@ mod tests {
         assert!(!pc.temp.path().join("Program Files").join("Maker").exists(), "the empty folder of the publisher too");
         assert!(pc.reg.value(run, "Other").is_some() && pc.reg.value(run, "Foo Player").is_none());
         assert!(pc.host.tasks().is_empty() && pc.host.start_type("FooSvc").is_none());
-        let left = leftovers::of(&pc.ctx, &pc.reg, &pc.host, &foo, &[]);
+        let left = leftovers::of(&pc.ctx, &pc.reg, &pc.traces(), &foo, &[]);
         assert!(left.iter().all(|l| l.kind == Kind::Service), "only Windows clears that key: {left:?}");
 
         assert_eq!(quarantine::restore(&pc.ctx, &s).unwrap().items, 2);
@@ -220,7 +220,7 @@ mod tests {
         pc.reg.lock(key);
         let program = pc.installed("Stubborn", "", "");
         pc.reg.delete_key(&program.key).unwrap();
-        let found = leftovers::of(&pc.ctx, &pc.reg, &pc.host, &program, &[]);
+        let found = leftovers::of(&pc.ctx, &pc.reg, &pc.traces(), &program, &[]);
         let s = quarantine::new_session(&pc.ctx);
         let done = remove(&pc.ctx, &pc.reg, &pc.host, &found, "Stubborn", &s, &Job::silent());
         assert_eq!((done.items, done.failed.len()), (1, 0));
@@ -247,7 +247,7 @@ mod tests {
         let key = r"HKCU\Software\Careful";
         pc.reg.set(key, "a", &value("b")).unwrap();
         let program = pc.installed("Careful", "", "");
-        let found = leftovers::of(&pc.ctx, &pc.reg, &pc.host, &program, &[]);
+        let found = leftovers::of(&pc.ctx, &pc.reg, &pc.traces(), &program, &[]);
         fs::remove_dir(&pc.ctx.dirs.reg_backup).unwrap();
         let s = quarantine::new_session(&pc.ctx);
         let done = remove(&pc.ctx, &pc.reg, &pc.host, &found, "", &s, &Job::silent());
