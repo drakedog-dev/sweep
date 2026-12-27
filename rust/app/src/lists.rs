@@ -12,8 +12,8 @@ use sweep_core::services::SERVICES;
 use sweep_core::sys;
 
 use crate::pages::{DIM, PLAIN, Pane, View, act, amount, cell, column, day, field, pair, tool};
-use crate::pc::{StartItem, Trace};
-use crate::state::{App, Tab, Wish, later, list};
+use crate::pc::{Speed, StartItem, Trace};
+use crate::state::{App, Busy, Tab, Wish, later, list};
 use crate::words::{Lang, Text, Words};
 use crate::{Cell, Mark, Row, Run, icons, more};
 
@@ -34,6 +34,7 @@ pub enum Read {
     /// Built-in apps and what each of them opens.
     Builtin(Vec<(&'static str, Vec<String>)>),
     System(Box<Info>),
+    Speed(Speed),
 }
 
 /// Everything these pages know.
@@ -129,12 +130,15 @@ impl App {
             Read::Gone(v) => self.more.take_gone(v),
             Read::Builtin(v) => self.more.take_builtin(v),
             Read::System(v) => self.more.info = Some(*v),
+            Read::Speed(v) => self.more.speed = Some(v),
         }
     }
 
     /// Do something slow for this page, then read it again. `work` returns what to say about it, if anything.
     pub fn work(&mut self, row: Option<usize>, work: impl FnOnce(&crate::pc::Pc) -> Option<String> + Send + 'static) {
-        if self.lists.working.is_some() || self.busy.is_some() {
+        // Looking through a slow drive takes minutes and gets in nobody's way
+        let moving = matches!(self.busy, Some(Busy::Cleaning { .. } | Busy::Finishing(..)));
+        if self.lists.working.is_some() || moving {
             return;
         }
         let (pc, tab) = (self.pc.clone(), self.tab);
@@ -164,6 +168,7 @@ impl App {
         let w = self.words;
         match self.tab {
             Tab::Settings => self.set(row),
+            Tab::Speed => self.set_speed(row),
             Tab::Privacy => {
                 let Some(Some(n)) = privacy_rows().get(row).copied() else { return };
                 let Some(off) = self.lists.privacy.as_ref().and_then(|p| p.get(n)).copied() else { return };
@@ -267,6 +272,8 @@ impl App {
             }
             "language" => self.set(0),
             "gone-clean" => self.remove_traces(),
+            "memory" => self.free_memory(),
+            "optimize" => self.optimize_drives(),
             "gone-back" => self.return_traces(),
             "apps-remove" => self.ask_to_remove_apps(),
             "copy" => {
@@ -379,7 +386,7 @@ impl App {
     }
 }
 
-fn refused(lang: Lang, name: &str, e: &std::io::Error) -> String {
+pub fn refused(lang: Lang, name: &str, e: &std::io::Error) -> String {
     let admin = !sys::is_admin() && cfg!(windows);
     match lang {
         Lang::Ru if admin => format!("Чтобы изменить «{name}», запустите Sweep от имени администратора"),
@@ -408,6 +415,7 @@ pub fn view(app: &App) -> View {
         Tab::Gone => more::gone_page(app),
         Tab::Builtin => more::builtin_page(app),
         Tab::System => more::system_page(app),
+        Tab::Speed => more::speed_page(app),
         Tab::Registry => registry_page(app),
         Tab::History => history_page(app),
         Tab::Quarantine => quarantine_page(app),
@@ -429,7 +437,7 @@ pub fn row(name: String, flip: i32) -> Row {
     Row { tick: -1, flip, name: name.into(), ..Row::default() }
 }
 
-fn state(w: Words, on: bool) -> Cell {
+pub fn state(w: Words, on: bool) -> Cell {
     if on { cell(w.t("включено", "on"), PLAIN) } else { cell(w.t("отключено", "off"), DIM) }
 }
 
@@ -438,7 +446,7 @@ fn lights(on: impl Iterator<Item = bool>, off_kind: i32, chosen: Option<usize>) 
     on.enumerate().map(|(n, on)| if !on { off_kind } else { 1 + i32::from(chosen == Some(n)) }).collect()
 }
 
-fn working_row(app: &App) -> Option<usize> {
+pub fn working_row(app: &App) -> Option<usize> {
     app.lists.working.filter(|(tab, _)| *tab == app.tab).and_then(|(_, row)| row)
 }
 
@@ -675,9 +683,9 @@ fn boot_page(app: &App) -> View {
     };
     v.number = seconds(last);
     v.say = match report.verdict() {
-        Some(Verdict::Fast) => w.t("Windows загружается быстро", "Windows starts fast"),
+        Some(Verdict::Fast) => w.t("быстрый запуск", "a fast start"),
         Some(Verdict::Fair) => w.t("запуск можно ускорить", "the start could be faster"),
-        _ => w.t("Windows загружается медленно", "Windows starts slowly"),
+        _ => w.t("медленный запуск", "a slow start"),
     };
     let (less, more) = (average - last, last - average);
     v.say_more = if less >= 1.0 {
