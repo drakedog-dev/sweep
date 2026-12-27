@@ -67,8 +67,10 @@ designer's mock-up. Details in `rust/README.md`.
   any system, calls to Windows live only in `rust/core/src/win/`.
 - Data folder `%ProgramData%\Sweep Beta`, never `Sweep`. The formats of the quarantine manifest, `.reg` backup names and
   `history.json` are those of 1.x, so 2.0 can take them over.
-- Ported: junk, quarantine, registry, drives, history, installed programs, winget updates and installs. Still in Python only:
-  privacy, services, startup, boot, Guard, uninstaller, built-in apps, system info, Sweep's own update, the interface texts.
+- Everything 1.x does is ported; still in Python only: the interface itself and its texts (`i18n.py`). New in 2.0:
+  `uninstall::leftovers::of_gone` (traces of programs that are long gone), `uninstall::run_all` (several programs at once),
+  `quarantine::free_now` (free the space of one cleaning at once). `actions.rs` holds what one click does in several steps.
+- Services, scheduled tasks and built-in apps go through the `Host` trait (`ThisPc` on a real PC, `FakeHost` in tests).
 - Checks: `cargo test`, `cargo clippy --all-targets -- -D warnings`, and for the Windows code on Linux
   `cargo clippy -p sweep-core --all-targets --features wincheck -- -D warnings`.
 - CI (`rust.yml`, only this branch) runs on real Windows and compares every scan with 1.x (`rust/tools/compare.py`). Reports:
