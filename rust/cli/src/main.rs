@@ -92,7 +92,7 @@ fn answer(ctx: &Ctx, args: &[&str]) -> Option<Value> {
         ["sessions"] => json!({ "quarantine": quarantine::sessions(ctx), "registry": regclean::backups(ctx) }),
         ["programs"] => {
             let reg = sys::registry();
-            json!({ "programs": programs::installed(&reg), "store": programs::store_apps(&reg), "seconds": took() })
+            json!({ "programs": programs::installed(&reg), "store": programs::store_apps(sys::store_packages()), "seconds": took() })
         }
         ["updates"] => {
             let Some(w) = Winget::find(ctx) else { return Some(json!({ "error": "no winget" })) };

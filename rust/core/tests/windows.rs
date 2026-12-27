@@ -418,24 +418,17 @@ fn the_log_is_readable() {
 
 #[test]
 fn store_apps_are_those_windows_lists() {
-    let r = sys::registry();
-    let mine: Vec<String> = programs::store_apps(&r).into_iter().map(|a| a.name).collect();
+    let list = |text: String| -> Vec<String> {
+        let mut names: Vec<String> = text.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+        names.sort();
+        names.dedup();
+        names
+    };
     let theirs =
-        powershell("Get-AppxPackage | ? { -not $_.IsFramework -and $_.InstallLocation } | % { $_.PackageFullName }");
-    let theirs: Vec<&str> = theirs.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-    println!("{} here, {} there", mine.len(), theirs.len());
-    let missing: Vec<&&str> = theirs.iter().filter(|f| !mine.iter().any(|m| f.starts_with(&format!("{m}_")))).collect();
-    let root =
-        r"HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
-    for full in &missing {
-        let name = full.split('_').next().unwrap();
-        let like: Vec<String> = r.subkeys(root).into_iter().filter(|k| k.starts_with(name)).collect();
-        let folder = r.value(&format!(r"{root}\{full}"), "PackageRootFolder");
-        let manifest = folder
-            .as_ref()
-            .and_then(Value::text)
-            .map(|f| fs::read(Path::new(f).join("AppxManifest.xml")).map(|b| b.len()));
-        println!("missing {full}: keys {like:?}, folder {folder:?}, manifest {manifest:?}");
-    }
-    assert!(missing.is_empty(), "{missing:?}");
+        list(powershell("Get-AppxPackage | ? { -not $_.IsFramework -and $_.InstallLocation } | % { $_.Name }"));
+    let apps = programs::store_apps(sys::store_packages());
+    let mut mine: Vec<String> = apps.iter().map(|a| a.name.clone()).collect();
+    mine.sort();
+    println!("{} apps, {} with a logo", apps.len(), apps.iter().filter(|a| a.icon.is_some()).count());
+    assert_eq!(mine, theirs);
 }

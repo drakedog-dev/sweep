@@ -116,32 +116,21 @@ pub struct StoreApp {
     pub icon: Option<PathBuf>,
 }
 
-const PACKAGES: &str =
-    r"HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
-
-/// The user's apps from Microsoft Store and other MSIX packages. Libraries that apps share are left out.
-pub fn store_apps(reg: &impl Registry) -> Vec<StoreApp> {
-    let mut out: Vec<StoreApp> = Vec::new();
-    for full in reg.subkeys(PACKAGES) {
-        // Name_Version_Architecture_ResourceId_Publisher; language and scale packs have a resource id
-        let parts: Vec<&str> = full.split('_').collect();
-        let [name, _, _, resource, _] = parts.as_slice() else { continue };
-        if !resource.is_empty() && *resource != "neutral" {
-            continue;
-        }
-        let folder = reg.value(&format!(r"{PACKAGES}\{full}"), "PackageRootFolder");
-        let Some(folder) = folder.as_ref().and_then(Value::text).map(PathBuf::from) else { continue };
-        let Ok(manifest) = fs::read(folder.join("AppxManifest.xml")).map(|b| sys::decode_text(&b)) else { continue };
-        if manifest.contains("<Framework>true</Framework>") {
-            continue;
-        }
-        let between = |a: &str, b: &str| {
-            manifest.split_once(a).and_then(|(_, rest)| rest.split_once(b)).map(|(found, _)| found.trim().to_string())
-        };
-        let logos = [between("Square44x44Logo=\"", "\""), between("<Logo>", "</Logo>")];
-        let icon = logos.into_iter().flatten().find_map(|logo| logo_file(&folder, &logo));
-        out.push(StoreApp { name: name.to_string(), folder, icon });
-    }
+/// The apps in `packages` (from [`sys::store_packages`]) with their logos, by name.
+pub fn store_apps(packages: Vec<(String, PathBuf)>) -> Vec<StoreApp> {
+    let mut out: Vec<StoreApp> = packages
+        .into_iter()
+        .map(|(name, folder)| {
+            let manifest = fs::read(folder.join("AppxManifest.xml")).map(|b| sys::decode_text(&b)).unwrap_or_default();
+            let between = |a: &str, b: &str| {
+                let found = manifest.split_once(a).and_then(|(_, rest)| rest.split_once(b));
+                found.map(|(found, _)| found.trim().to_string())
+            };
+            let logos = [between("Square44x44Logo=\"", "\""), between("<Logo>", "</Logo>")];
+            let icon = logos.into_iter().flatten().find_map(|logo| logo_file(&folder, &logo));
+            StoreApp { name, folder, icon }
+        })
+        .collect();
     out.sort_by(|a, b| a.name.cmp(&b.name));
     out.dedup_by(|a, b| a.name == b.name);
     out
@@ -240,22 +229,11 @@ mod tests {
         ] {
             fs::write(app.join("Assets").join(f), "").unwrap();
         }
-        let library = t.path().join("Library");
-        fs::create_dir_all(&library).unwrap();
-        fs::write(library.join("AppxManifest.xml"), "<Framework>true</Framework>").unwrap();
-        let r = MemoryRegistry::default();
-        for (full, folder) in [
-            ("SpotifyAB.SpotifyMusic_1.2.3.0_x64__zpdnekdrzrea0", &app),
-            ("SpotifyAB.SpotifyMusic_1.2.3.0_neutral_split.scale-100_zpdnekdrzrea0", &app),
-            ("Microsoft.VCLibs.140.00_14.0.1_x64__8wekyb3d8bbwe", &library),
-            ("Gone_1.0.0.0_x64__8wekyb3d8bbwe", &t.path().join("nowhere")),
-        ] {
-            r.set(&format!(r"{PACKAGES}\{full}"), "PackageRootFolder", &Value::Text(folder.display().to_string()))
-                .unwrap();
-        }
-        let got = store_apps(&r);
-        assert_eq!(got.len(), 1);
-        assert_eq!(got[0].name, "SpotifyAB.SpotifyMusic");
-        assert!(got[0].icon.as_ref().unwrap().ends_with("Small.targetsize-48_altform-unplated.png"));
+        let list = [("SpotifyAB.SpotifyMusic", app.clone()), ("Gone", t.path().join("nowhere"))];
+        let got = store_apps(list.into_iter().map(|(n, f)| (n.to_string(), f)).collect());
+        assert_eq!(got.len(), 2);
+        assert!(got[0].name == "Gone" && got[0].icon.is_none());
+        assert_eq!(got[1].name, "SpotifyAB.SpotifyMusic");
+        assert!(got[1].icon.as_ref().unwrap().ends_with("Small.targetsize-48_altform-unplated.png"));
     }
 }

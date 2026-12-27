@@ -90,7 +90,7 @@ impl Around {
     pub fn this_pc(reg: &impl crate::registry::Registry) -> Self {
         Self {
             programs: crate::programs::installed(reg),
-            store_apps: crate::programs::store_apps(reg),
+            store_apps: crate::programs::store_apps(crate::sys::store_packages()),
             running: crate::sys::process_paths(),
         }
     }
