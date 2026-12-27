@@ -34,21 +34,26 @@ pub fn work_area() -> Option<([f32; 4], f32)> {
 }
 
 /// Round corners on Windows 11 and no line of Windows' own around the window. Windows 10 ignores both.
+/// The top row of pixels belongs to Windows (that is what the shadow costs), so it gets the colour of the page.
 pub fn dress(window: &Window, light: bool) {
     #[cfg(windows)]
     {
         use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        use slint::winit_030::winit::window::Theme;
         use windows::Win32::Foundation::HWND;
         use windows::Win32::Graphics::Dwm::{
-            DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
-            DWMWCP_ROUND, DwmSetWindowAttribute,
+            DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_COLOR_NONE, DWMWA_USE_IMMERSIVE_DARK_MODE,
+            DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
         };
+        // Otherwise winit goes back to the look of Windows whenever some setting changes, an installed program is enough
+        window.set_theme(Some(if light { Theme::Light } else { Theme::Dark }));
         let Ok(RawWindowHandle::Win32(h)) = window.window_handle().map(|h| h.as_raw()) else { return };
         let hwnd = HWND(h.hwnd.get() as *mut _);
         for (what, value) in [
             (DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND.0 as u32),
             (DWMWA_USE_IMMERSIVE_DARK_MODE, u32::from(!light)),
             (DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE),
+            (DWMWA_CAPTION_COLOR, if light { 0x00FA_FAFA } else { 0x0014_1212 }),
         ] {
             // SAFETY: the window is alive, and every one of these attributes is four bytes long
             let _ = unsafe { DwmSetWindowAttribute(hwnd, what, (&raw const value).cast(), 4) };

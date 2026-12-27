@@ -175,7 +175,9 @@ def programs(hwnd: int, log: Path) -> None:
         shot("real-not-installed")
         return
     time.sleep(3)
-    shot("real-installed")
+    left, top, *_ = rect(hwnd)
+    line = shot("real-installed").getpixel((left + 700, top))
+    check("Windows draws no bright line over the window", max(line[:3]) < 90, str(line))
     press(hwnd, -90, 159, 8)                                 # Done
 
     press(hwnd, 100, 356, 4)                                 # Installed
