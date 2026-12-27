@@ -13,7 +13,7 @@ Maintainer: Alex (Drakedog), GitHub `drakedog-dev`. Version 1.x (Python, PySide6
 
 - Nothing happens without the user's click; everything is reversible (quarantine, `.reg` backups, restore point before big changes).
 - Projects and documents are never junk, wherever they lie: `core/src/work.rs` knows them, and every new rule that may take
-  a whole folder asks it. The maintainer lost sight of his own project once (2.0.0) and called this the dangerous part.
+  a whole folder asks it.
 - No telemetry. A new network connection must be described in `PRIVACY.md` and in the first question of the window
   (`ask_for_terms` in `app/src/state.rs`), and `TERMS` there is raised so users are asked again.
 - Never touch Windows activation or licensing.
