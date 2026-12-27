@@ -2,6 +2,15 @@
 
 All notable changes to Sweep. The newest version is at the top; the release notes on GitHub and the ones inside Sweep are made from this file. Versions up to 1.0.31 were written in Python, their code is in the branch [`1.x`](https://github.com/drakedog-dev/sweep/tree/1.x).
 
+## 2.0.1
+- Choose the drives: boxes on the Drives page say where forgotten files are looked for. A drive can be left out or added at any moment, also during a check, and Sweep remembers it. The Overview counts only the chosen ones
+- Registry: startup entries and App Paths are checked the way Windows reads them. A path with ".com" inside the name of a folder, or with spaces and without quotes, could be taken for a removed program. If 2.0.0 took away such an entry, the Quarantine page has the copy under Registry backups
+- Registry: 32-bit programs are checked too, and two new safe groups: compatibility marks and counters of shared libraries for files that no longer exist. The pane shows what was found with its folder
+- Files on drives: .dmp files are offered only when they really are crash dumps (databases use the same ending), .chk files only when a disk check made them, and unfinished downloads only after a week
+- While Windows makes a restore point, which takes up to a minute, the page says so instead of seeming to do nothing
+- When no file could be cleaned, the Overview tells why (files in use, no room for quarantine) instead of "Freed 0 B". A cleaning that was stopped leaves the rest in the list
+- Settings changed during a long task are kept
+
 ## 2.0.0
 Sweep is written anew in Rust, with a new look. It installs over 1.x and keeps your settings, quarantine, history and schedule.
 
