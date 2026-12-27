@@ -7,7 +7,7 @@ pub fn attributes(a: WindowAttributes) -> WindowAttributes {
     #[cfg(windows)]
     {
         use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
-        a.with_undecorated_shadow(true)
+        a.with_undecorated_shadow(true).with_class_name("SweepWindow")
     }
     #[cfg(not(windows))]
     a
@@ -63,4 +63,34 @@ pub fn complain(text: &str) {
     }
     #[cfg(not(windows))]
     eprintln!("{text}");
+}
+
+/// Sweep is open already: its window comes to the front, and this start is over. Two copies would clean the same files
+/// and overwrite each other's settings.
+pub fn is_open_already() -> bool {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
+        use windows::Win32::System::Threading::CreateMutexW;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            FindWindowW, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindow,
+        };
+        use windows::core::{PCWSTR, w};
+        // SAFETY: the names are constants; the mutex is kept until the process ends, which is what it is for
+        unsafe {
+            let first = CreateMutexW(None, false, w!("Local\\Sweep Beta window"));
+            if first.is_err() || GetLastError() != ERROR_ALREADY_EXISTS {
+                return false;
+            }
+            if let Ok(window) = FindWindowW(w!("SweepWindow"), PCWSTR::null()) {
+                if IsIconic(window).as_bool() {
+                    let _ = ShowWindow(window, SW_RESTORE);
+                }
+                let _ = SetForegroundWindow(window);
+            }
+            true
+        }
+    }
+    #[cfg(not(windows))]
+    false
 }

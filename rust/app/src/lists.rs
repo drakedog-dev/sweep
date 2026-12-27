@@ -59,6 +59,12 @@ pub struct Lists {
     pub cleaned: Option<(String, usize)>,
 }
 
+impl Lists {
+    pub fn is_working(&self) -> bool {
+        self.working.is_some()
+    }
+}
+
 /// The rows of the tracking page: the name of a group, then its items.
 pub fn privacy_rows() -> Vec<Option<usize>> {
     let mut rows = Vec::new();

@@ -130,6 +130,8 @@ pub struct App {
     pub cells: Rc<VecModel<i32>>,
     timer: slint::Timer,
     monitor: Monitor,
+    /// The window is closed and only waits for work that must not be cut in half.
+    leaving: bool,
 }
 
 thread_local! {
@@ -187,13 +189,36 @@ impl App {
             cells: Rc::new(VecModel::default()),
             timer: slint::Timer::default(),
             monitor: Monitor::default(),
+            leaving: false,
             pc,
         };
         ui.global::<Page>().set_cells(ModelRc::from(Rc::clone(&app.cells)));
         APP.with(|a| *a.borrow_mut() = Some(app));
     }
 
+    /// Close Sweep. Files on their way to quarantine or back get there first: cleaning stops after the file at hand.
+    pub fn leave(&mut self) {
+        self.leaving = true;
+        match &self.busy {
+            Some(Busy::Cleaning { job, .. }) => job.cancel(),
+            Some(Busy::Finishing(..)) => {}
+            _ if self.lists.is_working() => {}
+            _ => {
+                let _ = slint::quit_event_loop();
+                return;
+            }
+        }
+        if let Some(ui) = self.ui.upgrade() {
+            let _ = ui.hide();
+        }
+    }
+
     pub fn show(&mut self) {
+        // Every piece of work ends with this
+        if self.leaving {
+            self.leave();
+            return;
+        }
         if let Some(ui) = self.ui.upgrade() {
             pages::show(self, &ui);
         }
