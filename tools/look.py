@@ -232,6 +232,7 @@ def files(hwnd: int, log: Path) -> None:
     shot("real-files-kept")
     found = kept()
     check("a file is on the list of what is never touched", len(found) == 1 and Path(found[0]).exists(), str(found))
+    check("and its path is the long one", "~" not in "".join(found), str(found))
     press(hwnd, 309, 88, 1)                                  # Back
     shot("real-files-back")
     press(hwnd, 100, 768, 1)                                 # Settings
@@ -246,7 +247,9 @@ def files(hwnd: int, log: Path) -> None:
     press(hwnd, -90, 159, 4)                                 # Add a folder: the dialog of Windows
     shot("real-dialog")
     write(str(folder))
-    keys(0x0D)
+    keys(0x0D)                                               # goes there
+    time.sleep(1.5)
+    keys(0x0D)                                               # and chooses it
     time.sleep(2)
     shot("real-dialog-answered")
     check("a folder chosen in the dialog of Windows is on the list", kept() == [str(folder)], str(kept()))

@@ -26,7 +26,8 @@ pub struct Env {
 
 impl Env {
     pub fn from_system() -> Self {
-        let var = |name: &str| std::env::var_os(name).map(PathBuf::from).unwrap_or_default();
+        // TEMP often comes in the short form, `C:\Users\ANNSMI~1\...`
+        let var = |name: &str| std::env::var_os(name).map(|p| crate::sys::long_path(p.into())).unwrap_or_default();
         Self {
             local_app_data: var("LOCALAPPDATA"),
             app_data: var("APPDATA"),

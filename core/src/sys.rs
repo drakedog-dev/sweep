@@ -159,6 +159,8 @@ per_system! {
     pub fn personal_folders() -> Vec<PathBuf> = crate::win::shell::personal_folders, else Vec::new();
     /// The dialog of Windows for choosing a folder. It needs a thread of its own. `None` when it was closed.
     pub fn choose_folder(title: &str) -> Option<PathBuf> = crate::win::dialog::choose_folder, else { let _ = title; None };
+    /// A path without short names such as `ANNSMI~1`.
+    pub fn long_path(path: PathBuf) -> PathBuf = crate::win::long_path, else path;
     /// `%SystemRoot%\x` with the variables filled in.
     pub fn expand_vars(text: &str) -> String = crate::win::expand_vars, else text.to_string();
 }

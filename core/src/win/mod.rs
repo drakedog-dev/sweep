@@ -17,6 +17,7 @@ pub mod shell;
 
 use std::ffi::OsStr;
 use std::io;
+use std::path::PathBuf;
 use std::ptr::null_mut;
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
@@ -24,6 +25,7 @@ use windows_sys::Win32::Globalization::{
     CP_ACP, GetLocaleInfoEx, GetUserDefaultUILanguage, LOCALE_IDEFAULTANSICODEPAGE, LOCALE_NAME_SYSTEM_DEFAULT,
     LOCALE_RETURN_NUMBER, MultiByteToWideChar,
 };
+use windows_sys::Win32::Storage::FileSystem::GetLongPathNameW;
 use windows_sys::Win32::System::Environment::ExpandEnvironmentStringsW;
 use windows_sys::Win32::System::RemoteDesktop::{
     WTS_CURRENT_SESSION, WTSDomainName, WTSFreeMemory, WTSQuerySessionInformationW, WTSUserName,
@@ -107,6 +109,16 @@ pub fn expand_vars(text: &str) -> String {
         }
         buf.resize(n, 0);
     }
+}
+
+/// `C:\Users\ANNSMI~1\Temp` in full. Windows gives some folders in the short form, and the same folder must not have
+/// two names. What does not exist stays as it is.
+pub fn long_path(path: PathBuf) -> PathBuf {
+    let name = wide(&path);
+    let mut out = [0u16; 1024];
+    // SAFETY: `name` ends with a zero, `out` is as long as said
+    let len = unsafe { GetLongPathNameW(name.as_ptr(), out.as_mut_ptr(), out.len() as u32) } as usize;
+    if len == 0 || len >= out.len() { path } else { narrow(&out[..len]).into() }
 }
 
 pub fn ui_language() -> u16 {

@@ -19,6 +19,7 @@ See every file before it goes, take back a single one, and tell Sweep what it mu
 ### Fixed
 - "Skip this one", pressed at the last moment, could skip the next program as well
 - A shortcut to a program in Downloads could be named after the folder of the user in the list of leftovers
+- On some PCs Windows names the Temp folder in a short form (`ANNSMI~1`), and Sweep took it for another folder than the full one
 - The installer of an update stayed on the drive after its work was done
 - Settings changed while Windows makes a restore point are kept
 
