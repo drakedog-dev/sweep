@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use sweep_core::host::{Host, OwnTask, StartType, ThisPc};
 use sweep_core::registry::{Registry, Value};
+use sweep_core::uninstall::watch::Control;
 use sweep_core::uninstall::{self, leftovers, remove};
 use sweep_core::{
     Ctx, Env, Job, apps, boot, guard, pc, privacy, programs, quarantine, regclean, services, shortcut, startup, sys,
@@ -264,6 +265,75 @@ fn shortcuts_to_folders_of_the_user_are_no_traces() {
     links.iter().chain([&dead]).for_each(|f| fs::remove_file(f).unwrap());
 }
 
+/// Not a test: the program below starts this one from its own folder, and it does nothing for ever.
+#[test]
+#[ignore = "started by another test"]
+fn hangs() {
+    std::thread::sleep(Duration::from_secs(900));
+}
+
+#[test]
+fn a_program_that_hangs_together_with_its_uninstaller() {
+    if !may_change_the_system("a_program_that_hangs") {
+        return;
+    }
+    let (_t, c) = real();
+    let (r, h) = (sys::registry(), ThisPc::new(&c));
+    let home = PathBuf::from(r"C:\Program Files\SweepRustHang");
+    fs::create_dir_all(home.join("bin")).unwrap();
+    for name in ["app.exe", r"bin\remove.exe"] {
+        fs::copy(std::env::current_exe().unwrap(), home.join(name)).unwrap();
+    }
+    let entry = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\SweepRustHang";
+    let command = r#""C:\Program Files\SweepRustHang\bin\remove.exe" --exact hangs --ignored"#;
+    for (name, value) in [("DisplayName", "SweepRustHang 3.1"), ("UninstallString", command)] {
+        r.set(entry, name, &text(value)).unwrap();
+    }
+    let program = programs::installed(&r).into_iter().find(|p| p.name.starts_with("SweepRustHang")).expect("listed");
+    assert_eq!(PathBuf::from(&program.location), home, "its folder is known, though it does not name it");
+    let mut app = Command::new(home.join("app.exe")).args(["--exact", "hangs", "--ignored"]).spawn().unwrap();
+    std::thread::sleep(Duration::from_secs(1));
+    let is_there = |name: &str| uninstall::running(&c.env, &program).iter().any(|p| p.name == name);
+    assert!(is_there("app.exe"));
+
+    // The user does not want to wait for the uninstaller
+    let control = Control::default();
+    let began = std::time::Instant::now();
+    let ended = std::thread::scope(|s| {
+        s.spawn(|| {
+            std::thread::sleep(Duration::from_secs(3));
+            assert!(is_there("remove.exe") && !control.is_stuck());
+            control.end();
+        });
+        uninstall::run(&c, &r, &program, false, &Job::silent(), &control, &|| ()).unwrap()
+    });
+    println!("{ended:?} after {:?}", began.elapsed());
+    assert!(ended.by_force && ended.still_listed && began.elapsed() < Duration::from_secs(20));
+    assert!(!is_there("remove.exe") && is_there("app.exe"), "only the uninstaller is ended");
+
+    // Without a window Sweep notices by itself that nothing goes on
+    let news = std::sync::atomic::AtomicUsize::new(0);
+    let count = || drop(news.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    let ended = uninstall::run(&c, &r, &program, true, &Job::silent(), &control, &count).unwrap();
+    println!("{ended:?} after {:?}", began.elapsed());
+    assert!(ended.by_force && news.load(std::sync::atomic::Ordering::Relaxed) == 1 && !is_there("remove.exe"));
+
+    // And the program goes without its uninstaller, with everything it has
+    assert_eq!(uninstall::close_by_force(&c, &r, &h, &program), Vec::<String>::new());
+    assert!(app.wait().is_ok() && !is_there("app.exe"));
+    let found = leftovers::of(&c, &r, &leftovers::Traces::read(&r, &h), &program, &programs::installed(&r));
+    println!("{found:?}\n{}", fs::read_to_string(c.dirs.root.join("log.txt")).unwrap_or_default());
+    assert!(found.len() == 2 && found.iter().all(leftovers::Leftover::is_exact));
+    let s = quarantine::new_session(&c);
+    let done = remove::remove(&c, &r, &h, &found, &program.name, &s, &Job::silent());
+    assert_eq!((done.items, done.failed.len()), (2, 0), "{done:?}");
+    assert!(!home.exists() && !r.key_exists(entry));
+    assert_eq!(quarantine::restore(&c, &s).unwrap().items, 1, "even a program removed by force comes back");
+    assert!(home.join("app.exe").exists() && regclean::restore(&c, &s, &r) == 1 && r.key_exists(entry));
+    fs::remove_dir_all(&home).unwrap();
+    r.delete_key(entry).unwrap();
+}
+
 #[test]
 fn scheduled_tasks() {
     let (t, c) = real();
@@ -478,7 +548,7 @@ fn a_stubborn_program_is_removed_whole() {
 
     let find = || programs::installed(&r).into_iter().find(|p| p.name.starts_with("SweepRustApp"));
     let program = find().expect("listed");
-    let ended = uninstall::run(&c, &r, &program, false, &Job::silent()).unwrap();
+    let ended = uninstall::run(&c, &r, &program, false, &Job::silent(), &Control::default(), &|| ()).unwrap();
     assert_eq!((ended.code, ended.still_listed), (Some(0), true), "it did nothing");
     let found = leftovers::of(&c, &r, &leftovers::Traces::read(&r, &h), &program, &programs::installed(&r));
     for l in &found {

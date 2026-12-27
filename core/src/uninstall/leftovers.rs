@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use super::names;
 use crate::host::{self, Host};
-use crate::programs::Program;
+use crate::programs::{self, Program};
 use crate::regclean::{is_dead_command, is_gone, program_of};
 use crate::registry::Registry;
 use crate::shortcut::Target;
@@ -162,6 +162,32 @@ fn services(reg: &impl Registry) -> Vec<(String, String)> {
     reg.subkeys(SERVICES).into_iter().filter_map(one).collect()
 }
 
+/// Names of the services that live in the folder of the program.
+pub(super) fn services_of(env: &Env, reg: &impl Registry, program: &Program) -> Vec<String> {
+    let (mut found, home) = (services(reg), names::own_home(env, program));
+    found.retain(|(_, command)| names::mentions(command, home));
+    found.into_iter().map(|(name, _)| name).collect()
+}
+
+/// What Windows Installer remembers about a program. Its own removal takes these keys along; when they stay, the program
+/// can be neither removed nor installed again.
+fn installer_keys(reg: &impl Registry, program: &Program) -> Vec<String> {
+    let code = programs::installer_code(&program.key).or_else(|| programs::installer_code(&program.uninstall));
+    let Some(code) = code.filter(|_| program.msi) else { return Vec::new() };
+    let users = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData";
+    let mut out: Vec<String> = [
+        r"HKLM\SOFTWARE\Classes\Installer\Products",
+        r"HKLM\SOFTWARE\Classes\Installer\Features",
+        r"HKCU\Software\Microsoft\Installer\Products",
+        r"HKCU\Software\Microsoft\Installer\Features",
+    ]
+    .map(|place| format!(r"{place}\{code}"))
+    .into();
+    out.extend(reg.subkeys(users).into_iter().map(|user| format!(r"{users}\{user}\Products\{code}")));
+    out.retain(|key| reg.key_exists(key));
+    out
+}
+
 /// What on the PC starts programs or points at them: read once, used for every program in question.
 pub struct Traces {
     /// Shortcuts with the plain form of their name and their target.
@@ -215,10 +241,9 @@ fn of_with(
         others.iter().find(lives).is_some()
     };
     let (own, publishers) = (names::of(program), names::publishers(program));
-    let mut location = program.location.trim_end_matches(['\\', '/']);
-    if !location.is_empty() && !names::may_be_own_folder(env, location) {
-        ctx.log(&format!("uninstall {}: {location} is not a folder of its own, left alone", program.name));
-        location = "";
+    let location = names::own_home(env, program);
+    if location.is_empty() && !program.location.is_empty() {
+        ctx.log(&format!("uninstall {}: {} is not a folder of its own, left alone", program.name, program.location));
     }
     let mut out = Pile::default();
 
@@ -271,6 +296,9 @@ fn of_with(
     }
     if !program.key.is_empty() && reg.key_exists(&program.key) {
         out.add(Kind::Key, &program.key, true); // the entry in "Installed apps" itself
+    }
+    for key in installer_keys(reg, program) {
+        out.add(Kind::Key, key, true);
     }
     for key in RUN_KEYS {
         for (value, command) in reg.values(key) {
@@ -728,6 +756,26 @@ pub(super) mod tests {
             assert_eq!(product(&pc.ctx, &format!("{root}/{path}")), name, "{path}");
         }
         assert_eq!(product(&pc.ctx, r"D:\tool.exe"), "tool");
+    }
+
+    #[test]
+    fn what_windows_installer_remembers() {
+        let pc = Pc::new();
+        let code = "{12345678-ABCD-EF01-2345-6789ABCDEF01}";
+        let packed = "87654321DCBA10FE32547698BADCFE10";
+        let product = format!(r"HKLM\SOFTWARE\Classes\Installer\Products\{packed}");
+        let users = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData\S-1-5-18\Products";
+        for key in [product.clone(), format!(r"{users}\{packed}"), format!(r"{users}\00000000000000000000000000000000")]
+        {
+            pc.reg.set(&key, "ProductName", &value("Foo")).unwrap();
+        }
+        let mut foo = pc.installed("Foo Player", "", "");
+        foo.uninstall = format!("MsiExec.exe /I{code}");
+        assert_eq!(of(&pc.ctx, &pc.reg, &pc.traces(), &foo, &[]).len(), 1, "not installed by Windows Installer");
+        foo.msi = true;
+        let got = of(&pc.ctx, &pc.reg, &pc.traces(), &foo, &[]);
+        let keys: Vec<&str> = got.iter().filter(|l| l.is_exact()).map(|l| l.path.as_str()).collect();
+        assert_eq!(keys, [product.as_str(), &format!(r"{users}\{packed}"), &foo.key]);
     }
 
     #[test]

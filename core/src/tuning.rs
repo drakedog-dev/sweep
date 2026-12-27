@@ -1,4 +1,4 @@
-//! Speed settings of Windows itself: visual effects, the power plan, memory, drives, and the weekly cleaning.
+//! Speed settings of Windows itself: visual effects, the power plan, drives, and the weekly cleaning.
 
 use std::io;
 use std::process::Command;
@@ -81,14 +81,6 @@ pub fn set_power(to: Power) -> io::Result<()> {
         Power::Other => return Err(io::ErrorKind::InvalidInput.into()),
     };
     sys::run_hidden("powercfg.exe", &["/setactive", plan])
-}
-
-/// Take back the memory that programs hold and do not use. Returns how much more is free.
-pub fn free_memory() -> u64 {
-    let before = sys::memory().free;
-    sys::trim_memory();
-    std::thread::sleep(Duration::from_millis(600));
-    sys::memory().free.saturating_sub(before)
 }
 
 /// What Windows does itself once a week: TRIM for an SSD, defragmentation for a hard disk. Returns the drives done.

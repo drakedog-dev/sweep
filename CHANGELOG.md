@@ -2,6 +2,27 @@
 
 All notable changes to Sweep. The newest version is at the top; the release notes on GitHub and the ones inside Sweep are made from this file. Versions up to 1.0.31 were written in Python, their code is in the branch [`1.x`](https://github.com/drakedog-dev/sweep/tree/1.x).
 
+## 2.1.0
+A program that hangs is no longer a dead end, and the menu is shorter.
+
+### New
+- **Programs that do not want to go.** Sweep notices when an uninstaller stops answering and offers to go on without it: it ends the uninstaller, stops the program with its services, finds its folders, registry entries, tasks and shortcuts, and removes what you leave ticked. Everything can be put back
+- Removing several programs at once no longer waits a quarter of an hour for one that is stuck: it is left out after two minutes, and you decide about it at the end. "Skip this one" does the same at once
+- Broken programs of Windows Installer can be removed and installed again: Sweep clears what the installer remembers about them
+- Quarantine tells what lies in every cleaning, traces of programs first
+
+### Better
+- Many programs do not say where they live. Sweep now finds the folder by the way to their uninstaller, so their leftovers are found completely
+- A shorter menu: speed, services and details of the PC share one page, history stands next to quarantine
+- A program that was removed is no longer offered on the Updates page, and can be installed again at once
+- A file that comes back from quarantine never replaces a newer one with the same name, it goes next to it
+
+### Fixed
+- A program that names a shared folder, such as Program Files, as its own can no longer make Sweep close other programs before the removal
+
+### Removed
+- "Free the memory". It made programs slower for a minute and gave nothing: Windows manages memory better by itself
+
 ## 2.0.1
 - **Your work is never junk.** A folder with a project in it (Git, Visual Studio, VS Code and many others) is left alone everywhere: in Temp, on the drives and among the traces of removed programs. So are documents in Temp, and everything in Documents, on the Desktop, in Downloads, Pictures and OneDrive is never taken for a program's folder
 - Traces of removed programs: 2.0.0 could not read a path with letters other than English ones in some shortcuts. It took a shortcut to a folder of yours for a trace of a removed program and moved it to quarantine; the folder itself stayed where it was. To get such a shortcut back, open Quarantine, choose the cleaning by its date and press "Put the files back". Now only shortcuts to programs count, and only those in the Start menu and directly on the desktop

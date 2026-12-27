@@ -116,6 +116,26 @@ pub struct Session {
     /// Seconds since 1970.
     pub time: i64,
     pub bytes: u64,
+    pub items: usize,
+    /// Where some of its files came from, `Desktop\\Foo.lnk`; what removed programs left goes first, it says the most.
+    pub what: Vec<String>,
+}
+
+/// How many names a session tells.
+const TELLS: usize = 6;
+
+/// How many things the manifest lists that are still there, and the ends of some of their paths.
+fn contents(home: &Path) -> (usize, Vec<String>) {
+    let text = fs::read_to_string(home.join("manifest.txt")).unwrap_or_default();
+    let mut seen = std::collections::HashSet::new();
+    let lines: Vec<(&str, &str)> = text.lines().filter(|l| seen.insert(*l)).filter_map(|l| l.split_once('|')).collect();
+    let is_left = |(copy, _): &&(&str, &str)| copy.contains("uninstall_");
+    let (left, rest): (Vec<_>, Vec<_>) = lines.iter().partition(is_left);
+    let end = |path: &str| {
+        let parts: Vec<&str> = path.split(['\\', '/']).collect();
+        parts[parts.len().saturating_sub(2)..].join("\\")
+    };
+    (lines.len(), left.iter().chain(&rest).take(TELLS).map(|(_, original)| end(original)).collect())
 }
 
 /// Newest first.
@@ -128,7 +148,8 @@ pub fn sessions(ctx: &Ctx) -> Vec<Session> {
             let name = e.file_name().to_string_lossy().into_owned();
             let changed = || e.metadata().and_then(|m| m.modified()).map(DateTime::<Local>::from).ok();
             let time = session_time(&name).or_else(changed).map_or(0, |t| t.timestamp());
-            Session { bytes: fsx::size(&e.path()), path: e.path(), name, time }
+            let (items, what) = contents(&e.path());
+            Session { bytes: fsx::size(&e.path()), path: e.path(), name, time, items, what }
         })
         .collect();
     out.sort_by(|a, b| b.name.cmp(&a.name));
@@ -192,6 +213,13 @@ fn put_back(home: &Path, copy: &Path, original: &Path) -> io::Result<()> {
     if let Some(parent) = original.parent() {
         fs::create_dir_all(parent)?;
     }
+    // Browsers and Windows make their own files anew at once, and coming back means replacing those. Any other file that
+    // has appeared in the same place is newer: the old one goes next to it
+    let bucket = copy.strip_prefix(home).ok().and_then(|p| p.iter().next()).unwrap_or_default().to_string_lossy();
+    let replaces = ["history", "cookies", "cache", "thumbs", "wu"].contains(&&*bucket) || bucket.ends_with("_thumbs");
+    if original.is_file() && !replaces {
+        return fsx::move_item(copy, &free_name(original));
+    }
     fsx::move_item(copy, original)?;
     if original.extension().is_some_and(|e| e.eq_ignore_ascii_case("sqlite")) {
         // a journal written for the newer database would damage the one that just came back
@@ -202,6 +230,17 @@ fn put_back(home: &Path, copy: &Path, original: &Path) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// `Notes.txt` as `Notes (Sweep).txt`, or with a number when that is taken as well.
+fn free_name(path: &Path) -> PathBuf {
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let end = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let name = |n: usize| match n {
+        1 => path.with_file_name(format!("{stem} (Sweep){end}")),
+        _ => path.with_file_name(format!("{stem} (Sweep {n}){end}")),
+    };
+    (1..).map(name).find(|p| fs::symlink_metadata(p).is_err()).unwrap_or_else(|| name(1))
 }
 
 /// The folder of a session, only if it really is one of ours: a single name directly in the quarantine.
@@ -346,6 +385,17 @@ mod tests {
         assert_eq!(again, Moved::default(), "what is gone already is neither moved nor in use");
         assert!(!a.exists() && !dir.exists());
         assert_eq!(sessions(&c)[0].name, s);
+        assert_eq!(
+            (sessions(&c)[0].items, sessions(&c)[0].what.as_slice()),
+            (2, &[r"x\файл.tmp", r"x\dir"].map(String::from)[..])
+        );
+        let link = put(&t.path().join("Desktop/Foo.lnk"), "x");
+        let other = new_session(&c);
+        stash(&c, &other, "temp", &[put(&t.path().join("t/1.tmp"), "1")], &Job::silent()).unwrap();
+        stash(&c, &other, "uninstall_Foo", &[link], &Job::silent()).unwrap();
+        let told = sessions(&c).into_iter().find(|x| x.name == other).unwrap().what;
+        assert_eq!(told, [r"Desktop\Foo.lnk", r"t\1.tmp"], "leftovers of programs say the most");
+        delete(&c, &other);
         assert!(sessions(&c)[0].bytes >= 8);
         // the same folder of the same session is used again, nothing is overwritten
         let b = put(&t.path().join("x/файл.tmp"), "9");
@@ -353,6 +403,8 @@ mod tests {
         assert_eq!(fs::read_dir(c.dirs.quarantine.join(&s).join("temp")).unwrap().count(), 3);
         let r = restore(&c, &s).unwrap();
         assert_eq!((r.items, r.kept.len()), (3, 0));
+        assert_eq!(fs::read_to_string(&a).unwrap(), "12345");
+        assert_eq!(fs::read_to_string(t.path().join("x/файл (Sweep).tmp")).unwrap(), "9", "nothing is overwritten");
         assert_eq!(fs::read_to_string(dir.join("in")).unwrap(), "123");
         assert!(sessions(&c).is_empty(), "an empty session disappears");
     }

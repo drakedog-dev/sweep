@@ -26,8 +26,16 @@ pub const FAMILIES: [&[(Tab, Text)]; 5] = [
         (Tab::Boot, Text::new("Скорость запуска", "How fast")),
         (Tab::Startup, Text::new("Автозагрузка", "Startup programs")),
     ],
-    &[(Tab::Speed, Text::new("Настройка", "Settings")), (Tab::Services, Text::new("Службы", "Services"))],
-    &[(Tab::Quarantine, Text::new("Файлы", "Files")), (Tab::Backups, Text::new("Копии реестра", "Registry backups"))],
+    &[
+        (Tab::Speed, Text::new("Скорость", "Speed")),
+        (Tab::Services, Text::new("Службы", "Services")),
+        (Tab::System, Text::new("О компьютере", "About this PC")),
+    ],
+    &[
+        (Tab::Quarantine, Text::new("Файлы", "Files")),
+        (Tab::Backups, Text::new("Копии реестра", "Registry backups")),
+        (Tab::History, Text::new("История", "History")),
+    ],
 ];
 
 /// The page that stands for this one in the menu.
@@ -268,8 +276,7 @@ fn menu(app: &App, ui: &Main) -> String {
         item(Tab::Boot, icons::TIMER, "Запуск Windows", "Windows start", none()),
         item(Tab::Privacy, icons::EYE_OFF, "Слежка и реклама", "Tracking and ads", none()),
         Section { dot: back > 0, ..item(Tab::Guard, icons::RADAR, "Страж", "Guard", number(Some(back))) },
-        item(Tab::Speed, icons::SLIDERS_HORIZONTAL, "Скорость", "Speed", none()),
-        item(Tab::System, icons::CPU, "Система", "System", none()),
+        item(Tab::Speed, icons::SLIDERS_HORIZONTAL, "Система", "System", none()),
     ];
     let mut below = Vec::new();
     if app.own.new_version().is_some() {
@@ -282,7 +289,6 @@ fn menu(app: &App, ui: &Main) -> String {
         });
     }
     below.extend([
-        item(Tab::History, icons::HISTORY, "История", "History", none()),
         item(Tab::Quarantine, icons::ARCHIVE, "Карантин", "Quarantine", none()),
         item(Tab::Settings, icons::SETTINGS, "Настройки", "Settings", none()),
     ]);
@@ -368,14 +374,14 @@ const PLACES: [(Tab, &str, Text, &str); 20] = [
         Tab::Speed,
         icons::SLIDERS_HORIZONTAL,
         Text::new("Скорость", "Speed"),
-        "память питание анимация производительность memory power animation performance",
+        "питание анимация производительность ускорить power animation performance faster",
     ),
     (Tab::Services, icons::COG, Text::new("Службы Windows", "Windows services"), "отключить services disable"),
     (
         Tab::System,
         icons::CPU,
-        Text::new("Система", "System"),
-        "железо процессор видеокарта сведения hardware processor graphics",
+        Text::new("О компьютере", "About this PC"),
+        "система железо память system memory процессор видеокарта сведения hardware processor graphics",
     ),
     (Tab::History, icons::HISTORY, Text::new("История", "History"), "журнал что сделано log undo"),
     (

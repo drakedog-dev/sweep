@@ -111,7 +111,6 @@ impl Trace {
 pub struct Speed {
     pub effects: Effects,
     pub power: Power,
-    pub memory: Memory,
 }
 
 /// Everything the overview says besides junk.
@@ -418,9 +417,7 @@ impl Pc {
                 Read::Builtin(apps::present(&reg, &ThisPc::new(ctx)).into_iter().map(|a| (a.id, a.opens)).collect())
             }
             Tab::System => Read::System(Box::new(pc::info(&reg))),
-            Tab::Speed => {
-                Read::Speed(Speed { effects: tuning::effects(&reg), power: tuning::power(&reg), memory: sys::memory() })
-            }
+            Tab::Speed => Read::Speed(Speed { effects: tuning::effects(&reg), power: tuning::power(&reg) }),
             Tab::Programs => Read::Programs(installed::installed(&reg)),
             Tab::Guard => Read::Guard(Box::new(self.guard(false))),
             Tab::Settings => Read::Weekly(self.weekly()),
@@ -553,15 +550,6 @@ impl Pc {
         DEMO.lock().map(|mut d| d.speed.power = to).map_err(|_| std::io::ErrorKind::Other.into())
     }
 
-    /// Returns how much more is free now.
-    pub fn free_memory(&self) -> u64 {
-        if let Self::This(_) = self {
-            return tuning::free_memory();
-        }
-        self.wait(600);
-        1_720_000_000
-    }
-
     /// Returns the drives that are done.
     pub fn optimize_drives(&self) -> Vec<char> {
         if let Self::This(ctx) = self {
@@ -650,11 +638,11 @@ static DEMO: std::sync::LazyLock<Mutex<Demo>> = std::sync::LazyLock::new(|| {
     Mutex::new(Demo {
         privacy: (0..ITEMS.len()).map(|n| matches!(n, 1 | 3 | 6)).collect(),
         startup: vec![
-            item("Discord", r"C:\Users\Alex\AppData\Local\Discord\Update.exe --processStart Discord.exe", user, true),
+            item("Discord", r"C:\Users\User\AppData\Local\Discord\Update.exe --processStart Discord.exe", user, true),
             item("Steam", &format!(r"{programs} (x86)\Steam\steam.exe -silent"), user, true),
             item(
                 "Telegram Desktop",
-                r"C:\Users\Alex\AppData\Roaming\Telegram Desktop\Telegram.exe -autostart",
+                r"C:\Users\User\AppData\Roaming\Telegram Desktop\Telegram.exe -autostart",
                 user,
                 true,
             ),
@@ -676,11 +664,7 @@ static DEMO: std::sync::LazyLock<Mutex<Demo>> = std::sync::LazyLock::new(|| {
         watch: programs::demo_watch(),
         weekly: false,
         forgotten: false,
-        speed: Speed {
-            effects: Effects::Pretty,
-            power: Power::Balanced,
-            memory: Memory { total: 32 << 30, free: 21 << 30 },
-        },
+        speed: Speed { effects: Effects::Pretty, power: Power::Balanced },
         gone: vec![
             trace("Opera GX", 412, true),
             trace("Zoom Workplace", 186, true),
@@ -704,8 +688,8 @@ static DEMO: std::sync::LazyLock<Mutex<Demo>> = std::sync::LazyLock::new(|| {
 fn trace(name: &str, mb: u64, exact: bool) -> Trace {
     let item = |kind, path: String, bytes| TraceItem { kind, path, bytes, exact };
     let items = vec![
-        item(leftovers::Kind::Folder, format!(r"C:\Users\Alex\AppData\Local\{name}"), mb << 20),
-        item(leftovers::Kind::Shortcut, format!(r"C:\Users\Alex\Desktop\{name}.lnk"), 1300),
+        item(leftovers::Kind::Folder, format!(r"C:\Users\User\AppData\Local\{name}"), mb << 20),
+        item(leftovers::Kind::Shortcut, format!(r"C:\Users\User\Desktop\{name}.lnk"), 1300),
         item(leftovers::Kind::Key, format!(r"HKCU\Software\{name}"), 0),
     ];
     Trace { name: name.into(), items, source: None }
@@ -748,6 +732,17 @@ impl Demo {
             path: Default::default(),
             time: now - days * 86400,
             bytes: mb << 20,
+            items: 14_231 / (n + 1),
+            what: [
+                r"Desktop\Zoom.lnk",
+                r"Local\Zoom",
+                r"Temp\installer",
+                r"Temp\update.tmp",
+                r"CrashDumps\app.dmp",
+                r"Logs\old.log",
+            ]
+            .map(String::from)
+            .into(),
         };
         vec![s(0, 0, 7987), s(1, 9, 1240), s(2, 24, 2253)]
     }

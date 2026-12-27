@@ -46,6 +46,20 @@ pub struct Process {
     pub path: String,
     /// When it started, on the clock of [`now`].
     pub started: u64,
+    /// The process that started it; it may have ended since.
+    pub parent: u32,
+}
+
+/// What some processes have done so far and how their windows feel.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Pulse {
+    /// Time of the processor, in units of 100 ns.
+    pub work: u64,
+    /// Requests to disks and to other programs.
+    pub requests: u64,
+    pub has_window: bool,
+    /// One of the windows does not answer Windows any more.
+    pub is_hung: bool,
 }
 
 /// How a program in a hidden console ended.
@@ -77,6 +91,7 @@ per_system! {
     pub fn processes() -> Vec<Process> = crate::win::process::all, else Vec::new();
     /// Ask the windows of these processes to close, the way the cross in the corner does.
     pub fn close_windows(processes: &[u32]) -> () = crate::win::process::close_windows, else ();
+    pub fn pulse(processes: &[u32]) -> Pulse = crate::win::process::pulse, else Pulse::default();
     /// End a process at once.
     pub fn end_process(id: u32) -> io::Result<()> = crate::win::process::end, else Err(io::ErrorKind::Unsupported.into());
     /// Name and folder of the user's apps from Microsoft Store.
@@ -94,8 +109,6 @@ per_system! {
     /// Free space on the disk that holds this folder; `None` when unknown.
     pub fn free_space(folder: &Path) -> Option<u64> = crate::win::disk::free_space, else None;
     pub fn memory() -> Memory = crate::win::hardware::memory, else Memory::default();
-    /// Make every program give back the memory it holds and does not use.
-    pub fn trim_memory() -> () = crate::win::process::trim_memory, else ();
     /// Physical cores and logical processors.
     pub fn processors() -> (u32, u32) = crate::win::hardware::processors, else (0, 0);
     /// Idle and total processor time since the start.
@@ -161,6 +174,13 @@ pub struct Started {
 }
 
 impl Started {
+    pub fn id(&self) -> u32 {
+        #[cfg(any(windows, feature = "wincheck"))]
+        return crate::win::process::id(&self.process);
+        #[cfg(not(any(windows, feature = "wincheck")))]
+        0
+    }
+
     /// `None` while it runs.
     pub fn exit_code(&self) -> Option<u32> {
         #[cfg(any(windows, feature = "wincheck"))]

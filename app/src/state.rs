@@ -1019,7 +1019,11 @@ impl App {
             };
             later(move |a| {
                 a.busy = None;
-                a.look();
+                if matches!(a.tab, Tab::Overview | Tab::Junk | Tab::Drives) {
+                    a.look();
+                } else {
+                    a.look_through(true, true, None); // the user has gone to another page meanwhile
+                }
                 a.outcome = Some((tab, outcome));
                 a.show();
             });

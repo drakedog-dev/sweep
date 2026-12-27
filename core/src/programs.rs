@@ -85,7 +85,7 @@ fn read(reg: &impl Registry, key: String) -> Option<Program> {
     if icon.is_empty() {
         icon = own_program(&location, &name);
     }
-    Some(Program {
+    let mut program = Program {
         publisher: text("Publisher"),
         version: text("DisplayVersion"),
         bytes: get("EstimatedSize").and_then(Value::number).unwrap_or(0) * 1024,
@@ -100,18 +100,29 @@ fn read(reg: &impl Registry, key: String) -> Option<Program> {
         name,
         uninstall,
         quiet_uninstall,
-    })
+    };
+    if program.location.is_empty() {
+        program.location = crate::uninstall::names::guessed_home(&program).unwrap_or_default();
+    }
+    Some(program)
 }
 
-/// Windows Installer keeps the picture under the product code written in its own way: parts one to three backwards,
-/// the rest in pairs of swapped digits.
-fn msi_icon(reg: &impl Registry, key: &str) -> String {
-    let code: Vec<char> = key.rsplit('\\').next().unwrap_or_default().chars().filter(char::is_ascii_hexdigit).collect();
+/// The product code in `{...}` at the end of a key or in a command, the way Windows Installer writes it in its own keys:
+/// parts one to three backwards, the rest in pairs of swapped digits.
+pub fn installer_code(text: &str) -> Option<String> {
+    let (_, code) = text.rsplit_once('{')?;
+    let (code, _) = code.split_once('}')?;
+    let code: Vec<char> = code.to_uppercase().chars().filter(char::is_ascii_hexdigit).collect();
     if code.len() != 32 {
-        return String::new();
+        return None;
     }
     let mut packed: String = [&code[..8], &code[8..12], &code[12..16]].iter().flat_map(|p| p.iter().rev()).collect();
     packed.extend(code[16..].chunks(2).flat_map(|pair| pair.iter().rev()));
+    Some(packed)
+}
+
+fn msi_icon(reg: &impl Registry, key: &str) -> String {
+    let Some(packed) = installer_code(key) else { return String::new() };
     let places = [r"HKLM\SOFTWARE\Classes\Installer\Products", r"HKCU\Software\Microsoft\Installer\Products"];
     let found = places.iter().find_map(|p| reg.value(&format!(r"{p}\{packed}"), "ProductIcon"));
     found.and_then(|v| v.text().map(icon)).unwrap_or_default()

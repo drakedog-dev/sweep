@@ -141,6 +141,7 @@ pub fn take(
             ),
             ("removal-ask", Tab::Programs, |a| a.removal_now(&["Steam", "Discord", "Zoom Workplace"], 0)),
             ("removal-going", Tab::Programs, |a| a.removal_now(&["Steam", "Discord", "Zoom Workplace"], 1)),
+            ("removal-stuck", Tab::Programs, |a| a.removal_now(&["Discord"], 1)),
             ("removal-choice", Tab::Programs, |a| a.removal_now(&["Steam", "Discord", "Zoom Workplace"], 3)),
             ("removal-over", Tab::Programs, |a| a.removal_now(&["Steam", "Discord", "Zoom Workplace"], 5)),
             ("updates-ticked", Tab::Updates, |a| [0, 2].map(|n| a.tick_update(n)).into_iter().collect()),

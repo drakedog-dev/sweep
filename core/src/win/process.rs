@@ -6,21 +6,20 @@ use windows_sys::Win32::Foundation::{FILETIME, HWND, LPARAM, WAIT_TIMEOUT};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
-use windows_sys::Win32::System::ProcessStatus::K32EmptyWorkingSet;
 use windows_sys::Win32::System::Threading::{
-    CreateProcessW, GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_INFORMATION, PROCESS_NAME_WIN32,
-    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA, PROCESS_TERMINATE, QueryFullProcessImageNameW, STARTUPINFOW,
-    TerminateProcess, WaitForSingleObject,
+    CreateProcessW, GetExitCodeProcess, GetProcessId, GetProcessIoCounters, GetProcessTimes, IO_COUNTERS, OpenProcess,
+    PROCESS_INFORMATION, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+    QueryFullProcessImageNameW, STARTUPINFOW, TerminateProcess, WaitForSingleObject,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE,
+    EnumWindows, GetWindowThreadProcessId, IsHungAppWindow, IsWindowVisible, PostMessageW, WM_CLOSE,
 };
 
 use super::{Handle, narrow, ok, wide};
-use crate::sys::Process;
+use crate::sys::{Process, Pulse};
 
-/// Number and file name of every running process.
-fn list() -> Vec<(u32, String)> {
+/// Number, file name and parent of every running process.
+fn list() -> Vec<(u32, String, u32)> {
     let mut out = Vec::new();
     // SAFETY: a plain call; the result is checked by Handle::new
     let Ok(snapshot) = Handle::new(unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else { return out };
@@ -30,7 +29,7 @@ fn list() -> Vec<(u32, String)> {
     // SAFETY: the snapshot is open, the structure has its size filled in
     let mut more = unsafe { Process32FirstW(snapshot.0, &mut entry) };
     while more != 0 {
-        out.push((entry.th32ProcessID, narrow(&entry.szExeFile)));
+        out.push((entry.th32ProcessID, narrow(&entry.szExeFile), entry.th32ParentProcessID));
         // SAFETY: as above
         more = unsafe { Process32NextW(snapshot.0, &mut entry) };
     }
@@ -38,18 +37,18 @@ fn list() -> Vec<(u32, String)> {
 }
 
 pub fn names() -> HashSet<String> {
-    list().into_iter().map(|(_, name)| name.to_lowercase()).collect()
+    list().into_iter().map(|(_, name, _)| name.to_lowercase()).collect()
 }
 
 pub fn paths() -> Vec<String> {
-    list().into_iter().filter_map(|(id, _)| path_of(&open(id)?)).map(|p| p.to_lowercase()).collect()
+    list().into_iter().filter_map(|(id, ..)| path_of(&open(id)?)).map(|p| p.to_lowercase()).collect()
 }
 
 pub fn all() -> Vec<Process> {
-    let one = |(id, name)| {
+    let one = |(id, name, parent)| {
         let process = open(id);
         let path = process.as_ref().and_then(path_of).unwrap_or_default();
-        Process { id, name, path, started: process.as_ref().map_or(0, start_time) }
+        Process { id, name, path, started: process.as_ref().map_or(0, start_time), parent }
     };
     list().into_iter().map(one).collect()
 }
@@ -60,10 +59,54 @@ fn open(id: u32) -> Option<Handle> {
 }
 
 fn start_time(process: &Handle) -> u64 {
+    times(process).0
+}
+
+/// When it started and how long the processor has worked for it.
+fn times(process: &Handle) -> (u64, u64) {
     let [mut started, mut ended, mut kernel, mut user] = [FILETIME::default(); 4];
     // SAFETY: the process is open, the structures live through the call
     unsafe { GetProcessTimes(process.0, &mut started, &mut ended, &mut kernel, &mut user) };
-    u64::from(started.dwHighDateTime) << 32 | u64::from(started.dwLowDateTime)
+    let long = |t: FILETIME| u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime);
+    (long(started), long(kernel) + long(user))
+}
+
+pub fn id(process: &Handle) -> u32 {
+    // SAFETY: the process is open
+    unsafe { GetProcessId(process.0) }
+}
+
+pub fn pulse(processes: &[u32]) -> Pulse {
+    struct Seen<'a> {
+        processes: &'a [u32],
+        pulse: Pulse,
+    }
+    unsafe extern "system" fn visit(window: HWND, seen: LPARAM) -> i32 {
+        // SAFETY: the pointer is the one given to EnumWindows below, which returns before the structure goes away
+        let seen = unsafe { &mut *(seen as *mut Seen) };
+        let mut id = 0;
+        // SAFETY: Windows gives a valid window
+        unsafe {
+            GetWindowThreadProcessId(window, &mut id);
+            if seen.processes.contains(&id) && IsWindowVisible(window) != 0 {
+                seen.pulse.has_window = true;
+                seen.pulse.is_hung |= IsHungAppWindow(window) != 0;
+            }
+        }
+        1 // go on
+    }
+    let mut seen = Seen { processes, pulse: Pulse::default() };
+    for process in processes.iter().filter_map(|id| open(*id)) {
+        seen.pulse.work += times(&process).1;
+        let mut io = IO_COUNTERS::default();
+        // SAFETY: the process is open, the structure lives through the call
+        if unsafe { GetProcessIoCounters(process.0, &mut io) } != 0 {
+            seen.pulse.requests += io.ReadOperationCount + io.WriteOperationCount + io.OtherOperationCount;
+        }
+    }
+    // SAFETY: the structure lives until the call returns
+    unsafe { EnumWindows(Some(visit), &raw mut seen as LPARAM) };
+    seen.pulse
 }
 
 /// Start a command line as it is.
@@ -123,15 +166,4 @@ fn path_of(process: &Handle) -> Option<String> {
     // SAFETY: the buffer is as long as `len` says
     let ok = unsafe { QueryFullProcessImageNameW(process.0, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len) };
     (ok != 0).then(|| narrow(&buf[..len as usize]))
-}
-
-pub fn trim_memory() {
-    for (id, _) in list() {
-        // SAFETY: a plain call; the result is checked by Handle::new
-        let process = unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_LIMITED_INFORMATION, 0, id) };
-        if let Ok(process) = Handle::new(process) {
-            // SAFETY: the process is open with the rights the call asks for
-            unsafe { K32EmptyWorkingSet(process.0) };
-        }
-    }
 }

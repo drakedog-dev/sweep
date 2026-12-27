@@ -1,12 +1,14 @@
 //! What a program's folders and registry keys may be called, and which folders are never a program's own.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::sync::LazyLock;
 
 use regex_lite::Regex;
 
 use crate::Env;
 use crate::programs::Program;
+use crate::regclean::program_of;
 
 /// Names shared by many products: a folder or key called like this is never removed as a whole.
 #[rustfmt::skip]
@@ -122,6 +124,26 @@ pub fn may_be_own_folder(env: &Env, path: &str) -> bool {
     !is_inside(&path, &windows) && !places.map(|p| normal(&p.to_string_lossy())).any(|p| is_inside(&p, &path))
 }
 
+/// The folder a program lives in, or nothing when it names one that belongs to others too: some say `C:\Program Files`.
+pub fn own_home<'a>(env: &Env, program: &'a Program) -> &'a str {
+    let home = program.location.trim_end_matches(['\\', '/']);
+    if may_be_own_folder(env, home) { home } else { "" }
+}
+
+/// Many programs do not say where they live. Then it is the folder called like the program on the way to its uninstaller
+/// or its picture.
+pub fn guessed_home(program: &Program) -> Option<String> {
+    let names = of(program);
+    [&program.uninstall, &program.quiet_uninstall, &program.icon].into_iter().find_map(|command| {
+        let path = program_of(command);
+        let parts: Vec<&str> = path.split(['\\', '/']).collect();
+        let is_user = |n: usize| n == 2 && parts[1].eq_ignore_ascii_case("users");
+        let fits = |n: &usize| !is_user(*n) && names.contains(&plain(parts[*n]));
+        let n = (1..parts.len().saturating_sub(1)).find(fits)?;
+        Some(parts[..=n].join(std::path::MAIN_SEPARATOR_STR)).filter(|folder| Path::new(folder).is_dir())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,6 +191,23 @@ mod tests {
     }
 
     #[test]
+    fn a_home_that_the_program_did_not_name() {
+        let t = tempfile::tempdir().unwrap();
+        let at = |parts: &str| parts.split('/').fold(t.path().to_path_buf(), |p, part| p.join(part));
+        std::fs::create_dir_all(at("Program Files/Foo Soft/Foo Player/bin")).unwrap();
+        let mut foo = program("Foo Player 2.1 (x64)", "Foo Soft Ltd", "");
+        foo.uninstall = format!("\"{}\" /x", at("Program Files/Foo Soft/Foo Player/bin/uninst.exe").display());
+        let home = at("Program Files/Foo Soft/Foo Player").to_string_lossy().into_owned();
+        assert_eq!(guessed_home(&foo), Some(home));
+        foo.uninstall = at("Program Files/Common Files/Setup/{12}/setup.exe").to_string_lossy().into_owned();
+        assert_eq!(guessed_home(&foo), None);
+        // Somebody's user name is the name of the program
+        let mut ann = program("Ann", "", "");
+        ann.uninstall = r"C:\Users\Ann\Downloads\remove.exe".into();
+        assert_eq!(guessed_home(&ann), None);
+    }
+
+    #[test]
     fn folders_that_are_nobodys() {
         let windows_pc = Env {
             local_app_data: r"C:\Users\Ann\AppData\Local".into(),
@@ -207,6 +246,7 @@ mod tests {
             r"E:\Ann",
         ] {
             assert!(!may_be_own_folder(&windows_pc, no), "{no}");
+            assert_eq!(own_home(&windows_pc, &program("X", "", no)), "", "{no}");
         }
         for yes in [
             r"C:\Program Files\7-Zip",

@@ -110,6 +110,8 @@ impl App {
             Tab::Updates => return self.check_updates(),
             Tab::Install if self.knows_here() => return,
             Tab::Install => return self.look_here(),
+            // What suits this PC depends on what it is made of
+            Tab::Speed if self.more.info.is_none() => self.read(Tab::System),
             _ => {}
         }
         let pc = self.pc.clone();
@@ -373,7 +375,6 @@ impl App {
             "black" | "white" if App::is_light(&self.settings) != (id == "white") => self.press_theme(),
             "black" | "white" => {}
             "gone-clean" => self.remove_traces(),
-            "memory" => self.free_memory(),
             "optimize" => self.optimize_drives(),
             "gone-back" => self.return_traces(),
             "apps-remove" => self.ask_to_remove_apps(),
@@ -1079,11 +1080,16 @@ fn quarantine_page(app: &App) -> View {
         .collect();
     v.pane = sessions.get(app.chosen).map(|s| Pane {
         title: when(app, s.time),
-        text: w.t(
-            "Файлы этой очистки можно вернуть туда, где они были.",
-            "The files of this cleaning can go back to where they were.",
-        ),
+        text: {
+            let mut lines = s.what.clone();
+            if s.items > lines.len() && !lines.is_empty() {
+                lines.push(w.t("и ещё ", "and ") + &w.number((s.items - lines.len()) as u64) + &w.t("", " more"));
+            }
+            lines.join("\n")
+        },
+        note: w.t("Файлы можно вернуть туда, где они были.", "The files can go back to where they were."),
         pairs: vec![
+            pair(w.t("Файлов и папок", "Files and folders"), w.number(s.items as u64)),
             pair(w.t("Размер", "Size"), w.size(s.bytes)),
             pair(w.t("Освободится через", "Free in"), days(left(s))),
         ],
@@ -1266,7 +1272,7 @@ fn history_page(app: &App) -> View {
             ),
             "privacy" => w.t("Изменить можно в разделе «Слежка и реклама».", "Change it on the Tracking and ads page."),
             "startup" => w.t("Изменить можно в разделе «Запуск Windows».", "Change it on the Windows start page."),
-            "service" => w.t("Изменить можно в разделе «Скорость».", "Change it on the Speed page."),
+            "service" => w.t("Изменить можно в разделе «Система».", "Change it on the System page."),
             _ => String::new(),
         };
         let pairs = e.names.iter().map(|n| pair(n.clone(), String::new())).collect();

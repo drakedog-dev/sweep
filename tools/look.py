@@ -157,13 +157,13 @@ def said_in(log: Path, words: str, seconds: float) -> bool:
 
 def programs(hwnd: int, log: Path) -> None:
     """Looks for updates, installs two programs and removes them again, all with the mouse."""
-    press(hwnd, 100, 392, 1.5)                               # Updates
+    press(hwnd, 100, 423, 1.5)                               # Updates
     shot("real-updates-looking")
     check("winget lists updates", said_in(log, "updates: Exit", 300))
     time.sleep(45)
     shot("real-updates")
 
-    press(hwnd, 100, 428, 30)                                # Install
+    press(hwnd, 100, 463, 30)                                # Install
     for name in ("sumatra", "notepad++"):
         search(hwnd, name)
         press(hwnd, 284, 387)
@@ -181,7 +181,7 @@ def programs(hwnd: int, log: Path) -> None:
     check("Windows draws no bright line over the window", max(line[:3]) < 90, str(line))
     press(hwnd, -90, 159, 8)                                 # Done
 
-    press(hwnd, 100, 356, 4)                                 # Installed
+    press(hwnd, 100, 383, 4)                                 # Installed
     shot("real-programs")
     press(hwnd, -110, 159)                                   # Choose several
     for name in ("sumatra", "notepad++"):
@@ -206,13 +206,13 @@ def programs(hwnd: int, log: Path) -> None:
 def drives(hwnd: int, log: Path) -> None:
     """The box in front of drive C: off and on again."""
     chosen = lambda: json.loads((log.parent / "settings.json").read_text("utf-8")).get("searchDrives", {}).get("C")
-    press(hwnd, 100, 244, 1.5)                               # Drives
+    press(hwnd, 100, 258, 1.5)                               # Drives
     press(hwnd, 355, 88, 1)
     shot("real-drives-without-c")
     check("drive C is left out", chosen() is False, str(chosen()))
-    press(hwnd, 100, 131, 1)
+    press(hwnd, 100, 133, 1)
     shot("real-overview-without-c")
-    press(hwnd, 100, 244, 1.5)
+    press(hwnd, 100, 258, 1.5)
     press(hwnd, 355, 88, 1)
     shot("real-drives-with-c")
     check("and is looked at again", chosen() is True, str(chosen()))
@@ -226,7 +226,7 @@ def registry(hwnd: int) -> None:
     here = next(Path(os.environ["ProgramFiles"]).glob("*/*.exe")).with_suffix("")
     winreg.SetValueEx(run, "SweepLook here", 0, winreg.REG_SZ, f"{here} -tray")    # no quotes and no .exe
     winreg.SetValueEx(run, "SweepLook gone", 0, winreg.REG_SZ, r"C:\Program Files (x86)\Sweep Gone\gone one.exe -tray")
-    press(hwnd, 100, 280, 4)                                 # Leftovers, the registry
+    press(hwnd, 100, 298, 4)                                 # Leftovers, the registry
     shot("real-registry-found")
     press(hwnd, -90, 159, 1.5)                               # Clean
     shot("real-registry-cleaning")
@@ -249,7 +249,7 @@ def registry(hwnd: int) -> None:
 
 
 def guard(hwnd: int, log: Path) -> None:
-    press(hwnd, 100, 576, 2)
+    press(hwnd, 100, 628, 2)
     press(hwnd, 1183, 305, 4)                                # on
     shot("real-guard-on")
     check("Guard is on", said_in(log, "guard: on", 5))
@@ -317,7 +317,7 @@ def main() -> None:
     shot("demo-cleaning")
     time.sleep(3.5)
     shot("demo-stored")
-    press(hwnd, 100, 208)                                    # Junk
+    press(hwnd, 100, 218)                                    # Junk
     shot("demo-junk")
     press(hwnd, -178, 31, 1.8)                               # white
     shot("demo-light")
@@ -343,22 +343,23 @@ def main() -> None:
     user32.SetCursorPos(left + 400, top + 505)               # only the pointer over a share, its blocks rise
     time.sleep(0.7)
     shot("real-pointed")
-    for name, y in {"guard": 576, "junk": 208, "drives": 244, "registry": 280, "programs-first": 356, "boot": 504, "privacy": 540, "speed": 612,
-                    "system": 648, "history": 698, "quarantine": 734, "settings": 770}.items():
+    for name, y in {"guard": 628, "junk": 218, "drives": 258, "registry": 298, "programs-first": 383, "boot": 548, "privacy": 588, "speed": 668,
+                    "quarantine": 728, "settings": 768}.items():
         press(hwnd, 100, y, 1.5)
         shot(f"real-{name}")
-    for name, words in {"gone": "traces", "builtin": "built", "startup": "startup", "services": "windows serv", "backups": "registry b"}.items():
+    for name, words in {"gone": "traces", "builtin": "built", "startup": "startup", "services": "windows serv", "backups": "registry b",
+                        "history": "history", "system": "about this"}.items():
         find(words)
         shot(f"real-{name}")
     press(hwnd, 207, 31, 1)                                  # the menu folds
     shot("real-folded")
     press(hwnd, 32, 31, 1)                                   # and unfolds
     if os.environ.get("SWEEP_SYSTEM_TESTS") == "1":
-        press(hwnd, 100, 540, 1.5)
+        press(hwnd, 100, 588, 1.5)
         press(hwnd, 920, 439, 3)                             # the advertising ID off, and back on
         shot("real-privacy-switched")
         press(hwnd, 920, 439, 3)
-        press(hwnd, 100, 131, 1)
+        press(hwnd, 100, 133, 1)
         check("the overview offers to clean", can_clean(hwnd))
         press(hwnd, 347, 286, 0.8)                           # Clean
         shot("real-cleaning")
@@ -366,12 +367,12 @@ def main() -> None:
         while time.time() - t0 < 120 and not can_clean(hwnd):
             time.sleep(1)
         shot("real-stored")
-        press(hwnd, 100, 734, 2)
+        press(hwnd, 100, 728, 2)
         shot("real-quarantine-full")
-        press(hwnd, 100, 131, 1)
+        press(hwnd, 100, 133, 1)
         press(hwnd, 455, 286, 30)                            # Put back
         shot("real-returned")
-        press(hwnd, 100, 698, 1.5)
+        find("history")
         shot("real-history-full")
         drives(hwnd, log)
         registry(hwnd)

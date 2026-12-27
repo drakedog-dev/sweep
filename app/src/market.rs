@@ -109,6 +109,14 @@ impl Market {
         self.queue.as_ref().is_some_and(|q| !q.over)
     }
 
+    /// These programs are gone: nothing to update, and they can be installed again. `keys` are theirs in the registry.
+    pub fn forget(&mut self, keys: &HashSet<String>) {
+        self.here = None;
+        if let Some(Ok(list)) = &mut self.updates {
+            list.retain(|u| u.program.as_ref().is_none_or(|p| !keys.contains(&p.key)));
+        }
+    }
+
     /// The program at hand is finished, then the queue ends.
     pub fn stop(&self) {
         if let Some(q) = &self.queue {

@@ -1,14 +1,17 @@
 //! Removing programs whole.
 //!
-//! 1. The program's own uninstaller does its work, and Sweep waits for it and for the helpers it starts ([`run`]).
+//! 1. The program's own uninstaller does its work, and Sweep waits for it and for the helpers it starts ([`run`]). One
+//!    that has stopped is noticed ([`watch`]) and can be ended; the program is then closed ([`close_by_force`]) and goes
+//!    without it.
 //! 2. What it left behind is looked for by the program's folder and name ([`leftovers::of`]).
 //! 3. What the user ticked goes away and can come back: files to quarantine, everything else is saved first ([`remove`]).
 //!
 //! Traces of programs that are long gone are found without a program to start from ([`leftovers::of_gone`]).
 
 pub mod leftovers;
-mod names;
+pub(crate) mod names;
 pub mod remove;
+pub mod watch;
 
 use std::io;
 use std::path::Path;
@@ -19,11 +22,13 @@ use std::time::{Duration, Instant};
 use regex_lite::Regex;
 use serde::Serialize;
 
+use self::watch::{Control, Family, Patience};
+use crate::host::Host;
 use crate::programs::Program;
 use crate::regclean::program_of;
 use crate::registry::Registry;
 use crate::sys::{self, Process};
-use crate::{Ctx, Job};
+use crate::{Ctx, Env, Job};
 
 /// An uninstaller with a window waits for the user, but not for ever.
 const PATIENCE: Duration = Duration::from_secs(15 * 60);
@@ -34,26 +39,54 @@ pub fn is_listed(reg: &impl Registry, program: &Program) -> bool {
 }
 
 /// Its programs that are running now.
-pub fn running(program: &Program) -> Vec<Process> {
+pub fn running(env: &Env, program: &Program) -> Vec<Process> {
+    let home = names::own_home(env, program);
+    if home.is_empty() {
+        return Vec::new();
+    }
     let mut out = sys::processes();
-    out.retain(|p| names::is_inside(&p.path, &program.location));
+    out.retain(|p| names::is_inside(&p.path, home));
     out
 }
 
 /// Ask its windows to close; what is still there a few seconds later is ended.
-pub fn close(program: &Program) {
-    let found = running(program);
+pub fn close(env: &Env, program: &Program) {
+    let found = running(env, program);
     if found.is_empty() {
         return;
     }
     sys::close_windows(&found.iter().map(|p| p.id).collect::<Vec<_>>());
     let end = Instant::now() + Duration::from_secs(4);
-    while Instant::now() < end && !running(program).is_empty() {
+    while Instant::now() < end && !running(env, program).is_empty() {
         sleep(Duration::from_millis(250));
     }
-    for p in running(program) {
+    for p in running(env, program) {
         let _ = sys::end_process(p.id);
     }
+}
+
+/// Close a program that may hang, or whose service starts it again and again: its services are stopped first, then every
+/// process from its folder is ended. Returns the names of those that are still there.
+pub fn close_by_force(ctx: &Ctx, reg: &impl Registry, host: &impl Host, program: &Program) -> Vec<String> {
+    for service in leftovers::services_of(&ctx.env, reg, program) {
+        if let Err(e) = host.stop_service(&service) {
+            ctx.log(&format!("uninstall {}: service {service}: {e}", program.name));
+        }
+    }
+    close(&ctx.env, program);
+    for _ in 0..4 {
+        let left = running(&ctx.env, program);
+        if left.is_empty() {
+            return Vec::new();
+        }
+        for p in left {
+            if let Err(e) = sys::end_process(p.id) {
+                ctx.log(&format!("uninstall {}: {} is not ended: {e}", program.name, p.name));
+            }
+        }
+        sleep(Duration::from_millis(400));
+    }
+    running(&ctx.env, program).into_iter().map(|p| p.name).collect()
 }
 
 static GUID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{[0-9A-Fa-f\-]{36}\}").expect("a valid pattern"));
@@ -95,40 +128,90 @@ pub struct Ended {
     pub code: Option<u32>,
     /// Windows still lists the program: the uninstaller was cancelled or did not work.
     pub still_listed: bool,
+    /// Sweep has ended it, because the user wanted it or because it had stopped without a window.
+    pub by_force: bool,
 }
 
-/// Start the program's own uninstaller and wait for it and its helpers.
-pub fn run(ctx: &Ctx, reg: &impl Registry, program: &Program, quiet: bool, job: &Job) -> io::Result<Ended> {
+/// Start the program's own uninstaller and wait for it and its helpers. Cancelling `job` ends only the waiting; `watch`
+/// can end the uninstaller. `news` is called when the uninstaller stops answering and when it answers again.
+pub fn run(
+    ctx: &Ctx,
+    reg: &impl Registry,
+    program: &Program,
+    quiet: bool,
+    job: &Job,
+    watch: &Control,
+    news: &dyn Fn(),
+) -> io::Result<Ended> {
     let command = command(program, quiet).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no uninstaller"))?;
     let before = sys::now();
     let started =
         sys::start(&command).inspect_err(|e| ctx.log(&format!("uninstall {}: {command}: {e}", program.name)))?;
-    let temp = ctx.env.temp.to_string_lossy();
+    let (temp, home) = (ctx.env.temp.to_string_lossy(), names::own_home(&ctx.env, program));
     let end = Instant::now() + PATIENCE;
-    let mut code = None;
+    let (mut code, mut by_force) = (None, false);
+    let mut family = Family::of(started.id(), before.saturating_sub(ONE_SECOND));
+    let mut patience = Patience::new(Instant::now());
+    watch.set_stuck(false);
     while Instant::now() < end && !job.cancelled() {
         code = code.or_else(|| started.exit_code());
-        if code.is_some() && !sys::processes().iter().any(|p| is_helper(p, before, &temp, &program.location)) {
+        let all = sys::processes();
+        family.grow(&all);
+        let is_ours = |p: &Process| is_helper(p, before, &temp, home);
+        if code.is_some() && !all.iter().any(is_ours) {
+            break;
+        }
+        // Windows Installer works in a service of its own, which may have been there before
+        let works =
+            |p: &&Process| family.has(p.id) || is_ours(p) || program.msi && p.name.eq_ignore_ascii_case("msiexec.exe");
+        let ids: Vec<u32> = all.iter().filter(works).map(|p| p.id).collect();
+        let stuck = patience.is_over(Instant::now(), sys::pulse(&ids));
+        if watch.set_stuck(stuck) {
+            ctx.log(&format!("uninstall {}: {}", program.name, if stuck { "no answer" } else { "it goes on" }));
+            news();
+        }
+        if watch.is_ending() || quiet && stuck {
+            by_force = true;
+            end_family(ctx, program, &family, &all);
             break;
         }
         sleep(Duration::from_millis(500));
     }
+    watch.set_stuck(false);
     // The entry sometimes goes a moment after the uninstaller
     let grace = Instant::now() + Duration::from_secs(3);
     while is_listed(reg, program) && Instant::now() < grace && !job.cancelled() {
         sleep(Duration::from_millis(250));
     }
-    let ended = Ended { code, still_listed: is_listed(reg, program) };
+    let ended = Ended { code, still_listed: is_listed(reg, program), by_force };
     ctx.log(&format!("uninstall {}: {command}: {ended:?}", program.name));
     Ok(ended)
+}
+
+const ONE_SECOND: u64 = 10_000_000;
+
+fn end_family(ctx: &Ctx, program: &Program, family: &Family, all: &[Process]) {
+    let own = program_of(&program.uninstall);
+    let own = Path::new(&own).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    let ending = family.to_end(all, &ctx.env, &[names::own_home(&ctx.env, program), &own]);
+    let names: Vec<&str> = ending.iter().map(|p| p.name.as_str()).collect();
+    ctx.log(&format!("uninstall {}: ended by Sweep: {}", program.name, names.join(", ")));
+    for p in &ending {
+        let _ = sys::end_process(p.id);
+    }
+    if program.msi {
+        // Otherwise it goes on by itself, or takes its half of the work back
+        if let Err(e) = sys::stop_service("msiserver") {
+            ctx.log(&format!("uninstall {}: Windows Installer: {e}", program.name));
+        }
+    }
 }
 
 /// Uninstallers copy themselves to the Temp folder and go on from there, so the first program ends long before the work.
 fn is_helper(p: &Process, since: u64, temp: &str, location: &str) -> bool {
     static NAMES: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(?i)^(au_|un_?a?\.|_iu|unins|uninst|setup|msiexec)").expect("a valid pattern"));
-    let one_second = 10_000_000;
-    p.started + one_second >= since
+    p.started + ONE_SECOND >= since
         && (NAMES.is_match(&p.name) || names::is_inside(&p.path, temp) || names::is_inside(&p.path, location))
 }
 
@@ -148,17 +231,19 @@ impl Outcome {
 }
 
 /// Remove several programs one after another, without windows where they know how. Running copies are closed first.
-/// Stopping the job lets the current program finish. What they left behind is searched afterwards, for all together.
-pub fn run_all(ctx: &Ctx, reg: &impl Registry, programs: &[Program], job: &Job) -> Vec<Outcome> {
+/// Stopping the job lets the current program finish, `watch` ends its uninstaller, and the next one has its turn. What
+/// they left behind is searched afterwards, for all together.
+pub fn run_all(ctx: &Ctx, reg: &impl Registry, programs: &[Program], job: &Job, watch: &Control) -> Vec<Outcome> {
     let mut out = Vec::new();
     for (n, program) in programs.iter().enumerate() {
         if job.cancelled() {
             break;
         }
         job.step(&program.name, n as u64, programs.len() as u64);
-        close(program);
+        close(&ctx.env, program);
         // its own job: "stop" means "after this one", never in the middle of an uninstaller
-        let ended = run(ctx, reg, program, true, &Job::silent());
+        let again = || job.step(&program.name, n as u64, programs.len() as u64);
+        let ended = run(ctx, reg, program, true, &Job::silent(), watch, &again);
         let error = ended.as_ref().err().map(io::Error::to_string).unwrap_or_default();
         out.push(Outcome { program: program.clone(), ended: ended.ok(), error });
     }
@@ -212,7 +297,13 @@ mod tests {
 
     #[test]
     fn helpers_of_an_uninstaller() {
-        let p = |name: &str, path: &str, started| Process { id: 1, name: name.into(), path: path.into(), started };
+        let p = |name: &str, path: &str, started| Process {
+            id: 1,
+            name: name.into(),
+            path: path.into(),
+            started,
+            parent: 0,
+        };
         let since = 100_000_000;
         let is = |p: &Process| is_helper(p, since, r"C:\Temp", r"C:\App");
         assert!(is(&p("Au_.exe", r"C:\x\Au_.exe", since)) && is(&p("_iu14D2N.tmp", r"C:\Temp\_iu14D2N.tmp", since)));

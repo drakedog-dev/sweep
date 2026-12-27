@@ -156,21 +156,9 @@ impl App {
         );
     }
 
-    pub fn free_memory(&mut self) {
-        let w = self.words;
-        self.work(Some(2), move |pc| {
-            let more = pc.free_memory();
-            Some(if more > 1 << 20 {
-                w.t("Свободной памяти стало больше на ", "More free memory: ") + &w.size(more)
-            } else {
-                w.t("Лишней памяти программы не держат", "Programs hold no spare memory")
-            })
-        });
-    }
-
     pub fn optimize_drives(&mut self) {
         let w = self.words;
-        self.work(Some(3), move |pc| {
+        self.work(Some(2), move |pc| {
             let done: Vec<String> = pc.optimize_drives().iter().map(|l| format!("{l}:")).collect();
             Some(if done.is_empty() {
                 w.t("Windows не дала оптимизировать диски", "Windows did not optimise the drives")
@@ -187,6 +175,7 @@ impl App {
 
     pub fn remove_apps(&mut self) {
         let (w, ids) = (self.words, self.ticked_apps());
+        self.market.forget(&Default::default());
         self.long_work(
             None,
             false,
@@ -378,17 +367,8 @@ pub fn builtin_page(app: &App) -> View {
     v
 }
 
-pub fn system_page(app: &App) -> View {
-    let w = app.words;
-    let mut v = View {
-        columns: vec![column("", 230.0, false), column("", 0.0, false)],
-        columns_of_cells: 1,
-        ..View::default()
-    };
-    let Some(info) = &app.more.info else {
-        v.empty = w.t("Собираю сведения", "Collecting the details");
-        return v;
-    };
+/// What kind of PC it is, in the head of both pages about it.
+fn about(w: Words, info: &Info, v: &mut View) {
     let p = profile(info);
     v.number = match p.class {
         Class::Weak => w.t("Слабый", "Modest"),
@@ -403,9 +383,20 @@ pub fn system_page(app: &App) -> View {
         w.t("ГБ памяти", "GB of memory"),
         if p.ssd { ", SSD" } else { "" }
     );
-    if app.lists.idle() {
-        v.acts = vec![act("recommend", w.t("Настроить Windows", "Set Windows up"), true)];
-    }
+}
+
+pub fn system_page(app: &App) -> View {
+    let w = app.words;
+    let mut v = View {
+        columns: vec![column("", 230.0, false), column("", 0.0, false)],
+        columns_of_cells: 1,
+        ..View::default()
+    };
+    let Some(info) = &app.more.info else {
+        v.empty = w.t("Собираю сведения", "Collecting the details");
+        return v;
+    };
+    about(w, info, &mut v);
     let join = |parts: &[&str]| parts.iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" ");
     let mut rows: Vec<(&str, String, String)> = vec![
         (icons::LAYOUT_GRID, "Windows".into(), join(&[&info.windows, &info.build])),
@@ -459,16 +450,16 @@ pub fn speed_page(app: &App) -> View {
         ..View::default()
     };
     let Some(s) = app.more.speed else { return v };
-    v.number = w.size(s.memory.free);
-    v.say = w.t("памяти свободно", "of memory is free");
-    v.say_more = format!("{} {}", w.t("всего", "of"), w.size(s.memory.total));
-    let free = 80 - (s.memory.used_percent() as usize * 80).div_ceil(100).min(80);
-    // Column after column: bright is what the number says, the free memory
-    v.cells = (0..80).map(|i| if (i % 40) * 2 + i / 40 < free { 1 } else { 5 }).collect();
     let busy = working_row(app);
-    if busy.is_none() {
-        v.acts = vec![act("memory", w.t("Освободить память", "Free the memory"), true)];
+    if let Some(info) = &app.more.info {
+        about(w, info, &mut v);
+        if app.lists.idle() {
+            v.acts = vec![act("recommend", w.t("Настроить Windows", "Set Windows up"), true)];
+        }
     }
+    // A half of the cells for each of the two switches
+    let on = [s.effects == Effects::Fast, s.power == Power::High];
+    v.cells = (0..80).map(|i| if on[(i % 40) / 20] { 1 } else { 5 }).collect();
     let working = |n: usize| busy == Some(n);
     let flip = |n: usize, name: String, on: bool| Row {
         busy: working(n),
@@ -482,15 +473,13 @@ pub fn speed_page(app: &App) -> View {
     v.rows = vec![
         flip(0, w.t("Меньше анимации и прозрачности", "Less animation and transparency"), s.effects == Effects::Fast),
         flip(1, w.t("Электропитание на полную мощность", "Full power"), s.power == Power::High),
-        once(2, w.t("Освободить оперативную память", "Free the memory")),
-        once(3, w.t("Оптимизировать диски", "Optimise the drives")),
+        once(2, w.t("Оптимизировать диски", "Optimise the drives")),
     ];
     let hints = [
         w.t("Окна открываются без анимации, теней и прозрачности. На слабом компьютере это заметно, на мощном почти нет.",
             "Windows open without animation, shadows and transparency. Noticeable on a modest PC, hardly on a fast one."),
         w.t("Процессор не сбавляет частоту. Подходит для настольного компьютера, ноутбук будет быстрее разряжаться.",
             "The processor does not slow down. For a desktop PC; a laptop's battery empties faster."),
-        w.t("Просит все программы отдать память, которую они держат про запас.", "Asks every program to give back the memory it keeps in reserve."),
         w.t("TRIM для SSD, дефрагментация для жёсткого диска. То же раз в неделю делает сама Windows. Может занять несколько минут.",
             "TRIM for an SSD, defragmentation for a hard disk. Windows does the same once a week. It may take a few minutes."),
     ];
@@ -499,8 +488,7 @@ pub fn speed_page(app: &App) -> View {
         text: text.clone(),
         acts: match app.chosen {
             _ if busy.is_some() => Vec::new(),
-            2 => vec![act("memory", w.t("Освободить", "Free"), false)],
-            3 => vec![act("optimize", w.t("Оптимизировать", "Optimise"), false)],
+            2 => vec![act("optimize", w.t("Оптимизировать", "Optimise"), false)],
             n if v.rows[n].flip == 1 => vec![act("flip", w.t("Выключить", "Switch off"), false)],
             _ => vec![act("flip", w.t("Включить", "Switch on"), false)],
         },

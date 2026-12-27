@@ -9,6 +9,7 @@ use std::sync::Arc;
 use sweep_core::Job;
 use sweep_core::programs::Program;
 use sweep_core::uninstall::leftovers::Kind;
+use sweep_core::uninstall::watch::Control;
 
 use crate::lists::row;
 use crate::more::{kind, noun};
@@ -35,7 +36,7 @@ const SORTS: [Sort; 4] = [Sort::Name, Sort::Publisher, Sort::Date, Sort::Size];
 /// How far the removal is.
 enum Step {
     Asking { open: Vec<String> },
-    Removing { at: usize, job: Arc<Job> },
+    Removing { at: usize, job: Arc<Job>, watch: Arc<Control> },
     Looking,
     Choosing { items: Vec<Left>, ticks: Vec<bool> },
     Clearing,
@@ -48,6 +49,8 @@ struct Flow {
     /// Names of those that are gone, and of those whose uninstallers were cancelled or did not work.
     gone: HashSet<String>,
     stayed: HashSet<String>,
+    /// The uninstaller was ended to go on without it.
+    by_force: bool,
     step: Step,
 }
 
@@ -143,6 +146,10 @@ impl App {
             let is_there = |p: &&Program| found.iter().any(|f| f.key == p.key);
             flow.stayed.retain(|name| flow.programs.iter().filter(is_there).any(|p| p.name == *name));
             flow.gone = flow.programs.iter().filter(|p| !is_there(p)).map(|p| p.name.clone()).collect();
+            let keys: HashSet<String> = flow.programs.iter().filter(|p| !is_there(p)).map(|p| p.key.clone()).collect();
+            if !keys.is_empty() {
+                self.market.forget(&keys);
+            }
         }
         self.installed.list = Some(found);
     }
@@ -215,6 +222,15 @@ impl App {
             "uninstall-stop" => self.installed.cancel(),
             "uninstall-list" | "left-done" => self.end_flow(),
             "force" => self.look_for_left(true),
+            "uninstall-end" => {
+                if let Some(Flow { step: Step::Removing { watch, .. }, by_force, programs, .. }) =
+                    &mut self.installed.flow
+                {
+                    // Out of several, the rest goes on; what is left of this one is a question for the end
+                    *by_force = programs.len() == 1;
+                    watch.end();
+                }
+            }
             "left-all" => {
                 if let Some(Flow { step: Step::Choosing { ticks, .. }, .. }) = &mut self.installed.flow {
                     let all = ticks.iter().all(|t| *t);
@@ -270,6 +286,7 @@ impl App {
             programs,
             gone: HashSet::new(),
             stayed: HashSet::new(),
+            by_force: false,
             step: Step::Asking { open: Vec::new() },
         });
     }
@@ -301,19 +318,22 @@ impl App {
             });
         }));
         let Some(flow) = &mut self.installed.flow else { return };
-        flow.step = Step::Removing { at: 0, job: Arc::clone(&job) };
+        let watch = Arc::new(Control::default());
+        flow.step = Step::Removing { at: 0, job: Arc::clone(&job), watch: Arc::clone(&watch) };
         let (pc, wanted) = (self.pc.clone(), flow.programs.clone());
         std::thread::spawn(move || {
-            let Removal { gone, stayed } = pc.uninstall(&wanted, &job);
+            let Removal { gone, stayed } = pc.uninstall(&wanted, &job, &watch);
             let disk = pc.settings();
             later(move |a| {
                 a.settle(disk);
                 let Some(flow) = &mut a.installed.flow else { return };
                 flow.gone = gone.into_iter().map(|p| p.name).collect();
                 flow.stayed = stayed.into_iter().map(|p| p.name).collect();
-                let nothing = flow.gone.is_empty();
+                let (nothing, by_force) = (flow.gone.is_empty(), flow.by_force);
                 a.chosen = 0;
-                if nothing || a.is_leaving() {
+                if nothing && by_force && !a.is_leaving() {
+                    a.look_for_left(true);
+                } else if nothing || a.is_leaving() {
                     a.over(Cleared::default());
                     a.show();
                 } else {
@@ -377,16 +397,18 @@ impl App {
             self.installed.list.iter().flatten().filter(|p| names.contains(&p.name.as_str())).cloned().collect();
         let gone: HashSet<String> = programs.iter().map(|p| p.name.clone()).filter(|_| step > 1).collect();
         self.chosen = usize::from(step == 3);
+        let watch = Arc::new(Control::default());
+        watch.set_stuck(step == 1 && programs.len() == 1);
         let step = match step {
             0 => Step::Asking { open: vec!["Discord".into()] },
-            1 => Step::Removing { at: 1, job: Arc::new(Job::silent()) },
+            1 => Step::Removing { at: usize::from(programs.len() > 1), job: Arc::new(Job::silent()), watch },
             3 => {
                 let items = self.pc.left_by(&programs);
                 Step::Choosing { ticks: items.iter().map(|l| l.what.exact).collect(), items }
             }
             _ => Step::Over(Cleared { session: "demo".into(), items: 10, bytes: 474 << 20, ..Cleared::default() }),
         };
-        self.installed.flow = Some(Flow { programs, gone, stayed: HashSet::new(), step });
+        self.installed.flow = Some(Flow { programs, gone, stayed: HashSet::new(), by_force: false, step });
         self.show();
     }
 
@@ -683,7 +705,7 @@ fn flow_page(app: &App, flow: &Flow) -> View {
             pane.acts = vec![act("force", w.t("Удалить принудительно", "Remove by force"), false)];
             v.remark = w.t("Перед началом Windows сделает точку восстановления", "Windows makes a restore point first");
         }
-        Step::Removing { at, job } => {
+        Step::Removing { at, job, watch } => {
             step = 1;
             share = (*at as f32 + 0.5) / all as f32;
             for (n, s) in state.iter_mut().enumerate() {
@@ -697,7 +719,7 @@ fn flow_page(app: &App, flow: &Flow) -> View {
             v.number = (at + 1).to_string();
             v.number_tail = format!("{} {all}", w.t("из", "of"));
             v.say = w.t("Удаляю ", "Uninstalling ") + &name;
-            pane.title = w.t("Удаление", "Removal");
+            pane.title = name;
             if all == 1 {
                 v.say_more = w.t("пройдите шаги в окне программы", "go through the steps in its window");
                 pane.text = w.t(
@@ -713,8 +735,28 @@ fn flow_page(app: &App, flow: &Flow) -> View {
                 );
                 v.acts = vec![act("uninstall-stop", w.t("Остановить после этой", "Stop after this one"), false)];
             }
-            if job.cancelled() {
+            let force = |main| act("uninstall-end", w.t("Удалить принудительно", "Remove by force"), main);
+            let skip = |main| act("uninstall-end", w.t("Пропустить эту", "Skip this one"), main);
+            if flow.by_force || job.cancelled() {
                 (v.say_more, v.acts) = (w.t("заканчиваю с этой программой", "finishing with this program"), Vec::new());
+            } else if watch.is_stuck() {
+                v.say = w.t("Деинсталлятор не отвечает", "The uninstaller does not answer");
+                v.say_more = w.t("можно подождать или обойтись без него", "wait a little, or go on without it");
+                pane.text = if all == 1 {
+                    w.t(
+                        "Принудительно: Sweep остановит деинсталлятор и саму программу вместе с её службами, найдёт её файлы и записи и уберёт то, что вы оставите отмеченным. Всё это можно вернуть.",
+                        "By force: Sweep stops the uninstaller, the program and its services, finds its files and entries and removes what you leave ticked. All of it can be put back.",
+                    )
+                } else {
+                    w.t(
+                        "Пропущенную программу можно будет удалить принудительно в конце, когда закончатся остальные.",
+                        "A program that is skipped can be removed by force at the end, when the others are done.",
+                    )
+                };
+                pane.acts = std::mem::replace(&mut v.acts, vec![if all == 1 { force(true) } else { skip(true) }]);
+            } else {
+                pane.note = w.t("Если деинсталлятор завис, ждать его не нужно.", "No need to wait for one that hangs.");
+                pane.acts = vec![if all == 1 { force(false) } else { skip(false) }];
             }
         }
         Step::Looking => {
@@ -938,7 +980,7 @@ mod tests {
 
     #[test]
     fn paths_keep_their_telling_end() {
-        assert_eq!(short_path(r"C:\Users\Alex\AppData\Local\Zoom"), r"AppData\Local\Zoom");
+        assert_eq!(short_path(r"C:\Users\User\AppData\Local\Zoom"), r"AppData\Local\Zoom");
         assert_eq!(short_path(r"HKCU\Software\Zoom"), r"HKCU\Software\Zoom");
         assert_eq!(date(Words(Lang::Ru), "2026-10-02"), "02.10.2026");
         assert_eq!(date(Words(Lang::Ru), ""), "");

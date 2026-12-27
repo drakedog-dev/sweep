@@ -10,6 +10,7 @@ use sweep_core::programs::{self, Program, StoreApp};
 use sweep_core::release::{self, Release};
 use sweep_core::settings::{self, ProgramUpdates};
 use sweep_core::uninstall::leftovers::{self, Kind, Leftover, Traces};
+use sweep_core::uninstall::watch::Control;
 use sweep_core::uninstall::{self, remove};
 use sweep_core::winget::parse::{Package, SearchRow};
 use sweep_core::winget::progress::{Phase, State};
@@ -84,14 +85,15 @@ impl Pc {
 
     pub fn is_running(&self, program: &Program) -> bool {
         match self {
-            Self::This(_) => !uninstall::running(program).is_empty(),
+            Self::This(ctx) => !uninstall::running(&ctx.env, program).is_empty(),
             Self::Demo { .. } => program.name == "Discord",
         }
     }
 
     /// Remove programs with their own uninstallers: one with its windows, several without them where they know how.
-    /// Cancelling `job` means "do not wait any longer" for one program and "stop after this one" for several.
-    pub fn uninstall(&self, list: &[Program], job: &Job) -> Removal {
+    /// Cancelling `job` means "do not wait any longer" for one program and "stop after this one" for several; `watch`
+    /// ends an uninstaller that has stopped, and tells which has.
+    pub fn uninstall(&self, list: &[Program], job: &Job, watch: &Control) -> Removal {
         let mut out = Removal::default();
         let Self::This(ctx) = self else {
             for (n, p) in list.iter().enumerate() {
@@ -100,7 +102,15 @@ impl Pc {
                 }
                 job.step(&p.name, n as u64, list.len() as u64);
                 self.wait(1800);
-                // One that shows what happens when an uninstaller is cancelled
+                // One that shows what happens when an uninstaller does not answer
+                if p.name == "NVIDIA App" {
+                    watch.set_stuck(true);
+                    job.step(&p.name, n as u64, list.len() as u64);
+                    while !job.cancelled() && !watch.is_ending() {
+                        self.wait(200);
+                    }
+                    watch.set_stuck(false);
+                }
                 if p.name == "NVIDIA App" { &mut out.stayed } else { &mut out.gone }.push(p.clone());
             }
             if let Ok(mut d) = DEMO.lock() {
@@ -112,12 +122,12 @@ impl Pc {
         restore_point::before(ctx, &mut settings, &reg, "uninstall");
         if let [one] = list {
             job.step(&one.name, 0, 1);
-            uninstall::close(one);
-            let ended = uninstall::run(ctx, &reg, one, false, job);
+            uninstall::close(&ctx.env, one);
+            let ended = uninstall::run(ctx, &reg, one, false, job, watch, &|| job.step(&one.name, 0, 1));
             let gone = ended.is_ok_and(|e| !e.still_listed);
             if gone { &mut out.gone } else { &mut out.stayed }.push(one.clone());
         } else {
-            for o in uninstall::run_all(ctx, &reg, list, job) {
+            for o in uninstall::run_all(ctx, &reg, list, job, watch) {
                 if o.is_gone() { &mut out.gone } else { &mut out.stayed }.push(o.program);
             }
         }
@@ -142,10 +152,10 @@ impl Pc {
                 .flat_map(|p| {
                     let name = &p.name;
                     [
-                        item(p, Kind::Folder, format!(r"C:\Users\Alex\AppData\Roaming\{name}"), 214, true),
+                        item(p, Kind::Folder, format!(r"C:\Users\User\AppData\Roaming\{name}"), 214, true),
                         item(p, Kind::Folder, format!(r"C:\ProgramData\{name}"), 12, true),
-                        item(p, Kind::Folder, format!(r"C:\Users\Alex\AppData\Local\{name} Backup"), 640, false),
-                        item(p, Kind::Shortcut, format!(r"C:\Users\Alex\Desktop\{name}.lnk"), 0, true),
+                        item(p, Kind::Folder, format!(r"C:\Users\User\AppData\Local\{name} Backup"), 640, false),
+                        item(p, Kind::Shortcut, format!(r"C:\Users\User\Desktop\{name}.lnk"), 0, true),
                         item(p, Kind::Key, format!(r"HKCU\Software\{name}"), 0, true),
                         item(p, Kind::Task, format!(r"\{name} Updater"), 0, true),
                     ]
@@ -168,10 +178,13 @@ impl Pc {
         out
     }
 
-    /// Close a program whose uninstaller does not work, before its files are taken away.
+    /// Close a program whose uninstaller does not work, together with its services, before its files are taken away.
     pub fn close_program(&self, program: &Program) {
-        if let Self::This(_) = self {
-            uninstall::close(program);
+        if let Self::This(ctx) = self {
+            let left = uninstall::close_by_force(ctx, &sys::registry(), &ThisPc::new(ctx), program);
+            if !left.is_empty() {
+                ctx.log(&format!("uninstall {}: still running: {}", program.name, left.join(", ")));
+            }
         }
     }
 

@@ -150,12 +150,12 @@ def over_old(setup: Path, version: str) -> None:
         left, top, *_ = rect(hwnd)
         light = sum(look.ImageGrab.grab().getpixel((left + 262, top + 300))[:3]) > 600    # beside the text
         check("the light theme is the white look", light)
-        press(hwnd, 100, 734, 2)
+        press(hwnd, 100, 728, 2)
         shot("upgrade-quarantine")
         press(hwnd, 1089, 685, 6)                            # Put the files back
         shot("upgrade-returned")
         check("the file that 1.x cleaned goes back", OLD_FILE.exists())
-        press(hwnd, 100, 698, 2)
+        look.find("history")
         shot("upgrade-history")
         press(hwnd, -24, 31, 2)
     now = json.loads((DATA / "settings.json").read_text("utf-8"))

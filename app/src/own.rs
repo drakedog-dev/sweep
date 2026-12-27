@@ -136,7 +136,6 @@ pub fn pane(app: &App) -> Pane {
         title: format!("Sweep {VERSION}"),
         text,
         pairs: vec![
-            pair(w.t("Автор", "Author"), "Alex (Drakedog)".into()),
             pair(w.t("Лицензия", "Licence"), "MIT".into()),
             pair(w.t("Интерфейс", "Interface"), "Made with Slint".into()),
             pair(w.t("Значки", "Icons"), "Lucide".into()),
