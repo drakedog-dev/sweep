@@ -1,59 +1,130 @@
-name: Lint and tests
+name: Checks
 
-# Fast checks on Linux for every push and pull request: code style, unit tests,
-# and the whole interface in demo mode (any QML warning fails the run).
+# Style and unit tests on Linux, then the real thing on Windows: the core changes real settings and puts them back,
+# the window is used with the mouse, and the installer goes over Sweep 1.x.
 on:
   push:
-    branches: [main]
+    branches: [main, next]
+    paths-ignore: ['**.md', 'docs/**', '.github/ISSUE_TEMPLATE/**']
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: write     # only to attach the report to the commit as a git note (pushes to main)
+  contents: write     # only to attach the reports to the commit as git notes (pushes, not pull requests)
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  check:
-    # A fixed Ubuntu release, so the checks change only when we decide to move on
+  linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15      # the whole job takes about three minutes; a stuck network must not hold it for an hour
-    defaults: { run: { shell: bash } }      # bash with pipefail: a failing command before `| tee` fails the step
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - name: Style
+        run: cargo fmt --check 2>&1 | tee -a "$RUNNER_TEMP/linux.txt"
+      - name: Lint
+        run: |
+          cargo clippy --all-targets -- -D warnings 2>&1 | tail -60 | tee -a "$RUNNER_TEMP/linux.txt"
+          cargo clippy -p sweep-core --all-targets --features wincheck -- -D warnings 2>&1 | tail -60 | tee -a "$RUNNER_TEMP/linux.txt"
+      - name: Unit tests
+        run: cargo test 2>&1 | tail -80 | tee -a "$RUNNER_TEMP/linux.txt"
+      - name: The window, lint and tests
+        run: |
+          sudo apt-get update -q > /dev/null && sudo apt-get install -y -q libfontconfig-dev > /dev/null
+          cargo clippy -p sweep-app --all-targets -- -D warnings 2>&1 | tail -60 | tee -a "$RUNNER_TEMP/linux.txt"
+          cargo test -p sweep-app 2>&1 | tail -40 | tee -a "$RUNNER_TEMP/linux.txt"
+      - name: Report
+        if: always() && github.event_name != 'pull_request'
+        run: python3 tools/ci_report.py linux ${{ job.status }} "$RUNNER_TEMP/linux.txt"
+
+  # The core on a real Windows: registry, services, tasks, quarantine, winget
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults: { run: { shell: pwsh } }
+    env: { SWEEP_SYSTEM_TESTS: '1' }
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component clippy; rustup default stable; rustc --version
+      - name: Lint
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          cargo clippy --all-targets -- -D warnings 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\lint.txt"
+          exit $LASTEXITCODE
+      - name: Tests
+        if: always()
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          cargo build -p sweep-cli
+          cargo test --lib --bins --no-fail-fast 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\unit.txt"
+          $unit = $LASTEXITCODE
+          cargo test --test '*' --no-fail-fast -- --nocapture --test-threads=1 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\tests.txt"
+          exit ($unit -bor $LASTEXITCODE)
+      - name: Report
+        if: always() && github.event_name != 'pull_request'
+        run: python tools/ci_report.py windows ${{ job.status }} "$env:RUNNER_TEMP\lint.txt" "$env:RUNNER_TEMP\unit.txt" "$env:RUNNER_TEMP\tests.txt"
+
+  # The window on a real screen: it opens, follows the wallpaper, cleans, puts everything back, installs and removes
+  # programs. The program, the installer and the pictures go to refs/builds/window, one commit without a past that
+  # every run replaces: git fetch origin +refs/builds/window:refs/builds/window
+  window:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults: { run: { shell: pwsh } }
+    env: { SWEEP_SYSTEM_TESTS: '1', PYTHONIOENCODING: 'utf-8' }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
-        with: { python-version: '3.12', cache: pip, cache-dependency-path: app/requirements.txt }
-      # every step writes into ci.txt, so the report (a git note) shows which step failed and why
-      - name: System libraries for Qt (offscreen)
-        id: apt
-        # Ubuntu's package servers drop out now and then: three tries, and lint and unit tests run even without the libraries
+        with: { python-version: '3.12' }
+      - run: rustup toolchain install stable --profile minimal --component clippy; rustup default stable; rustc --version
+      - name: Build
         run: |
-          for n in 1 2 3; do
-            if (sudo timeout 90 apt-get update -qq -o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 && sudo timeout 120 apt-get install -y -qq -o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3) > "$RUNNER_TEMP/apt.txt" 2>&1; then echo "apt: ok (try $n)" | tee -a "$RUNNER_TEMP/ci.txt"; echo "ok=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-            echo "apt: try $n failed: $(grep -m1 -E '^(E|Err):|Temporary failure' "$RUNNER_TEMP/apt.txt" || echo 'no answer within the time limit')" | tee -a "$RUNNER_TEMP/ci.txt"
-            sleep 10
-          done
-          echo "apt: Ubuntu's package servers cannot be reached, so the demo interface test is skipped here; every page is still opened by the Windows self-test" | tee -a "$RUNNER_TEMP/ci.txt"
-          echo "::warning title=Interface test skipped::Qt libraries could not be installed (Ubuntu package servers unreachable)"
-      - name: Install
-        id: pip
-        run: timeout 300 pip install --timeout 20 --retries 2 -r app/requirements.txt ruff 2>&1 | tail -20 | tee -a "$RUNNER_TEMP/ci.txt"
-      - name: Lint
-        id: ruff
-        run: ruff check app tools 2>&1 | tee -a "$RUNNER_TEMP/ci.txt"
-      - name: Unit tests
-        id: unit
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          cargo clippy --release -p sweep-app -- -D warnings 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\build.txt"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --release -p sweep-app 2>&1 | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\build.txt"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "sweep.exe: $([math]::Round((Get-Item target/release/sweep.exe).Length / 1MB, 2)) MB" | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\build.txt"
+          ./tools/installer.ps1 | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\build.txt"
+          exit $LASTEXITCODE
+      - name: Look at it
+        timeout-minutes: 25
         run: |
-          python app/tests/test_updates.py 2>&1 | tee -a "$RUNNER_TEMP/ci.txt"
-          python app/tests/test_selfupdate.py 2>&1 | tee -a "$RUNNER_TEMP/ci.txt"
-          python app/tests/test_history.py 2>&1 | tee -a "$RUNNER_TEMP/ci.txt"
-      - name: Interface test (demo mode)
-        id: ui
-        if: steps.apt.outputs.ok == 'true'      # needs libEGL; without it only lint and unit tests run here
-        env: { QT_QPA_PLATFORM: offscreen }
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          pip install -q pillow
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item target/release/sweep.exe out/sweep.exe
+          $p = Start-Process -Wait -PassThru out/sweep.exe -ArgumentList '--shots', 'out/drawn'
+          "drawn pictures: exit code $($p.ExitCode)" | Tee-Object -FilePath "$env:RUNNER_TEMP\look.txt"
+          Start-Process -Wait out/sweep.exe -ArgumentList '--bench', 'out/bench.txt'
+          Get-Content out/bench.txt | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\look.txt"
+          python tools/look.py out/sweep.exe out/screen 2>&1 | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\look.txt"
+          exit $LASTEXITCODE
+      - name: Installer, also over Sweep 1.x
+        if: always()
+        timeout-minutes: 15
         run: |
-          python app/main.py --ui-test --no-elevate 2>&1 | tee -a "$RUNNER_TEMP/ci.txt"
-          grep 'ui-test' ~/.local/share/Sweep/log.txt | tail -5
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          $setup = Get-Item target/installer/Sweep-Setup-*.exe
+          Copy-Item $setup out/
+          python tools/installer_test.py $setup.FullName out/installer 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\installer.txt"
+          exit $LASTEXITCODE
+      - name: Hand over
+        if: always() && github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          [ -d out ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/index"
+          git add -f out
+          commit=$(git commit-tree "$(git write-tree)" -m "Window of $GITHUB_SHA")
+          git push -f origin "$commit:refs/builds/window"
       - name: Report
-        if: always() && github.event_name == 'push'
-        run: |
-          echo "steps: apt=${{ steps.apt.outcome }} pip=${{ steps.pip.outcome }} ruff=${{ steps.ruff.outcome }} unit=${{ steps.unit.outcome }} ui=${{ steps.ui.outcome }}" >> "$RUNNER_TEMP/ci.txt"
-          python tools/ci_report.py lint ${{ job.status }} "$RUNNER_TEMP/ci.txt" ~/.local/share/Sweep/log.txt
+        if: always() && github.event_name != 'pull_request'
+        run: python tools/ci_report.py window ${{ job.status }} "$env:RUNNER_TEMP\build.txt" "$env:RUNNER_TEMP\look.txt" "$env:RUNNER_TEMP\installer.txt"
