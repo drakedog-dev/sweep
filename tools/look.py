@@ -241,6 +241,20 @@ def files(hwnd: int, log: Path) -> None:
     press(hwnd, 928, 280, 3)                                 # the bin of its row
     shot("real-kept-none")
     check("and off it again", kept() == [], str(kept()))
+    folder = Path("C:/SweepKept")
+    folder.mkdir(exist_ok=True)
+    press(hwnd, -90, 159, 4)                                 # Add a folder: the dialog of Windows
+    shot("real-dialog")
+    write(str(folder))
+    keys(0x0D)
+    time.sleep(2)
+    shot("real-dialog-answered")
+    check("a folder chosen in the dialog of Windows is on the list", kept() == [str(folder)], str(kept()))
+    if not kept():
+        write("\x1b\x1b")
+        time.sleep(1)
+    press(hwnd, 928, 280, 3)
+    check("and off it", kept() == [], str(kept()))
 
 
 def one_back(hwnd: int, log: Path) -> None:
