@@ -1,0 +1,76 @@
+//! Calls to Windows itself. The only place in the core with `unsafe`.
+
+pub mod disk;
+pub mod process;
+pub mod registry;
+pub mod service;
+pub mod shell;
+
+use std::ffi::OsStr;
+use std::io;
+
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::System::Environment::ExpandEnvironmentStringsW;
+use windows_sys::Win32::UI::Shell::IsUserAnAdmin;
+
+/// Text for Windows: UTF-16 with a zero at the end.
+pub fn wide(text: impl AsRef<OsStr>) -> Vec<u16> {
+    #[cfg(windows)]
+    let units = std::os::windows::ffi::OsStrExt::encode_wide(text.as_ref()).collect::<Vec<u16>>();
+    #[cfg(not(windows))]
+    let units = text.as_ref().to_string_lossy().encode_utf16().collect::<Vec<u16>>();
+    units.into_iter().chain([0]).collect()
+}
+
+/// Text from Windows, up to the first zero.
+pub fn narrow(units: &[u16]) -> String {
+    let end = units.iter().position(|&c| c == 0).unwrap_or(units.len());
+    String::from_utf16_lossy(&units[..end])
+}
+
+/// Turns the BOOL of a Windows call into a result.
+pub fn ok(success: i32) -> io::Result<()> {
+    if success != 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+}
+
+/// Turns a WIN32_ERROR code into a result.
+pub fn code(error: u32) -> io::Result<()> {
+    if error == 0 { Ok(()) } else { Err(io::Error::from_raw_os_error(error as i32)) }
+}
+
+/// A handle that closes itself.
+pub struct Handle(pub HANDLE);
+
+impl Handle {
+    pub fn new(raw: HANDLE) -> io::Result<Self> {
+        if raw.is_null() || raw == INVALID_HANDLE_VALUE { Err(io::Error::last_os_error()) } else { Ok(Self(raw)) }
+    }
+}
+
+impl Drop for Handle {
+    fn drop(&mut self) {
+        // SAFETY: the handle was checked when it was taken and is closed only here
+        unsafe { CloseHandle(self.0) };
+    }
+}
+
+pub fn is_admin() -> bool {
+    // SAFETY: takes nothing, returns a BOOL
+    unsafe { IsUserAnAdmin() != 0 }
+}
+
+pub fn expand_vars(text: &str) -> String {
+    let src = wide(text);
+    let mut buf = vec![0u16; 1024];
+    loop {
+        // SAFETY: `src` ends with a zero, `buf` is as long as stated
+        let n = unsafe { ExpandEnvironmentStringsW(src.as_ptr(), buf.as_mut_ptr(), buf.len() as u32) } as usize;
+        if n == 0 {
+            return text.to_string();
+        }
+        if n <= buf.len() {
+            return narrow(&buf[..n]);
+        }
+        buf.resize(n, 0);
+    }
+}

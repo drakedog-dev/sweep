@@ -1,0 +1,241 @@
+//! File operations that never follow links and never leave a half-moved folder behind.
+
+use std::fs::{self, Metadata};
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+/// Room that must stay free on the disk that receives files from another disk.
+const KEEP_FREE: u64 = 1 << 30;
+
+/// Size of a file, or of everything inside a folder. Links count as nothing.
+pub fn size(path: &Path) -> u64 {
+    let Ok(md) = fs::symlink_metadata(path) else { return 0 };
+    if md.is_file() {
+        return md.len();
+    }
+    let mut total = 0;
+    walk(path, &mut |_, md| {
+        total += if md.is_file() { md.len() } else { 0 };
+        true
+    });
+    total
+}
+
+/// Visit everything inside a folder. `visit` returns whether to go into the folder it was given.
+/// Links are shown but never entered; what cannot be read is skipped.
+pub fn walk(root: &Path, visit: &mut dyn FnMut(&Path, &Metadata) -> bool) {
+    let is_real_dir = fs::symlink_metadata(root).is_ok_and(|m| m.is_dir());
+    let mut todo = if is_real_dir { vec![root.to_path_buf()] } else { Vec::new() };
+    while let Some(dir) = todo.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            // On Windows this comes with the listing itself: no extra request to the disk
+            let Ok(md) = entry.metadata() else { continue };
+            let path = entry.path();
+            if visit(&path, &md) && md.is_dir() {
+                todo.push(path);
+            }
+        }
+    }
+}
+
+/// Not touched since `limit`; a folder counts as touched when anything directly inside it was.
+pub fn older_than(path: &Path, limit: SystemTime) -> bool {
+    let old = |md: &Metadata| md.modified().is_ok_and(|t| t < limit);
+    let Ok(md) = fs::symlink_metadata(path) else { return false };
+    if !old(&md) {
+        return false;
+    }
+    if !md.is_dir() {
+        return true;
+    }
+    let Ok(entries) = fs::read_dir(path) else { return false };
+    entries.into_iter().all(|e| e.and_then(|e| e.metadata()).is_ok_and(|md| old(&md)))
+}
+
+/// Move a file or a folder, to another disk too. Either everything moves or nothing changes.
+pub fn move_item(src: &Path, dst: &Path) -> io::Result<()> {
+    match fs::rename(src, dst) {
+        Err(e) if e.kind() == ErrorKind::CrossesDevices => move_across(src, dst),
+        other => other,
+    }
+}
+
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(suffix);
+    path.with_file_name(name)
+}
+
+fn move_across(src: &Path, dst: &Path) -> io::Result<()> {
+    if contains_link(src) {
+        return Err(io::Error::new(ErrorKind::Unsupported, "has links inside, not moved to another disk"));
+    }
+    let need = size(src);
+    if let Some(free) = dst.parent().and_then(crate::sys::free_space)
+        && free < need.saturating_add(KEEP_FREE)
+    {
+        return Err(io::Error::new(ErrorKind::StorageFull, "not enough room for a copy on the other disk"));
+    }
+    // Renaming on the same disk fails at once while anything inside is open, so a program's folder is never
+    // taken away by halves
+    let hold = with_suffix(src, ".sweep-moving");
+    fs::rename(src, &hold)?;
+    let part = with_suffix(dst, ".part");
+    if let Err(e) = copy_tree(&hold, &part).and_then(|()| fs::rename(&part, dst)) {
+        let _ = remove(&part);
+        fs::rename(&hold, src)?;
+        return Err(e);
+    }
+    // The copy is complete; whatever cannot be deleted here is only a leftover duplicate
+    let _ = remove(&hold);
+    Ok(())
+}
+
+fn contains_link(path: &Path) -> bool {
+    let mut found = fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink());
+    walk(path, &mut |_, md| {
+        found |= md.is_symlink();
+        !found
+    });
+    found
+}
+
+fn copy_tree(src: &Path, dst: &Path) -> io::Result<()> {
+    if !fs::symlink_metadata(src)?.is_dir() {
+        return fs::copy(src, dst).map(|_| ());
+    }
+    fs::create_dir(dst)?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        copy_tree(&entry.path(), &dst.join(entry.file_name()))?;
+    }
+    Ok(())
+}
+
+/// Delete for good, read-only files included. A link is deleted itself, never what it points to.
+pub fn remove(path: &Path) -> io::Result<()> {
+    let md = match fs::symlink_metadata(path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        other => other?,
+    };
+    if !md.is_dir() {
+        return remove_file(path, &md);
+    }
+    if fs::remove_dir_all(path).is_ok() {
+        return Ok(());
+    }
+    walk(path, &mut |p, md| {
+        make_writable(p, md);
+        true
+    });
+    fs::remove_dir_all(path)
+}
+
+fn remove_file(path: &Path, md: &Metadata) -> io::Result<()> {
+    fs::remove_file(path).or_else(|_| {
+        make_writable(path, md);
+        // a link to a folder is removed the way folders are
+        fs::remove_file(path).or_else(|e| fs::remove_dir(path).map_err(|_| e))
+    })
+}
+
+fn make_writable(path: &Path, md: &Metadata) {
+    if !md.is_symlink() && md.permissions().readonly() {
+        let mut p = md.permissions();
+        #[allow(clippy::permissions_set_readonly_false)] // about Unix; on Windows this clears one attribute
+        p.set_readonly(false);
+        let _ = fs::set_permissions(path, p);
+    }
+}
+
+/// Write a whole file so that a crash leaves either the old one or the new one.
+pub fn write_whole(path: &Path, text: &str) -> io::Result<()> {
+    let part = with_suffix(path, ".new");
+    fs::write(&part, text)?;
+    fs::rename(&part, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn tree(root: &Path) {
+        fs::create_dir_all(root.join("a/b")).unwrap();
+        fs::write(root.join("a/one"), "12345").unwrap();
+        fs::write(root.join("a/b/two"), "123").unwrap();
+    }
+
+    #[test]
+    fn measures_moves_and_removes() {
+        let t = tempfile::tempdir().unwrap();
+        tree(t.path());
+        assert_eq!(size(&t.path().join("a")), 8);
+        move_item(&t.path().join("a"), &t.path().join("z")).unwrap();
+        assert!(!t.path().join("a").exists());
+        assert_eq!(size(&t.path().join("z")), 8);
+        let one = t.path().join("z/one");
+        let mut p = fs::metadata(&one).unwrap().permissions();
+        p.set_readonly(true);
+        fs::set_permissions(&one, p).unwrap();
+        remove(&t.path().join("z")).unwrap();
+        assert!(!t.path().join("z").exists());
+        remove(&t.path().join("never there")).unwrap();
+    }
+
+    #[test]
+    fn a_move_to_another_disk_is_whole() {
+        let t = tempfile::tempdir().unwrap();
+        tree(t.path());
+        let (src, dst) = (t.path().join("a"), t.path().join("copy"));
+        move_across(&src, &dst).unwrap();
+        assert!(!src.exists() && fs::read_to_string(dst.join("b/two")).unwrap() == "123");
+        let names: Vec<_> = fs::read_dir(t.path()).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert_eq!(names, ["copy"], "no helper files left");
+    }
+
+    #[test]
+    fn a_failed_move_to_another_disk_changes_nothing() {
+        let t = tempfile::tempdir().unwrap();
+        tree(t.path());
+        let src = t.path().join("a");
+        assert!(move_across(&src, &t.path().join("no such folder/copy")).is_err());
+        assert_eq!(size(&src), 8);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_are_not_followed() {
+        let t = tempfile::tempdir().unwrap();
+        tree(t.path());
+        let (inside, outside) = (t.path().join("in"), t.path().join("a"));
+        fs::create_dir(&inside).unwrap();
+        std::os::unix::fs::symlink(&outside, inside.join("link")).unwrap();
+        assert_eq!(size(&inside), 0);
+        assert!(move_across(&inside, &t.path().join("copy")).is_err(), "links do not go to another disk");
+        remove(&inside).unwrap();
+        assert_eq!(size(&outside), 8, "the target of the link is untouched");
+    }
+
+    #[test]
+    fn age_of_a_folder_looks_at_what_is_directly_inside() {
+        let t = tempfile::tempdir().unwrap();
+        tree(t.path());
+        let a = t.path().join("a");
+        assert!(older_than(&a, SystemTime::now() + Duration::from_secs(60)));
+        let hour_ago = SystemTime::now() - Duration::from_secs(3600);
+        assert!(!older_than(&a, hour_ago));
+        let old = SystemTime::now() - Duration::from_secs(86400 * 3);
+        fs::File::open(a.join("b")).unwrap().set_modified(old).ok();
+        fs::File::options().write(true).open(a.join("one")).unwrap().set_modified(old).unwrap();
+        #[cfg(unix)]
+        {
+            fs::File::open(&a).unwrap().set_modified(old).unwrap();
+            assert!(older_than(&a, hour_ago));
+            fs::write(a.join("one"), "new").unwrap();
+            assert!(!older_than(&a, hour_ago), "a file inside changed just now");
+        }
+    }
+}
