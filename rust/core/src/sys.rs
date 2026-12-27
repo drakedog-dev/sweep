@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use crate::host::StartType;
 use crate::pc::{Disk, Memory};
 use crate::registry::{Registry, Value};
+use crate::release::{Head, Sink};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BinInfo {
@@ -108,6 +109,9 @@ per_system! {
     pub fn firmware_tables() -> Vec<u8> = crate::win::hardware::firmware_tables, else Vec::new();
     /// Events of a Windows log that match a query, as XML, newest first.
     pub fn events(log: &str, query: &str, most: usize) -> Vec<String> = crate::win::events::read, else Vec::new();
+    /// Ask a web server, see [`crate::release::Web`].
+    pub fn http_get(address: &str, from: u64, sink: Sink<'_>) -> io::Result<Head>
+        = crate::win::http::get, else Err(io::ErrorKind::Unsupported.into());
     /// Seconds since Windows started.
     pub fn uptime() -> u64 = crate::win::hardware::uptime, else 0;
     /// Show changed visual effects without signing out.
@@ -130,6 +134,8 @@ per_system! {
     pub fn signed_in_user() -> Option<String> = crate::win::signed_in_user, else None;
     /// Text in the old single-byte encoding of this Windows.
     pub fn ansi_text(bytes: &[u8]) -> String = crate::win::ansi_text, else String::from_utf8_lossy(bytes).into_owned();
+    /// The file behind a list of shell items, the way shortcuts store their targets.
+    pub fn path_of_items(list: &[u8]) -> Option<String> = crate::win::shell::path_of_items, else { let _ = list; None };
     /// `%SystemRoot%\x` with the variables filled in.
     pub fn expand_vars(text: &str) -> String = crate::win::expand_vars, else text.to_string();
 }
@@ -200,7 +206,7 @@ pub fn keep_after_restart(reg: &impl Registry, path: &Path) -> io::Result<bool> 
     }
     let folder = path.to_string_lossy().trim_end_matches('\\').to_lowercase();
     let is_ours = |pair: &[String]| {
-        let what = pair[0].strip_prefix(r"\??\").unwrap_or(&pair[0]).to_lowercase();
+        let what = pending_path(&pair[0]);
         let inside = what.strip_prefix(&folder).is_some_and(|rest| rest.is_empty() || rest.starts_with(['\\', '/']));
         inside && pair[1].is_empty()
     };
@@ -370,11 +376,13 @@ pub fn pending_renames(reg: &impl Registry) -> HashSet<String> {
     let Some(Value::Multi(list)) = reg.value(SESSION_MANAGER, "PendingFileRenameOperations") else {
         return HashSet::new();
     };
-    list.iter()
-        .map(|v| v.trim().trim_start_matches(['!', '*', '1', '2']))
-        .map(|v| v.strip_prefix(r"\??\").unwrap_or(v).trim_end_matches('\\').to_lowercase())
-        .filter(|v| v.len() > 3)
-        .collect()
+    list.iter().map(|v| pending_path(v)).filter(|v| v.len() > 3).collect()
+}
+
+/// `!\??\C:\x` and `*1\??\C:\x` are both `c:\x`.
+fn pending_path(line: &str) -> String {
+    let line = line.trim().trim_start_matches(['!', '*', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
+    line.strip_prefix(r"\??\").unwrap_or(line).trim_end_matches('\\').to_lowercase()
 }
 
 /// Everything that waits for a restart right now. Compared before and after an installer, it tells whether the

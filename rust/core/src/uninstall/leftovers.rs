@@ -133,9 +133,40 @@ fn services(reg: &impl Registry) -> Vec<(String, String)> {
     reg.subkeys(SERVICES).into_iter().filter_map(one).collect()
 }
 
+/// What on the PC starts programs or points at them: read once, used for every program in question.
+pub struct Traces {
+    /// Shortcuts with the plain form of their name and their target.
+    shortcuts: Vec<(PathBuf, String, Option<String>)>,
+    /// Folders of the Start menu and the desktop.
+    menus: Vec<PathBuf>,
+    /// Scheduled tasks with the programs they start.
+    tasks: Vec<(String, Vec<String>)>,
+    services: Vec<(String, String)>,
+}
+
+impl Traces {
+    pub fn read(reg: &impl Registry, host: &impl Host) -> Self {
+        let shortcut = |file: PathBuf| {
+            let name = names::plain(&file.file_stem().unwrap_or_default().to_string_lossy());
+            let target = shortcut::read(&file).map(|t| t.program);
+            (file, name, target)
+        };
+        let task = |path: String| {
+            let starts = host.task(&path).map(|xml| commands(&xml)).unwrap_or_default();
+            (path, starts)
+        };
+        Self {
+            shortcuts: shortcuts(reg).into_iter().map(shortcut).collect(),
+            menus: shortcut_places(reg).iter().flat_map(|p| subfolders(p)).collect(),
+            tasks: host.tasks().into_iter().map(task).collect(),
+            services: services(reg),
+        }
+    }
+}
+
 /// Everything `program` left behind, or would leave. `others` are the programs that stay on the PC: what may be theirs
 /// too is only offered, never ticked, and a folder that one of them lives in is not offered at all.
-pub fn of(ctx: &Ctx, reg: &impl Registry, host: &impl Host, program: &Program, others: &[Program]) -> Vec<Leftover> {
+pub fn of(ctx: &Ctx, reg: &impl Registry, traces: &Traces, program: &Program, others: &[Program]) -> Vec<Leftover> {
     let env = &ctx.env;
     let others: Vec<&Program> = others.iter().filter(|p| p.key != program.key).collect();
     let taken: BTreeSet<String> = others.iter().flat_map(|p| names::of(p)).collect();
@@ -209,28 +240,27 @@ pub fn of(ctx: &Ctx, reg: &impl Registry, host: &impl Host, program: &Program, o
 
     // A name of three letters says too little about a shortcut or a task
     let long: Vec<&String> = own.iter().filter(|n| n.chars().count() >= 4).collect();
-    for file in shortcuts(reg) {
-        let name = names::plain(&file.file_stem().unwrap_or_default().to_string_lossy());
-        let points = shortcut::read(&file).is_some_and(|t| names::is_inside(&t.program, location));
-        if points || long.contains(&&name) {
-            out.add(Kind::Shortcut, text(&file), points || !taken.contains(&name));
+    for (file, name, target) in &traces.shortcuts {
+        let points = target.as_ref().is_some_and(|t| names::is_inside(t, location));
+        if points || long.contains(&name) {
+            out.add(Kind::Shortcut, text(file), points || !taken.contains(name));
         }
     }
-    for path in shortcut_places(reg).iter().flat_map(|p| subfolders(p)) {
-        let name = names::plain(names::last_part(&text(&path)));
+    for path in &traces.menus {
+        let name = names::plain(names::last_part(&text(path)));
         if long.contains(&&name) {
-            out.add(Kind::Folder, text(&path), !taken.contains(&name));
+            out.add(Kind::Folder, text(path), !taken.contains(&name));
         }
     }
-    for path in host.tasks() {
-        let points = host.task(&path).is_some_and(|xml| commands(&xml).iter().any(|c| names::mentions(c, location)));
-        let name = names::plain(names::last_part(&path));
-        if points || (!is_windows_task(&path) && long.iter().any(|n| name.starts_with(n.as_str()))) {
+    for (path, starts) in &traces.tasks {
+        let points = starts.iter().any(|c| names::mentions(c, location));
+        let name = names::plain(names::last_part(path));
+        if points || (!is_windows_task(path) && long.iter().any(|n| name.starts_with(n.as_str()))) {
             out.add(Kind::Task, path, points);
         }
     }
-    for (name, command) in services(reg) {
-        if names::mentions(&command, location) {
+    for (name, command) in &traces.services {
+        if names::mentions(command, location) {
             out.add(Kind::Service, name, true);
         }
     }
@@ -258,14 +288,14 @@ impl Gone {
 /// that surely does not exist: an entry in "Installed apps", a shortcut, a startup entry, a task, a service. Those are
 /// ticked. Folders called like the program are offered next to them, and ticked only when Windows still has the entry
 /// of the program: a folder with settings may also belong to a portable copy.
-pub fn of_gone(ctx: &Ctx, reg: &impl Registry, host: &impl Host, installed: &[Program]) -> Vec<Gone> {
-    of_gone_with(ctx, reg, host, installed, &is_gone)
+pub fn of_gone(ctx: &Ctx, reg: &impl Registry, traces: &Traces, installed: &[Program]) -> Vec<Gone> {
+    of_gone_with(ctx, reg, traces, installed, &is_gone)
 }
 
 fn of_gone_with(
     ctx: &Ctx,
     reg: &impl Registry,
-    host: &impl Host,
+    traces: &Traces,
     installed: &[Program],
     gone: &dyn Fn(&str) -> bool,
 ) -> Vec<Gone> {
@@ -287,9 +317,9 @@ fn of_gone_with(
         let name = names::of(p).into_iter().next().unwrap_or_else(|| p.name.clone());
         note(name, Kind::Key, p.key.clone());
     }
-    for file in shortcuts(reg) {
-        if let Some(target) = shortcut::read(&file).filter(|t| gone(&t.program)) {
-            note(product(ctx, &target.program), Kind::Shortcut, text(&file));
+    for (file, _, target) in &traces.shortcuts {
+        if let Some(target) = target.as_ref().filter(|t| gone(t)) {
+            note(product(ctx, target), Kind::Shortcut, text(file));
         }
     }
     for key in RUN_KEYS {
@@ -300,17 +330,16 @@ fn of_gone_with(
             }
         }
     }
-    for path in host.tasks().into_iter().filter(|t| !is_windows_task(t)) {
-        let programs: Vec<String> =
-            host.task(&path).map(|xml| commands(&xml).iter().map(|c| program_of(c)).collect()).unwrap_or_default();
+    for (path, starts) in traces.tasks.iter().filter(|(path, _)| !is_windows_task(path)) {
+        let programs: Vec<String> = starts.iter().map(|c| program_of(c)).collect();
         if !programs.is_empty() && programs.iter().all(|p| gone(p)) {
-            note(product(ctx, &programs[0]), Kind::Task, path);
+            note(product(ctx, &programs[0]), Kind::Task, path.clone());
         }
     }
-    for (name, command) in services(reg) {
-        let program = program_of(&command);
+    for (name, command) in &traces.services {
+        let program = program_of(command);
         if gone(&program) && !names::is_inside(&program, &ctx.env.windows.to_string_lossy()) {
-            note(product(ctx, &program), Kind::Service, name);
+            note(product(ctx, &program), Kind::Service, name.clone());
         }
     }
     for t in &mut found {
@@ -327,7 +356,7 @@ fn of_gone_with(
             // An update may have moved the program: its shortcut is dead, its folders are not
             if !taken.contains(&t.key) {
                 let program = t.listed.clone().unwrap_or(Program { name: t.key.clone(), ..Program::default() });
-                for l in of(ctx, reg, host, &program, &others) {
+                for l in of(ctx, reg, traces, &program, &others) {
                     let sure = l.is_exact() && t.listed.is_some();
                     pile.add(l.kind, l.path, sure);
                 }
@@ -428,6 +457,10 @@ pub(super) mod tests {
             Self { temp, ctx, reg, host: FakeHost::default() }
         }
 
+        pub fn traces(&self) -> Traces {
+            Traces::read(&self.reg, &self.host)
+        }
+
         pub fn folder(&self, path: &str) -> String {
             let folder = path.split('/').fold(self.temp.path().to_path_buf(), |p, part| p.join(part));
             fs::create_dir_all(&folder).unwrap();
@@ -485,7 +518,7 @@ pub(super) mod tests {
         pc.host = pc.host.with_task(r"\Nightly", &task(&format!("&quot;{home}/up.exe&quot;")));
         pc.host = pc.host.with_task(r"\Microsoft\Windows\Foo Player", &task("x.exe"));
 
-        let got = pc.short(&of(&pc.ctx, &pc.reg, &pc.host, &foo, &[]));
+        let got = pc.short(&of(&pc.ctx, &pc.reg, &pc.traces(), &foo, &[]));
         let s = |kind, exact, path: &str| (kind, exact, path.to_string());
         assert_eq!(
             got,
@@ -515,7 +548,7 @@ pub(super) mod tests {
         pc.reg.set(r"HKCU\Software\Quill", "a", &value("b")).unwrap();
         let quill = pc.installed("Quill", "", &home);
         let other = pc.installed("Quill 2", "", &beta);
-        let got = pc.short(&of(&pc.ctx, &pc.reg, &pc.host, &quill, &[quill.clone(), other]));
+        let got = pc.short(&of(&pc.ctx, &pc.reg, &pc.traces(), &quill, &[quill.clone(), other]));
         let paths: Vec<(bool, &str)> = got.iter().map(|(_, exact, p)| (*exact, p.as_str())).collect();
         assert_eq!(paths[0], (false, "Users|Test|AppData|Roaming|Quill"));
         assert!(!paths.iter().any(|(_, p)| p.starts_with("Program Files")), "the other one lives there: {paths:?}");
@@ -528,7 +561,7 @@ pub(super) mod tests {
         let roaming = text(&pc.ctx.env.app_data);
         pc.folder("Users/Test/AppData/Roaming/Else");
         let program = pc.installed("Something", "", &roaming);
-        let got = of(&pc.ctx, &pc.reg, &pc.host, &program, &[]);
+        let got = of(&pc.ctx, &pc.reg, &pc.traces(), &program, &[]);
         assert_eq!(got.len(), 1, "only its entry in Windows: {got:?}");
     }
 
@@ -550,7 +583,7 @@ pub(super) mod tests {
         listed.uninstall = format!("{root}/Program Files/Listed/uninstall.exe /S");
         let alive = pc.installed("Alive", "", &text(&pc.temp.path().join("Program Files").join("Alive")));
 
-        let got = of_gone_with(&pc.ctx, &pc.reg, &pc.host, &[listed.clone(), alive], &gone);
+        let got = of_gone_with(&pc.ctx, &pc.reg, &pc.traces(), &[listed.clone(), alive], &gone);
         let brief: Vec<_> = got.iter().map(|g| (g.name.as_str(), pc.short(&g.items))).collect();
         let run = "HKCU|Software|Microsoft|Windows|CurrentVersion|Run|";
         let s = |kind, exact, path: &str| (kind, exact, path.to_string());

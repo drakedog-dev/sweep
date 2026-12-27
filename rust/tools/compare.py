@@ -141,6 +141,9 @@ a, b = timed(f"leftovers of {len(some)} programs", lambda: {p["id"].replace("|",
 b = {r["key"].lower(): r for r in b["rows"]}
 for key, items in a.items():
     r = b[key.lower()]
+    # the Rust core does not list a shortcut separately when the folder it lies in goes as a whole
+    whole = tuple(x["path"].lower() + "\\" for x in items if x["kind"] == "folder" and x["exact"])
+    items = [x for x in items if x["kind"] != "shortcut" or not x["path"].lower().startswith(whole)]
     report(f"leftovers of {r['name']}", {f"{NAMES[x['kind']]} {x['exact']} {x['path']}".lower() for x in items},
            {f"{x['kind']} {x['exact']} {x['path']}".lower() for x in r["items"]})
 gone = rust("gone")
