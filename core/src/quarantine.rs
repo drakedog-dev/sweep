@@ -172,6 +172,7 @@ pub fn restore(ctx: &Ctx, session: &str) -> io::Result<Restored> {
     } else {
         fsx::write_whole(&manifest, &left)?;
     }
+    ctx.log(&format!("restore {session}: {} put back, {} kept", out.items, out.kept.len()));
     Ok(out)
 }
 
@@ -251,7 +252,9 @@ pub fn delete(ctx: &Ctx, session: &str) -> usize {
             Err(e) => ctx.log(&format!("delete {}: {e}", home.display())),
         }
     }
-    n + delete_backups(ctx, session)
+    n += delete_backups(ctx, session);
+    ctx.log(&format!("quarantine {session}: deleted for good with its backups, {n} in all"));
+    n
 }
 
 /// Delete the registry, task and service backups made in one session.
@@ -293,6 +296,10 @@ pub fn purge(ctx: &Ctx, max_age: Option<Duration>) -> u64 {
         if limit.is_none_or(|limit| time < limit) {
             delete_file(ctx, &f);
         }
+    }
+    if freed > 0 {
+        let what = if limit.is_some() { "what is older than its time" } else { "everything" };
+        ctx.log(&format!("quarantine: {what} deleted for good, {freed} bytes"));
     }
     freed
 }
