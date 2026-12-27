@@ -1,0 +1,316 @@
+windows: failure
+run: https://github.com/drakedog-dev/sweep/actions/runs/52139263173
+commit: 75c3182950666f4ec2487acdc1d9b6a7f88d01cd
+
+--- lint.txt (last 131 of 131 lines)
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded pkg-config v0.3.34
+  Downloaded block-buffer v0.12.3
+  Downloaded windows-reference v0.101.0
+  Downloaded fallible-streaming-iterator v0.1.9
+  Downloaded windows-link v0.101.0
+  Downloaded windows-time v0.101.0
+  Downloaded windows-interface v0.101.0
+  Downloaded windows-result v0.101.0
+  Downloaded windows-link v0.2.1
+  Downloaded windows-numerics v0.101.0
+  Downloaded windows-threading v0.101.0
+  Downloaded itoa v1.0.19
+  Downloaded windows-implement v0.101.0
+  Downloaded windows-strings v0.101.0
+  Downloaded crypto-common v0.2.2
+  Downloaded autocfg v1.5.2
+  Downloaded digest v0.11.3
+  Downloaded fallible-iterator v0.3.0
+  Downloaded windows-collections v0.101.0
+  Downloaded fastrand v2.5.0
+  Downloaded cfg-if v1.0.5
+  Downloaded foldhash v0.2.0
+  Downloaded cpufeatures v0.3.2
+  Downloaded shlex v2.0.1
+  Downloaded hashlink v0.12.3
+  Downloaded once_cell v1.21.4
+  Downloaded tempfile v3.27.0
+  Downloaded unicode-ident v1.0.27
+  Downloaded hybrid-array v0.4.16
+  Downloaded find-msvc-tools v0.1.18
+  Downloaded quote v1.0.47
+  Downloaded sha2 v0.11.3
+  Downloaded windows-future v0.101.0
+  Downloaded zmij v1.0.23
+  Downloaded smallvec v1.16.7
+  Downloaded cc v1.16.0
+  Downloaded windows-core v0.101.0
+  Downloaded getrandom v0.4.4
+  Downloaded serde_derive v1.0.230
+  Downloaded num-traits v0.2.19
+  Downloaded const-oid v0.10.3
+  Downloaded bitflags v2.13.2
+  Downloaded proc-macro2 v1.0.112
+  Downloaded regex-lite v0.1.9
+  Downloaded serde_core v1.0.230
+  Downloaded serde v1.0.230
+  Downloaded memchr v2.8.4
+  Downloaded typenum v1.20.1
+  Downloaded serde_json v1.0.157
+  Downloaded hashbrown v0.17.2
+  Downloaded rusqlite v0.44.0
+  Downloaded vcpkg v0.2.15
+  Downloaded chrono v0.4.46
+  Downloaded syn v2.0.119
+  Downloaded syn v3.0.10
+  Downloaded windows-sys v0.61.2
+  Downloaded windows-sys v0.101.0
+  Downloaded libsqlite3-sys v0.41.0
+  Downloaded windows v0.101.0
+   Compiling proc-macro2 v1.0.112
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+    Checking windows-link v0.101.0
+    Checking windows-strings v0.101.0
+    Checking windows-result v0.101.0
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.18
+    Checking typenum v1.20.1
+    Checking hybrid-array v0.4.16
+   Compiling cc v1.16.0
+   Compiling autocfg v1.5.2
+   Compiling serde_core v1.0.230
+   Compiling syn v2.0.119
+   Compiling vcpkg v0.2.15
+   Compiling pkg-config v0.3.34
+   Compiling num-traits v0.2.19
+   Compiling cpufeatures v0.3.2
+    Checking windows-link v0.2.1
+    Checking foldhash v0.2.0
+   Compiling zmij v1.0.23
+    Checking cfg-if v1.0.5
+    Checking hashbrown v0.17.2
+   Compiling syn v3.0.10
+   Compiling libsqlite3-sys v0.41.0
+    Checking block-buffer v0.12.3
+    Checking crypto-common v0.2.2
+    Checking windows-threading v0.101.0
+   Compiling serde v1.0.230
+   Compiling serde_json v1.0.157
+    Checking const-oid v0.10.3
+    Checking digest v0.11.3
+    Checking hashlink v0.12.3
+    Checking memchr v2.8.4
+    Checking bitflags v2.13.2
+   Compiling sweep-core v2.0.1 (D:\a\sweep\sweep\core)
+    Checking fallible-iterator v0.3.0
+    Checking itoa v1.0.19
+    Checking fallible-streaming-iterator v0.1.9
+    Checking smallvec v1.16.7
+    Checking sha2 v0.11.3
+    Checking chrono v0.4.46
+    Checking windows-sys v0.101.0
+    Checking regex-lite v0.1.9
+   Compiling getrandom v0.4.4
+    Checking windows-sys v0.61.2
+   Compiling serde_derive v1.0.230
+    Checking fastrand v2.5.0
+    Checking once_cell v1.21.4
+    Checking tempfile v3.27.0
+   Compiling windows-interface v0.101.0
+   Compiling windows-implement v0.101.0
+    Checking windows-core v0.101.0
+    Checking windows-time v0.101.0
+    Checking windows-reference v0.101.0
+    Checking windows-numerics v0.101.0
+    Checking windows-future v0.101.0
+    Checking windows-collections v0.101.0
+    Checking windows v0.101.0
+    Checking rusqlite v0.44.0
+    Checking sweep-cli v2.0.1 (D:\a\sweep\sweep\cli)
+error[E0425]: cannot find function `free_memory` in module `tuning`
+   --> core\tests\windows_settings.rs:491:45
+    |
+491 |     println!("memory freed: {} MB", tuning::free_memory() >> 20);
+    |                                             ^^^^^^^^^^^ not found in `tuning`
+
+For more information about this error, try `rustc --explain E0425`.
+error: could not compile `sweep-core` (test "windows_settings") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+
+--- unit.txt (last 167 of 167 lines)
+   Compiling getrandom v0.4.4
+   Compiling windows-sys v0.61.2
+   Compiling once_cell v1.21.4
+   Compiling fastrand v2.5.0
+   Compiling sweep-cli v2.0.1 (D:\a\sweep\sweep\cli)
+   Compiling tempfile v3.27.0
+   Compiling sweep-core v2.0.1 (D:\a\sweep\sweep\core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.42s
+     Running unittests src\main.rs (target\debug\build\sweep-cli/99aef4755d996934\out\sweep_cli-99aef4755d996934.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\build\sweep-core/215f792b5fa0aaa2\out\sweep_core-215f792b5fa0aaa2.exe)
+
+running 147 tests
+test actions::tests::a_removed_app_is_watched ... ok
+test apps::tests::apps_and_what_they_open ... ok
+test actions::tests::one_switch_is_named_in_the_history ... ok
+test apps::tests::only_apps_from_the_list_are_removed ... ok
+test actions::tests::programs_that_added_themselves ... ok
+test boot::tests::a_pc_without_measurements ... ok
+test boot::tests::an_event_as_windows_writes_it ... ok
+test boot::tests::starts_and_what_slowed_them ... ok
+test catalog::tests::the_catalogue_is_whole ... ok
+test automatic::tests::guard_speaks_only_when_there_is_something_to_say ... ok
+test drives::tests::a_cancelled_scan_stops ... ok
+test drives::tests::a_deeper_folder_named_windows_is_an_ordinary_one ... ok
+test automatic::tests::the_weekly_cleaning_keeps_to_the_ticks ... ok
+test actions::tests::recommendations_fit_the_pc ... ok
+test fsx::tests::a_failed_move_to_another_disk_changes_nothing ... ok
+test drives::tests::stale_leftovers_yes_todays_downloads_and_databases_no ... ok
+test fsx::tests::a_move_to_another_disk_is_whole ... ok
+test fsx::tests::age_of_a_folder_looks_at_everything_inside ... ok
+test fsx::tests::measures_moves_and_removes ... ok
+test guard::tests::its_scheduled_task ... ok
+test guard::tests::an_app_that_opens_files_again_is_left_alone ... ok
+test health::tests::the_score ... ok
+test guard::tests::windows_brings_things_back ... ok
+test history::tests::reads_what_sweep_1_wrote_and_survives_rubbish ... ok
+test host::tests::names_with_special_characters ... ok
+test host::tests::start_types_by_name ... ok
+test host::tests::tasks_are_read_from_their_folder ... ok
+test junk::tests::a_look_says_where_it_comes_from ... ok
+test firefox::tests::history_goes_bookmarks_stay_and_all_of_it_can_return ... ok
+test junk::tests::every_place_is_safe_and_the_icon_cache_is_not_among_them ... ok
+test junk::tests::projects_and_documents_in_temp_stay ... ok
+test junk::tests::the_update_cache_waits_for_the_restart ... ok
+test junk::tests::todays_temporary_files_and_those_waiting_for_a_restart_stay ... ok
+test pc::tests::memory_sticks_and_the_case ... ok
+test pc::tests::the_graphics_card_and_its_real_memory ... ok
+test pc::tests::the_load ... ok
+test pc::tests::weak_and_strong ... ok
+test pc::tests::windows_by_its_real_name ... ok
+test privacy::tests::a_choice_made_in_windows_settings_counts ... ok
+test privacy::tests::every_item_goes_off_and_on ... ok
+test junk::tests::browsers_lose_history_and_keep_everything_else ... ok
+test privacy::tests::telemetry_takes_its_service_and_tasks_along ... ok
+test programs::tests::only_programs_the_user_can_remove ... ok
+test programs::tests::a_picture_where_the_entry_names_none ... ok
+test programs::tests::store_packages_with_their_logo ... ok
+test quarantine::tests::a_folder_that_exists_again_is_kept_in_quarantine ... ok
+test quarantine::tests::a_foreign_manifest_cannot_move_anything ... ok
+test quarantine::tests::a_stale_journal_does_not_meet_the_restored_database ... ok
+test quarantine::tests::old_sessions_go_and_fresh_ones_stay ... ok
+test quarantine::tests::space_now ... ok
+test quarantine::tests::stopping_keeps_what_is_done_and_leaves_the_rest ... ok
+test regclean::tests::a_command_is_dead_only_when_no_reading_of_it_finds_a_program ... ok
+test regclean::tests::file_types_and_default_programs_are_out_of_reach ... ok
+test regclean::tests::finds_only_leftovers_of_missing_programs ... ok
+test regclean::tests::history_lists_are_not_problems_and_are_emptied_whole ... ok
+test regclean::tests::nothing_is_removed_without_a_backup ... ok
+test regclean::tests::only_what_is_surely_missing_is_gone ... ok
+test regclean::tests::programs_in_command_lines ... ok
+test registry::tests::memory_registry_behaves_like_the_real_one ... ok
+test quarantine::tests::there_and_back_again ... ok
+test release::tests::a_broken_download_goes_on ... ok
+test release::tests::the_release_from_the_api_or_from_the_page ... ok
+test release::tests::versions_in_order ... ok
+test release::tests::a_wrong_file_is_never_kept ... ok
+test release::tests::when_to_give_up ... ok
+test services::tests::services_sweep_knows_nothing_about ... ok
+test services::tests::a_service_comes_back_the_way_it_started ... ok
+test settings::tests::one_spoiled_value_costs_only_itself ... ok
+test settings::tests::times ... ok
+test shortcut::tests::a_folder_and_a_document_are_not_programs ... ok
+test shortcut::tests::a_program_with_arguments ... ok
+test shortcut::tests::a_target_with_variables ... ok
+test shortcut::tests::not_a_program ... ok
+test settings::tests::settings_of_sweep_1_are_understood_and_kept ... ok
+test startup::tests::windows_time_is_in_this_century ... ok
+test sys::tests::a_deletion_at_restart_can_be_taken_back ... ok
+test sys::tests::command_lines ... ok
+test sys::tests::files_in_both_encodings ... ok
+test sys::tests::letters_cut_in_half ... ok
+test startup::tests::everything_task_manager_shows ... ok
+test tuning::tests::sundays ... ok
+test tuning::tests::the_weekly_cleaning ... ok
+test uninstall::leftovers::tests::a_folder_of_everyone_is_not_the_programs ... ok
+test uninstall::leftovers::tests::a_task_knows_its_name ... ok
+test uninstall::leftovers::tests::everything_a_program_left ... ok
+test uninstall::leftovers::tests::products_behind_paths ... ok
+test uninstall::leftovers::tests::programs_that_are_long_gone ... ok
+test uninstall::leftovers::tests::projects_and_shortcuts_to_them_are_nobodys_leftovers ... ok
+test tuning::tests::effects_and_power_are_read_back ... ok
+test uninstall::leftovers::tests::what_windows_installer_remembers ... ok
+test uninstall::leftovers::tests::what_another_program_uses_is_not_ticked ... ok
+test uninstall::names::tests::folders_that_are_nobodys ... ok
+test uninstall::names::tests::a_home_that_the_program_did_not_name ... ok
+test uninstall::names::tests::names_of_a_program ... ok
+test uninstall::names::tests::paths_and_commands ... ok
+test uninstall::remove::tests::locked_keys ... ok
+test uninstall::remove::tests::without_a_copy_nothing_is_removed ... ok
+test uninstall::tests::a_path_with_spaces_gets_its_quotes ... ok
+test uninstall::tests::commands ... ok
+test uninstall::tests::helpers_of_an_uninstaller ... ok
+test uninstall::watch::tests::slow_waiting_and_stuck ... ok
+test uninstall::watch::tests::who_belongs_to_the_uninstaller ... ok
+test wild::tests::finds_files_and_takes_brackets_literally ... ok
+test wild::tests::unsafe_places_are_refused ... ok
+test wild::tests::wildcards ... ok
+test winget::identity::tests::a_fork_is_not_the_original ... ok
+test winget::identity::tests::a_program_that_is_already_here_from_the_store ... ok
+test uninstall::remove::tests::away_and_back ... ok
+test winget::identity::tests::addresses ... ok
+test winget::identity::tests::another_author_is_suspect ... ok
+test winget::identity::tests::rows_find_their_programs ... ok
+test winget::identity::tests::titles ... ok
+test winget::identity::tests::rows_find_their_store_apps ... ok
+test winget::parse::tests::a_russian_table_and_the_second_one_after_it ... ok
+test winget::parse::tests::a_package_card ... ok
+test winget::parse::tests::a_table_with_the_source_column ... ok
+test winget::parse::tests::an_english_table ... ok
+test winget::parse::tests::nothing_to_update ... ok
+test winget::parse::tests::search_results ... ok
+test winget::parse::tests::the_installed_version ... ok
+test winget::progress::tests::a_pseudo_console_with_the_taskbar ... ok
+test winget::progress::tests::a_real_update_through_a_pipe ... ok
+test winget::progress::tests::a_store_package_shows_its_percentage ... ok
+test winget::progress::tests::russian_units ... ok
+test winget::reason::tests::codes ... ok
+test winget::screen::tests::a_pipe_keeps_the_last_state_of_a_line ... ok
+test winget::screen::tests::broken_sequences_do_no_harm ... ok
+test winget::screen::tests::cursor_moves_and_erasing ... ok
+test winget::screen::tests::editing_inside_a_line ... ok
+test winget::screen::tests::scrolling_keeps_what_went_up ... ok
+test winget::tests::a_broken_catalogue_is_repaired_once ... ok
+test winget::tests::a_search_is_never_a_flag ... ok
+test winget::progress::tests::pieces_of_any_size_give_the_same ... ok
+test winget::tests::an_old_winget_does_not_get_young_flags ... ok
+test winget::tests::versions ... ok
+test winget::updates::tests::a_dropped_connection_gets_a_second_try ... ok
+test winget::updates::tests::an_update_that_changed_nothing_is_not_called_done ... ok
+test winget::updates::tests::installing_over_the_old_version ... ok
+test winget::updates::tests::shortened_ids_are_completed_or_left_out ... ok
+test winget::updates::tests::a_failed_list_is_not_up_to_date ... ok
+test winget::updates::tests::the_list_with_everything_known_about_a_program ... ok
+test work::tests::a_single_file ... ok
+test work::tests::places_and_what_is_personal ... ok
+test work::tests::projects_documents_and_programs ... ok
+test history::tests::newest_first_and_limited ... ok
+test winget::user::tests::the_answer_is_read_when_it_is_complete ... ok
+test firefox::tests::an_open_or_unknown_database_is_left_alone ... ok
+
+test result: ok. 147 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.41s
+
+--- tests.txt (last 10 of 10 lines)
+   Compiling sweep-core v2.0.1 (D:\a\sweep\sweep\core)
+error[E0425]: cannot find function `free_memory` in module `tuning`
+   --> core\tests\windows_settings.rs:491:45
+    |
+491 |     println!("memory freed: {} MB", tuning::free_memory() >> 20);
+    |                                             ^^^^^^^^^^^ not found in `tuning`
+
+For more information about this error, try `rustc --explain E0425`.
+error: could not compile `sweep-core` (test "windows_settings") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
