@@ -6,3 +6,9 @@ updates:
     groups:
       actions: { patterns: ["*"] }
     commit-message: { prefix: "ci" }
+  - package-ecosystem: cargo
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      crates: { patterns: ["*"], update-types: [minor, patch] }
+    commit-message: { prefix: "deps" }

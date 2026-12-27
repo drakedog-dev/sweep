@@ -1,12 +1,12 @@
-name: Build Sweep
+name: Release
 
-# Automatic release: on every push to main the version is read from app/sweep/platform.py.
-# If no tag with that version exists, the app is built with PyInstaller, packed with Inno Setup and published.
+# On every push to main the version is read from Cargo.toml. A plain version (2.0.0, not 2.0.0-rc.1) without a tag is
+# built, packed with Inno Setup, installed and tried on this machine, also over Sweep 1.x, and only then published.
 
 on:
   push:
     branches: [main]
-    paths: ['app/**', '.github/workflows/release.yml']
+    paths: ['Cargo.toml', '.github/workflows/release.yml']
   workflow_dispatch:
 
 permissions:
@@ -20,6 +20,7 @@ concurrency:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 300      # signing waits for an approval
     defaults: { run: { shell: pwsh } }
     env:
       # Code signing by SignPath Foundation switches on by itself once the secret and the variable exist
@@ -31,64 +32,35 @@ jobs:
       - name: Read version
         id: ver
         run: |
-          $m = [regex]::Match((Get-Content app/sweep/platform.py -Raw), 'APP_VERSION = "([\d\.]+)"')
-          if (-not $m.Success) { throw 'APP_VERSION not found' }
-          $ver = $m.Groups[1].Value
-          $exists = ((git ls-remote --tags origin "refs/tags/v$ver") | Measure-Object).Count -gt 0
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          # "exists" also for a version that is not meant to be released
+          $exists = $ver -notmatch '^\d+\.\d+\.\d+$' -or ((git ls-remote --tags origin "refs/tags/v$ver") | Measure-Object).Count -gt 0
           "version=$ver" >> $env:GITHUB_OUTPUT
           "exists=$exists" >> $env:GITHUB_OUTPUT
-          Write-Host "Version $ver, tag exists: $exists"
+          Write-Host "Version $ver, nothing to release: $exists"
 
-      - uses: actions/setup-python@v7
-        if: steps.ver.outputs.exists == 'False'
-        with: { python-version: '3.12' }
-
-      - name: Install dependencies
+      - name: Build
         if: steps.ver.outputs.exists == 'False'
         run: |
-          python -m pip install --upgrade pip
-          pip install -r app/requirements.txt pyinstaller==6.11.1
-
-      - name: Build with PyInstaller
-        if: steps.ver.outputs.exists == 'False'
-        working-directory: app
-        run: |
-          $ex = @('QtWebEngineCore','QtWebEngineWidgets','QtWebEngineQuick','QtPdf','QtPdfWidgets','QtMultimedia','QtMultimediaWidgets','Qt3DCore','Qt3DRender','Qt3DInput','Qt3DLogic','Qt3DAnimation','Qt3DExtras','QtCharts','QtDataVisualization','QtGraphs','QtQuick3D','QtBluetooth','QtNfc','QtPositioning','QtLocation','QtSensors','QtSerialPort','QtSerialBus','QtSql','QtTest','QtDesigner','QtHelp','QtRemoteObjects','QtScxml','QtStateMachine','QtTextToSpeech','QtWebChannel','QtWebSockets','QtWebView','QtSpatialAudio','QtHttpServer','QtOpenGLWidgets','QtSvgWidgets','QtUiTools','QtXml','QtDBus','QtNetworkAuth','QtQuickWidgets') | % { "--exclude-module=PySide6.$_" }
-          python tools/make_version_file.py version_info.txt
-          pyinstaller --noconfirm --clean --onedir --windowed --name Sweep --icon sweep.ico --uac-admin --version-file version_info.txt `
-            --add-data "qml;qml" --add-data "sweep.ico;." --add-data "..\CHANGELOG.md;." `
-            --hidden-import PySide6.QtQuick --hidden-import PySide6.QtQml --hidden-import PySide6.QtQuickControls2 --hidden-import PySide6.QtWidgets --hidden-import PySide6.QtNetwork `
-            $ex main.py
-          # prune Qt modules that the exclude list cannot reach (DLLs pulled by QML plugins)
-          $prune = 'Qt6WebEngine*','Qt6Pdf*','Qt6Multimedia*','Qt63D*','Qt6Charts*','Qt6DataVis*','Qt6Graphs*','Qt6Quick3D*','Qt6Bluetooth*','Qt6Nfc*','Qt6Positioning*','Qt6Location*','Qt6Sensors*','Qt6Serial*','Qt6Sql*','Qt6Test*','Qt6Designer*','Qt6Help*','Qt6RemoteObjects*','Qt6Scxml*','Qt6StateMachine*','Qt6TextToSpeech*','Qt6WebChannel*','Qt6WebSockets*','Qt6WebView*','Qt6SpatialAudio*','Qt6HttpServer*','Qt6ShaderTools*','Qt6VirtualKeyboard*','Qt6Labs*','opengl32sw.dll','d3dcompiler_47.dll'
-          foreach ($p in $prune) { Get-ChildItem dist/Sweep -Recurse -Filter $p -EA SilentlyContinue | Remove-Item -Recurse -Force -EA SilentlyContinue }
-          foreach ($d in 'QtWebEngine','QtMultimedia','Qt3D','QtCharts','QtDataVisualization','QtGraphs','Qt5Compat','QtQuick3D','QtLocation','QtPositioning','QtSensors','QtWebView','QtWebChannel','QtRemoteObjects','QtScxml','QtTextToSpeech','QtSpatialAudio','QtVirtualKeyboard') { Get-ChildItem dist/Sweep -Recurse -Directory -Filter $d -EA SilentlyContinue | Remove-Item -Recurse -Force -EA SilentlyContinue }
-          Get-ChildItem dist/Sweep -Recurse -File | Measure-Object Length -Sum | % { "Size: {0:N0} MB" -f ($_.Sum/1MB) }
-
-      - name: Smoke test
-        if: steps.ver.outputs.exists == 'False'
-        working-directory: app
-        run: |
-          # the exe must ask for administrator rights (UAC) on its own, otherwise privacy and services cannot be changed
-          $raw = [IO.File]::ReadAllText((Resolve-Path dist/Sweep/Sweep.exe), [Text.Encoding]::ASCII)
-          if ($raw -notmatch 'requireAdministrator') { throw 'Sweep.exe manifest does not request administrator rights' }
-          Write-Host 'Manifest: requireAdministrator'
-          $vi = (Get-Item dist/Sweep/Sweep.exe).VersionInfo
+          rustup toolchain install stable --profile minimal; rustup default stable; rustc --version
+          cargo build --release --locked -p sweep-app
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $vi = (Get-Item target/release/sweep.exe).VersionInfo
           Write-Host "Version info: $($vi.ProductName) $($vi.ProductVersion)"
-          if ($vi.ProductName -ne 'Sweep') { throw 'Sweep.exe has no product name' }
-          Start-Process -FilePath dist/Sweep/Sweep.exe -ArgumentList '--auto','--no-elevate' -Wait -NoNewWindow
-          # open every page of the built app, load the real program list, fail on any QML warning
-          $ui = Start-Process -FilePath dist/Sweep/Sweep.exe -ArgumentList '--ui-test','--no-elevate' -Wait -PassThru
-          if (Test-Path "$env:ProgramData\Sweep\log.txt") { Get-Content "$env:ProgramData\Sweep\log.txt" | Select-String 'ui-test|titlebar' | Select-Object -Last 25 }
-          if ($ui.ExitCode -ne 0) { throw "UI test failed with exit code $($ui.ExitCode)" }
-          if (Test-Path "$env:ProgramData\Sweep\log.txt") { Get-Content "$env:ProgramData\Sweep\log.txt" | Select-Object -Last 3 }
+          if ($vi.ProductName -ne 'Sweep') { throw 'sweep.exe has no product name' }
 
       # ---- code signing of Sweep.exe (SignPath Foundation), skipped until SignPath is set up ----
+      - name: Prepare Sweep.exe for signing
+        if: steps.ver.outputs.exists == 'False' && env.SIGNPATH_ENABLED == 'true'
+        run: |
+          New-Item -ItemType Directory to-sign -Force | Out-Null
+          Copy-Item target/release/sweep.exe to-sign/Sweep.exe
+
       - name: Upload Sweep.exe for signing
         id: up_app
         if: steps.ver.outputs.exists == 'False' && env.SIGNPATH_ENABLED == 'true'
         uses: actions/upload-artifact@v7
-        with: { name: sweep-app-unsigned, path: app/dist/Sweep/Sweep.exe, if-no-files-found: error }
+        with: { name: sweep-app-unsigned, path: to-sign/Sweep.exe, if-no-files-found: error }
 
       - name: Sign Sweep.exe
         if: steps.ver.outputs.exists == 'False' && env.SIGNPATH_ENABLED == 'true'
@@ -102,33 +74,32 @@ jobs:
           github-artifact-id: '${{ steps.up_app.outputs.artifact-id }}'
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 7200     # every release waits for manual approval in SignPath
-          output-artifact-directory: 'app/signed-app'
+          output-artifact-directory: 'signed-app'
 
       - name: Use signed Sweep.exe
         if: steps.ver.outputs.exists == 'False' && env.SIGNPATH_ENABLED == 'true'
         run: |
-          Copy-Item app/signed-app/Sweep.exe app/dist/Sweep/Sweep.exe -Force
-          $sig = Get-AuthenticodeSignature app/dist/Sweep/Sweep.exe
+          Copy-Item signed-app/Sweep.exe target/release/sweep.exe -Force
+          $sig = Get-AuthenticodeSignature target/release/sweep.exe
           Write-Host "Sweep.exe signature: $($sig.Status) $($sig.SignerCertificate.Subject)"
           if ($sig.Status -ne 'Valid') { throw 'Sweep.exe is not validly signed' }
 
       - name: Build installer
         if: steps.ver.outputs.exists == 'False'
-        working-directory: app
-        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.ver.outputs.version }}" Sweep.iss'
+        run: ./tools/installer.ps1
 
       # ---- code signing of the installer ----
       - name: Prepare installer for signing
         if: steps.ver.outputs.exists == 'False' && env.SIGNPATH_ENABLED == 'true'
         run: |
-          New-Item -ItemType Directory app/sign-setup -Force | Out-Null
-          Copy-Item "app/Output/Sweep-Setup-${{ steps.ver.outputs.version }}.exe" app/sign-setup/Sweep-Setup.exe
+          New-Item -ItemType Directory sign-setup -Force | Out-Null
+          Copy-Item "target/installer/Sweep-Setup-${{ steps.ver.outputs.version }}.exe" sign-setup/Sweep-Setup.exe
 
       - name: Upload installer for signing
         id: up_setup
         if: steps.ver.outputs.exists == 'False' && env.SIGNPATH_ENABLED == 'true'
         uses: actions/upload-artifact@v7
-        with: { name: sweep-setup-unsigned, path: app/sign-setup/Sweep-Setup.exe, if-no-files-found: error }
+        with: { name: sweep-setup-unsigned, path: sign-setup/Sweep-Setup.exe, if-no-files-found: error }
 
       - name: Sign installer
         if: steps.ver.outputs.exists == 'False' && env.SIGNPATH_ENABLED == 'true'
@@ -142,15 +113,25 @@ jobs:
           github-artifact-id: '${{ steps.up_setup.outputs.artifact-id }}'
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 7200
-          output-artifact-directory: 'app/signed-setup'
+          output-artifact-directory: 'signed-setup'
 
       - name: Use signed installer
         if: steps.ver.outputs.exists == 'False' && env.SIGNPATH_ENABLED == 'true'
         run: |
-          Copy-Item app/signed-setup/Sweep-Setup.exe "app/Output/Sweep-Setup-${{ steps.ver.outputs.version }}.exe" -Force
-          $sig = Get-AuthenticodeSignature "app/Output/Sweep-Setup-${{ steps.ver.outputs.version }}.exe"
+          Copy-Item signed-setup/Sweep-Setup.exe "target/installer/Sweep-Setup-${{ steps.ver.outputs.version }}.exe" -Force
+          $sig = Get-AuthenticodeSignature "target/installer/Sweep-Setup-${{ steps.ver.outputs.version }}.exe"
           Write-Host "Installer signature: $($sig.Status)"
           if ($sig.Status -ne 'Valid') { throw 'Installer is not validly signed' }
+
+      - name: Try the installer, also over Sweep 1.x
+        if: steps.ver.outputs.exists == 'False'
+        timeout-minutes: 20
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = 'utf-8'
+          pip install -q pillow
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
+          python tools/installer_test.py "target/installer/Sweep-Setup-${{ steps.ver.outputs.version }}.exe" "$env:RUNNER_TEMP\pictures" 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\installer.txt"
+          exit $LASTEXITCODE
 
       - name: Previous version
         id: prev
@@ -175,15 +156,15 @@ jobs:
           $text = Get-Content CHANGELOG.md -Raw
           $m = [regex]::Match($text, "(?ms)^## v?$([regex]::Escape($v))[ \t]*\r?\n(.*?)(?=^## |\z)")
           $body = if ($m.Success) { $m.Groups[1].Value.Trim() } else { "Sweep $v" }
-          $setup = "app/Output/Sweep-Setup-$v.exe"
+          $setup = "target/installer/Sweep-Setup-$v.exe"
           $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
           $size = '{0:N1} MB' -f ((Get-Item $setup).Length / 1MB)
           $signed = if ((Get-AuthenticodeSignature $setup).Status -eq 'Valid') { 'signed by SignPath Foundation' } else { 'not signed yet' }
-          "$hash  Sweep-Setup-$v.exe" | Set-Content -Path app/Output/SHA256SUMS.txt -Encoding ascii
+          "$hash  Sweep-Setup-$v.exe" | Set-Content -Path target/installer/SHA256SUMS.txt -Encoding ascii
           $prev = '${{ steps.prev.outputs.tag }}'
           $body += "`n`n### Download`n`n| File | Size | SHA-256 |`n|---|---|---|`n| [Sweep-Setup-$v.exe](https://github.com/${{ github.repository }}/releases/download/v$v/Sweep-Setup-$v.exe) | $size | ``$hash`` |"
           $body += "`n`nWindows 10 and 11, 64-bit. Installer $signed. Check the file in PowerShell: ``Get-FileHash .\Sweep-Setup-$v.exe``"
-          $body += "`n`nSweep offers this update by itself when it starts."
+          $body += "`n`nSweep tells about this update by itself when it starts."
           if ($prev) { $body += " Full list of commits: [$prev...v$v](https://github.com/${{ github.repository }}/compare/$prev...v$v)" }
           Set-Content -Path release-notes.md -Value $body -Encoding utf8
           Get-Content release-notes.md
@@ -195,13 +176,13 @@ jobs:
           tag_name: v${{ steps.ver.outputs.version }}
           name: Sweep ${{ steps.ver.outputs.version }}
           files: |
-            app/Output/Sweep-Setup-*.exe
-            app/Output/SHA256SUMS.txt
+            target/installer/Sweep-Setup-*.exe
+            target/installer/SHA256SUMS.txt
           body_path: release-notes.md
 
       - name: Report
         if: always()
         run: |
-          "version ${{ steps.ver.outputs.version }}, tag existed before: ${{ steps.ver.outputs.exists }}" | Out-File "$env:RUNNER_TEMP\build.txt"
+          "version ${{ steps.ver.outputs.version }}, nothing to release: ${{ steps.ver.outputs.exists }}" | Out-File "$env:RUNNER_TEMP\build.txt"
           if (Test-Path release-notes.md) { Get-Content release-notes.md | Out-File -Append "$env:RUNNER_TEMP\build.txt" }
-          python tools/ci_report.py build ${{ job.status }} "$env:RUNNER_TEMP\build.txt" "$env:ProgramData\Sweep\log.txt"
+          python tools/ci_report.py release ${{ job.status }} "$env:RUNNER_TEMP\build.txt" "$env:RUNNER_TEMP\installer.txt"
