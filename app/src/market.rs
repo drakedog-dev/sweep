@@ -670,9 +670,9 @@ pub fn updates_page(app: &App) -> View {
         },
         columns: vec![
             column(&w.t("Программа", "Program"), 0.0, false),
-            column(&w.t("Сейчас", "Now"), 104.0, false),
-            column(&w.t("Новая", "New"), 104.0, false),
-            column(&w.t("Состояние", "State"), 170.0, true),
+            column(&w.t("Сейчас", "Now"), 114.0, false),
+            column(&w.t("Новая", "New"), 114.0, false),
+            column(&w.t("Состояние", "State"), 158.0, true),
         ],
         pictures: true,
         chosen: Some(app.chosen),
