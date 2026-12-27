@@ -255,14 +255,7 @@ pub fn restore(ctx: &Ctx, session: &str, reg: &impl Registry) -> usize {
 }
 
 fn restore_task(file: &Path) -> std::io::Result<()> {
-    let bytes = fs::read(file)?;
-    let xml = match bytes.as_slice() {
-        [0xFF, 0xFE, rest @ ..] => {
-            let units: Vec<u16> = rest.as_chunks().0.iter().copied().map(u16::from_le_bytes).collect();
-            String::from_utf16_lossy(&units)
-        }
-        _ => String::from_utf8_lossy(&bytes).into_owned(),
-    };
+    let xml = sys::decode_text(&fs::read(file)?);
     let name = xml.split_once("<URI>").and_then(|(_, rest)| rest.split_once("</URI>")).map(|(name, _)| name.trim());
     let Some(name) = name.filter(|n| !n.is_empty()) else {
         return Err(std::io::Error::new(ErrorKind::InvalidData, "no task name in the file"));
