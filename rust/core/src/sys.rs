@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 use std::io::{self, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
@@ -57,6 +57,8 @@ per_system! {
     pub fn process_names() -> HashSet<String> = crate::win::process::names, else HashSet::new();
     /// Full paths of running programs, lower case.
     pub fn process_paths() -> Vec<String> = crate::win::process::paths, else Vec::new();
+    /// Name and folder of the user's apps from Microsoft Store.
+    pub fn store_packages() -> Vec<(String, PathBuf)> = crate::win::packages::list, else Vec::new();
     /// What the Recycle Bin holds: on one drive, or on all of them.
     pub fn recycle_bin(drive: Option<char>) -> BinInfo = crate::win::shell::recycle_bin, else BinInfo::default();
     /// Empty the Recycle Bin. Cannot be undone.
