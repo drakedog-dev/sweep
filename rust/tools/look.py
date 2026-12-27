@@ -170,9 +170,9 @@ def main() -> None:
         shot(f"real-{name}")
     if os.environ.get("SWEEP_SYSTEM_TESTS") == "1":
         press(hwnd, 100, 481, 1.5)
-        press(hwnd, 866, 394, 3)                             # the advertising ID off, and back on
+        press(hwnd, 866, 399, 3)                             # the advertising ID off, and back on
         shot("real-privacy-switched")
-        press(hwnd, 866, 394, 3)
+        press(hwnd, 866, 399, 3)
         press(hwnd, 100, 61, 1)
         press(hwnd, -90, 136, 0.8)                           # Clean
         shot("real-cleaning")

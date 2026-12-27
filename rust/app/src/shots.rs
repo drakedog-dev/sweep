@@ -9,13 +9,13 @@ use slint::{ComponentHandle, PhysicalSize, Rgb8Pixel};
 use sweep_core::Lang;
 use sweep_core::quarantine::Moved;
 
-use crate::glass::{Fit, Glass, Wall};
+use crate::glass::{Fit, Glass, Pictures, Wall};
 use crate::pc::{Done, Pc};
 use crate::state::{self, App, Outcome, Tab};
 use crate::words::Words;
 use crate::{Main, Theme, pages, setup};
 
-struct Headless(Rc<MinimalSoftwareWindow>);
+pub struct Headless(pub Rc<MinimalSoftwareWindow>);
 
 impl Platform for Headless {
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
@@ -39,11 +39,19 @@ pub fn take(folder: &Path, wallpaper: Option<&Path>) -> Result<(), Box<dyn std::
         window.set_size(size);
         let glass = Glass::new(size.width as usize, size.height as usize, scale);
         let at = ((screen.0 as i32 - size.width as i32) / 2, (screen.1 as i32 - size.height as i32) / 2);
-        ui.set_glass(slint::Image::from_rgb8(glass.draw(&walls[usize::from(ui.global::<Theme>().get_light())], at)));
+        ui.set_glass(slint::Image::from_rgb8(glass.draw(
+            &walls[usize::from(ui.global::<Theme>().get_light())],
+            at,
+            &mut Pictures::default(),
+        )));
         slint::platform::update_timers_and_animations();
         // The width of the field is known after the first pass, and the cells follow it
         let mut pixels = vec![Rgb8Pixel::default(); (size.width * size.height) as usize];
-        for _ in 0..2 {
+        for n in 0..3 {
+            if n == 2 {
+                std::thread::sleep(std::time::Duration::from_millis(230)); // until every cell has its colour
+                slint::platform::update_timers_and_animations();
+            }
             window.request_redraw();
             window.draw_if_needed(|r| {
                 r.render(&mut pixels, size.width as usize);

@@ -72,6 +72,8 @@ jobs:
           Copy-Item rust/target/release/sweep.exe out/sweep.exe
           $p = Start-Process -Wait -PassThru out/sweep.exe -ArgumentList '--shots', 'out/drawn'
           "drawn pictures: exit code $($p.ExitCode)" | Tee-Object -FilePath "$env:RUNNER_TEMP\look.txt"
+          Start-Process -Wait out/sweep.exe -ArgumentList '--bench', 'out/bench.txt'
+          Get-Content out/bench.txt | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\look.txt"
           python rust/tools/look.py out/sweep.exe out/screen 2>&1 | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\look.txt"
           exit $LASTEXITCODE
       - name: Hand over
