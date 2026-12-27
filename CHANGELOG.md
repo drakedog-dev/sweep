@@ -28,32 +28,44 @@ A program that hangs is no longer a dead end, your own files are guarded twice, 
 - "Free the memory". It made programs slower for a minute and gave nothing: Windows manages memory better by itself
 
 ## 2.0.1
+Your own work is never taken for junk, and you choose the drives to look at.
+
+### Safer
 - **Your work is never junk.** A folder with a project in it (Git, Visual Studio, VS Code and many others) is left alone everywhere: in Temp, on the drives and among the traces of removed programs. So are documents in Temp, and everything in Documents, on the Desktop, in Downloads, Pictures and OneDrive is never taken for a program's folder
-- Traces of removed programs: 2.0.0 could not read a path with letters other than English ones in some shortcuts. It took a shortcut to a folder of yours for a trace of a removed program and moved it to quarantine; the folder itself stayed where it was. To get such a shortcut back, open Quarantine, choose the cleaning by its date and press "Put the files back". Now only shortcuts to programs count, and only those in the Start menu and directly on the desktop
 - Temp: a folder stays when anything inside it changed today, however deep
-- Choose the drives: boxes on the Drives page say where forgotten files are looked for. A drive can be left out or added at any moment, also during a check, and Sweep remembers it. The Overview counts only the chosen ones
-- Registry: startup entries and App Paths are checked the way Windows reads them. A path with ".com" inside the name of a folder, or with spaces and without quotes, could be taken for a removed program. If 2.0.0 took away such an entry, the Quarantine page has the copy under Registry backups
-- Registry: 32-bit programs are checked too, and two new safe groups: compatibility marks and counters of shared libraries for files that no longer exist. The pane shows what was found with its folder
 - Files on drives: .dmp files are offered only when they really are crash dumps (databases use the same ending), .chk files only when a disk check made them, and unfinished downloads only after a week
+
+### New
+- **Choose the drives.** Boxes on the Drives page say where forgotten files are looked for. A drive can be left out or added at any moment, also during a check, and Sweep remembers it
+- Registry: 32-bit programs are checked too, and there are two new safe groups: compatibility marks and counters of shared libraries for files that no longer exist
+
+### Fixed
+- 2.0.0 could not read a path with letters other than English ones in some shortcuts. It took a shortcut to a folder of yours for a trace of a removed program and moved it to quarantine; the folder itself stayed where it was. To get such a shortcut back, open Quarantine, choose the cleaning by its date and press "Put the files back"
+- 2.0.0 could take a startup entry for a dead one when its path had ".com" inside the name of a folder, or spaces and no quotes. The copy is on the Quarantine page under Registry backups
 - While Windows makes a restore point, which takes up to a minute, the page says so instead of seeming to do nothing
-- When no file could be cleaned, the Overview tells why (files in use, no room for quarantine) instead of "Freed 0 B". A cleaning that was stopped leaves the rest in the list
+- When no file could be cleaned, the Overview tells why instead of "Freed 0 B", and a cleaning that was stopped leaves the rest in the list
 - Settings changed during a long task are kept
 
 ## 2.0.0
 Sweep is written anew in Rust, with a new look. It installs over 1.x and keeps your settings, quarantine, history and schedule.
 
-- One small program instead of a folder of Python and Qt files: the window is there at once, and the installer is several times smaller
-- New look, black or white. The menu is glass that shows the wallpaper of your desktop, larger letters are easy to read, and the window never opens larger than the screen
-- Overview: one number and a map of solid blocks, each of them the same amount of files. Point at a line to see its share, untick it to leave it out, and watch the files move to quarantine
-- Free the space of one cleaning at once, without waiting for 30 days and without emptying the whole quarantine
+### New
+- **One small program** instead of a folder of Python and Qt files: the window is there at once, and the installer is several times smaller
+- **A new look, black or white.** The menu is glass that shows the wallpaper of your desktop, larger letters are easy to read, and the window never opens larger than the screen
+- **A map of your space.** One number and solid blocks, each of them the same amount of files. Point at a line to see its share, untick it to leave it out, and watch the files move to quarantine
 - Search over every page with Ctrl+K. Arrows, the space bar, Enter, F5 and Ctrl+F work on every page
-- Pages that belong together share one section with tabs: programs and built-in apps, startup programs and the speed of the start, files and registry backups in quarantine
 - Leftovers: traces of programs that were removed long ago, not only of those Sweep removes itself
 - Uninstall several programs in a row, then clear what all of them left behind in one step
+- Free the space of one cleaning at once, without waiting for 30 days and without emptying the whole quarantine
+
+### Better
 - Updates and installs stand in a queue with the real progress in megabytes. You can go on using Sweep meanwhile, and stop after the current program
 - Guard shows its last 14 days, and what Windows has brought back stands on the Overview too
+- Pages that belong together share one section with tabs
 - The language is chosen at the first start, and the language and the look can be changed at any time without a restart
-- Left out: the tray icon and the health score. Guard, the weekly cleaning and update checks work without a window in the tray
+
+### Removed
+- The tray icon and the health score. Guard, the weekly cleaning and update checks work without a window in the tray
 
 ## 1.0.31
 - History: the Quarantine page is now History. It lists what Sweep did and when (clean-ups, registry fixes, programs updated, installed or removed, privacy, startup and service switches) and, while the copies exist, puts files or registry entries back with one button. The list is kept on your PC only and can be cleared; the quarantine itself is below it, as before

@@ -125,6 +125,11 @@ impl Installed {
     }
 }
 
+/// Everything that "Select all" may tick is ticked.
+fn all_ticked(items: &[Left], ticks: &[bool]) -> bool {
+    ticks.contains(&true) && items.iter().zip(ticks).all(|(l, t)| *t || l.what.personal)
+}
+
 /// The rows of the choice: the name of a program, then the places of what it left.
 fn left_rows(items: &[Left]) -> Vec<Option<usize>> {
     let mut rows = Vec::new();
@@ -232,9 +237,12 @@ impl App {
                 }
             }
             "left-all" => {
-                if let Some(Flow { step: Step::Choosing { ticks, .. }, .. }) = &mut self.installed.flow {
-                    let all = ticks.iter().all(|t| *t);
-                    ticks.fill(!all);
+                if let Some(Flow { step: Step::Choosing { items, ticks }, .. }) = &mut self.installed.flow {
+                    // What may be the user's is never ticked together with the rest, only by hand
+                    let all = all_ticked(items, ticks);
+                    for (l, t) in items.iter().zip(ticks) {
+                        *t = !all && (*t || !l.what.personal);
+                    }
                 }
             }
             "left-clear" => self.clear_left(),
@@ -887,14 +895,14 @@ fn choice(app: &App, items: &[Left], ticks: &[bool], v: &mut View, pane: &mut Pa
     v.tools = vec![tool(
         "left-all",
         icons::CHECK_CHECK,
-        if count == items.len() {
+        if all_ticked(items, ticks) {
             w.t("Снять всё", "Select none")
         } else {
             w.t("Выбрать всё", "Select all")
         },
         true,
     )];
-    v.number = w.size(bytes);
+    v.number = if bytes > 0 { w.size(bytes) } else { count.to_string() };
     v.say = w.t("Что убрать", "What to clear");
     v.say_more = format!("{} {count} {} {}", w.t("выбрано", "chosen"), w.t("из", "of"), items.len());
     v.acts = vec![act("left-keep", w.t("Оставить", "Keep them"), false)];

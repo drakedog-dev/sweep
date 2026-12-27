@@ -133,13 +133,6 @@ jobs:
           python tools/installer_test.py "target/installer/Sweep-Setup-${{ steps.ver.outputs.version }}.exe" "$env:RUNNER_TEMP\pictures" 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\installer.txt"
           exit $LASTEXITCODE
 
-      - name: Previous version
-        id: prev
-        if: steps.ver.outputs.exists == 'False'
-        run: |
-          $prev = git tag --list 'v*' --sort=-v:refname | Select-Object -First 1
-          "tag=$prev" >> $env:GITHUB_OUTPUT
-
       - name: Create tag
         if: steps.ver.outputs.exists == 'False'
         run: |
@@ -161,11 +154,9 @@ jobs:
           $size = '{0:N1} MB' -f ((Get-Item $setup).Length / 1MB)
           $signed = if ((Get-AuthenticodeSignature $setup).Status -eq 'Valid') { 'signed by SignPath Foundation' } else { 'not signed yet' }
           "$hash  Sweep-Setup-$v.exe" | Set-Content -Path target/installer/SHA256SUMS.txt -Encoding ascii
-          $prev = '${{ steps.prev.outputs.tag }}'
           $body += "`n`n### Download`n`n| File | Size | SHA-256 |`n|---|---|---|`n| [Sweep-Setup-$v.exe](https://github.com/${{ github.repository }}/releases/download/v$v/Sweep-Setup-$v.exe) | $size | ``$hash`` |"
           $body += "`n`nWindows 10 and 11, 64-bit. Installer $signed. Check the file in PowerShell: ``Get-FileHash .\Sweep-Setup-$v.exe``"
-          $body += "`n`nSweep tells about this update by itself when it starts."
-          if ($prev) { $body += " Full list of commits: [$prev...v$v](https://github.com/${{ github.repository }}/compare/$prev...v$v)" }
+          $body += "`n`nSweep tells about this update by itself when it starts, and your settings, quarantine and history stay. Earlier versions: [changelog](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)"
           Set-Content -Path release-notes.md -Value $body -Encoding utf8
           Get-Content release-notes.md
 
