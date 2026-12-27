@@ -40,7 +40,9 @@ for family, style, weight, wght, opsz, equal, tight in CUTS:
     font = TTFont(sys.argv[1])
     other = swapped(font, "cv11")
     if equal:
-        other |= swapped(font, "tnum")
+        # Only the figures: Inter also has a space, a comma and a hyphen as wide as a figure, and words fall apart with them
+        figures = {font.getBestCmap()[code] for code in range(0x30, 0x3A)}
+        other |= {name: wide for name, wide in swapped(font, "tnum").items() if name in figures}
     for table in font["cmap"].tables:
         if table.isUnicode():
             table.cmap = {code: other.get(name, name) for code, name in table.cmap.items()}
@@ -70,6 +72,7 @@ for family, style, weight, wght, opsz, equal, tight in CUTS:
     font["head"].macStyle = 0
     if "STAT" in font:
         del font["STAT"]
+    font.flavor = None  # Out of the packing for the web: Windows and Slint read plain TrueType only
     file = OUT / f"{plain}-{style}.ttf"
     font.save(file)
     print(file.name, file.stat().st_size // 1024, "KB")

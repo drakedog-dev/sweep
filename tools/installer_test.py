@@ -74,13 +74,19 @@ def is_task(name: str) -> bool:
 
 def fresh(setup: Path, version: str) -> None:
     """On a PC that never had Sweep: install, update over the open window, uninstall."""
+    subprocess.run(["cmd.exe", "/C", "rmdir", "/S", "/Q", str(DATA)], capture_output=True)
     check("it installs", run(setup, *SILENT) == 0 and (APP / "Sweep.exe").exists())
     check("it is in the Start menu", (MENU / "Sweep.lnk").exists())
     check("Windows lists it once", listed() == [version], str(listed()))
     p = subprocess.Popen([str(APP / "Sweep.exe")])
-    check("the installed program opens", bool(look.window_of(p.pid)))
+    hwnd = look.window_of(p.pid)
+    check("the installed program opens", bool(hwnd))
+    look.user32.SetForegroundWindow(hwnd)
     time.sleep(3)
     shot("fresh-first-start")
+    check("the first start asks about the terms", look.accept(hwnd))
+    time.sleep(3)
+    shot("fresh-accepted")
     run(setup, *SILENT, "/CLOSEAPPLICATIONS", "/RELAUNCH=1")
     time.sleep(4)
     check("an update closes it", p.poll() is not None)
@@ -141,8 +147,8 @@ def over_old(setup: Path, version: str) -> None:
             time.sleep(1)
         check("no terms to accept again, junk is counted", look.can_clean(hwnd))
         shot("upgrade-overview")
-        left, top, right, _ = rect(hwnd)
-        light = sum(look.ImageGrab.grab().getpixel((right - 300, top + 400))[:3]) > 600
+        left, top, *_ = rect(hwnd)
+        light = sum(look.ImageGrab.grab().getpixel((left + 262, top + 300))[:3]) > 600    # beside the text
         check("the light theme is the white look", light)
         press(hwnd, 100, 734, 2)
         shot("upgrade-quarantine")

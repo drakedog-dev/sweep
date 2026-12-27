@@ -1,5 +1,6 @@
 //! Pictures of the window without a screen: `sweep --shots FOLDER [--wall PICTURE] [--size 2] [--only NAME,NAME]`. CI looks at them on Windows, where the real fonts are.
 
+use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -13,7 +14,7 @@ use crate::glass::{Fit, Glass, Pictures, Wall};
 use crate::pc::{Done, Pc};
 use crate::state::{self, App, Outcome, Tab};
 use crate::words::Words;
-use crate::{Main, Nav, Theme, pages, setup};
+use crate::{Main, Nav, Page, Theme, pages, setup};
 
 pub struct Headless(pub Rc<MinimalSoftwareWindow>);
 
@@ -39,6 +40,8 @@ pub fn take(
     let walls = [false, true].map(|light| Wall::new(picture.as_ref(), screen, Fit::Fill, [24, 40, 72], light));
     ui.show()?;
 
+    // There is no event loop here to pass on how wide the field turned out to be
+    let field = Rc::new(Cell::new(0.0));
     let shot = |name: &str, (w, h): (u32, u32), scale: f32| -> Result<(), Box<dyn std::error::Error>> {
         if !only.is_empty() && !only.iter().any(|o| name.starts_with(o.as_str())) {
             return Ok(());
@@ -68,6 +71,7 @@ pub fn take(
                 r.render(&mut pixels, size.width as usize);
             });
             slint::platform::update_timers_and_animations();
+            state::with(|a| a.field_width(field.get()));
         }
         let raw: Vec<u8> = pixels.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
         image::RgbImage::from_raw(size.width, size.height, raw)
@@ -80,6 +84,8 @@ pub fn take(
     for lang in [Lang::Ru, Lang::En] {
         App::start(&ui, Pc::Demo { slow: false }, lang);
         setup(&ui);
+        let width = Rc::clone(&field);
+        ui.global::<Page>().on_field_width(move |w| width.set(w));
         pages::frame(Words(lang), &ui);
         let tag = if lang == Lang::Ru { "ru" } else { "en" };
         let show = |tab: Tab, chosen: usize| {

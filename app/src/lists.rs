@@ -518,7 +518,9 @@ pub fn view(app: &App) -> View {
     } else {
         w.t("Обновить", "Refresh")
     };
-    v.tools.insert(0, tool("look", icons::REFRESH_CW, again, idle));
+    if !(app.tab == Tab::Programs && app.installed.is_choosing()) {
+        v.tools.insert(0, tool("look", icons::REFRESH_CW, again, idle));
+    }
     noted(app, v)
 }
 
@@ -577,7 +579,7 @@ fn privacy_page(app: &App) -> View {
     v.say_more = if on == 0 {
         w.t("Windows ничего лишнего не отправляет", "Windows sends nothing extra")
     } else {
-        w.t("Windows собирает данные и показывает рекламу", "Windows collects data and shows ads")
+        w.t("Windows следит и показывает рекламу", "Windows collects data and shows ads")
     };
     v.acts = vec![if on > 0 {
         act("all-off", w.t("Отключить всё", "Switch everything off"), true)
@@ -884,7 +886,7 @@ fn registry_page(app: &App) -> View {
         columns: vec![column(&w.t("Что", "What"), 0.0, false), column(&w.t("Записей", "Entries"), 80.0, true)],
         columns_of_cells: (app.field / 22.6).round().clamp(20.0, 120.0) as usize,
         chosen: Some(app.chosen),
-        remark: w.t("Копию можно вернуть в «Карантине»", "The copy can be returned on the Registry backups page"),
+        remark: w.t("Копию можно вернуть в «Карантине»", "The copy can be put back from Quarantine"),
         ..View::default()
     };
     if ticked > 0 {

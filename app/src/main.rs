@@ -355,6 +355,18 @@ fn setup(ui: &Main) {
 mod tests {
     use super::place;
 
+    /// Letters packed for the web are passed over without a word, and Windows shows its own in their place
+    #[test]
+    fn the_letters_are_plain_truetype() {
+        let fonts = concat!(env!("CARGO_MANIFEST_DIR"), "/fonts");
+        let cuts = std::fs::read_dir(fonts).unwrap().filter_map(|f| f.ok().map(|f| f.path()));
+        let cuts: Vec<_> = cuts.filter(|f| f.extension().is_some_and(|e| e == "ttf")).collect();
+        assert_eq!(cuts.len(), 4);
+        for cut in cuts {
+            assert!(std::fs::read(&cut).unwrap().starts_with(&[0, 1, 0, 0]), "{}", cut.display());
+        }
+    }
+
     #[test]
     fn the_window_opens_inside_the_screen() {
         let mut at = slint::PhysicalPosition::default();
