@@ -68,7 +68,8 @@ git fetch origin +refs/builds/window:refs/builds/window && git archive refs/buil
 
 ## Good to know
 
-- The repository was renamed from `pabloescobarbl-ops/sweep`. Old versions rely on GitHub's redirect, so that name must never be used again.
+- The account was renamed once. Old versions of Sweep rely on GitHub's redirect from the old name, so a repository with it must never be made again.
+- Commits carry no link to a chat and no real e-mail address, only the one GitHub gives (`...@users.noreply.github.com`).
 - Kaspersky silently blocks registry writes of unsigned programs; Sweep names the antivirus when a change did not stick.
 - winget holds back its progress when its output goes to a pipe; `core/src/win/conpty.rs` runs it in a hidden console.
 - winget sometimes links a fork to the original (FlClash X to chen08209.FlClash): `winget/identity.rs` compares name and author.

@@ -492,10 +492,13 @@ export component PageView inherits Rectangle {
     }
     if !root.overview: VerticalLayout {
         Line { height: 1px; }
-        if Page.tabs.length + Page.tools.length > 0 || Page.has-search || Page.corner != "": Rectangle {
+        if Page.tabs.length + Page.tools.length + Page.drives.length > 0 || Page.has-search || Page.corner != "": Rectangle {
             height: Page.row-height > 36px ? 50px : 43px;
+            // Many drives: first their names give way, then the words of the tools
+            private property <bool> crowded: Page.drives.length * 140px + 400px > self.width;
+            private property <bool> packed: Page.drives.length > 0 && Page.drives.length * 70px + 330px > self.width;
             HorizontalLayout {
-                padding-left: Page.tabs.length > 0 ? Page.gutter : Page.gutter - 9px;
+                padding-left: Page.tabs.length + Page.drives.length > 0 ? Page.gutter : Page.gutter - 9px;
                 padding-right: Page.gutter - 9px;
                 spacing: 4px;
                 if Page.tabs.length > 0: VerticalLayout {
@@ -530,11 +533,40 @@ export component PageView inherits Rectangle {
                     }
                 }
                 if Page.tabs.length > 0: Rectangle { width: 6px; }
+                if Page.drives.length > 0 && !crowded: Label { text: Page.drives-title; color: Theme.dim; font-size: 13px; }
+                if Page.drives.length > 0 && !crowded: Rectangle { width: 8px; }
+                for d in Page.drives: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 32px;
+                        border-radius: 8px;
+                        background: box.has-hover ? Theme.chosen : Theme.field;
+                        border-width: 1px;
+                        border-color: d.on ? Theme.button-edge : transparent;
+                        animate background { duration: Theme.quick; }
+                        accessible-role: checkbox;
+                        accessible-label: d.id + ": " + d.name;
+                        accessible-checkable: true;
+                        accessible-checked: d.on;
+                        accessible-action-default => { Page.drive(d.id); }
+                        HorizontalLayout {
+                            padding-left: 9px;
+                            padding-right: 12px;
+                            spacing: 9px;
+                            VerticalLayout { alignment: center; Check { on: d.on; hover: box.has-hover; } }
+                            Label { text: d.id + ":"; font-size: 13.5px; font-weight: 600; color: d.on ? Theme.ink : Theme.sub; }
+                            if !crowded && d.name != "": Label { max-width: 104px; text: d.name; font-size: 13.5px; color: d.on ? Theme.sub : Theme.dim; }
+                        }
+                        box := TouchArea { mouse-cursor: pointer; clicked => { Page.drive(d.id); } }
+                    }
+                }
+                if Page.drives.length > 0: Rectangle { width: 6px; }
                 for t in Page.tools: VerticalLayout {
                     alignment: center;
                     button := ToolButton {
                         icon: t.icon;
                         text: t.text;
+                        bare: packed;
                         enabled: t.enabled;
                         opens: t.menu;
                         clicked => { if (t.menu) { list.show(); } else { Page.tool(t.id); } }

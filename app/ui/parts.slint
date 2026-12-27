@@ -86,6 +86,8 @@ export component ToolButton inherits Rectangle {
     in property <bool> pressed-in;
     // A small arrow says that a list opens
     in property <bool> opens;
+    // Only the icon, where there is no room for words
+    in property <bool> bare;
     callback clicked <=> touch.clicked;
 
     horizontal-stretch: 0;
@@ -108,7 +110,7 @@ export component ToolButton inherits Rectangle {
             alignment: center;
             Icon { commands: root.icon; stroke: touch.has-hover || root.pressed-in ? Theme.ink : Theme.sub; }
         }
-        if root.text != "": Label { text: root.text; color: touch.has-hover ? Theme.ink : Theme.sub; }
+        if root.text != "" && !root.bare: Label { text: root.text; color: touch.has-hover ? Theme.ink : Theme.sub; }
         if root.opens: VerticalLayout {
             alignment: center;
             Icon { size: 13px; commands: "M6 9l6 6 6-6"; stroke: Theme.sub; }

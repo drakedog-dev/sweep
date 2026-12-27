@@ -35,8 +35,8 @@ use slint::winit_030::WinitWindowAccessor;
 use sweep_core::host::ThisPc;
 use sweep_core::{Ctx, automatic, guard, sys, tuning};
 use ui::{
-    Act, Ask, Block, Cell, Column, Fact, Finder, Main, Mark, Nav, Note, Overview, Page, Pair, Row, Run, Section, Share,
-    Tab, Theme, Toggle, Tool,
+    Act, Ask, Block, Cell, Column, DriveBox, Fact, Finder, Main, Mark, Nav, Note, Overview, Page, Pair, Row, Run,
+    Section, Share, Tab, Theme, Toggle, Tool,
 };
 
 use crate::pc::Pc;
@@ -226,6 +226,9 @@ fn place(w: f32, h: f32, screen: Option<([f32; 4], f32)>, to: impl FnOnce(slint:
 /// What every press leads to.
 fn setup(ui: &Main) {
     let page = ui.global::<Page>();
+    page.on_drive(|id| {
+        state::with(|a| id.chars().next().map(|letter| a.switch_drive(letter)));
+    });
     page.on_tool(|id| {
         state::with(|a| a.act(&id));
     });

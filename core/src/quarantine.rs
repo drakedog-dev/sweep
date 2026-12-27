@@ -24,6 +24,8 @@ pub struct Moved {
     pub items: usize,
     /// Left where they were: open in a program or protected.
     pub skipped: usize,
+    /// Left where they were: the drive with the quarantine has no room for files of another drive.
+    pub no_room: usize,
 }
 
 impl std::ops::AddAssign for Moved {
@@ -31,6 +33,7 @@ impl std::ops::AddAssign for Moved {
         self.bytes += other.bytes;
         self.items += other.items;
         self.skipped += other.skipped;
+        self.no_room += other.no_room;
     }
 }
 
@@ -66,6 +69,9 @@ pub fn stash(ctx: &Ctx, session: &str, bucket: &str, items: &[PathBuf], job: &Jo
             break;
         }
         job.step(bucket, n as u64, items.len() as u64);
+        if fs::symlink_metadata(item).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
+            continue; // somebody has cleaned it meanwhile
+        }
         let bytes = fsx::size(item);
         let name = item.file_name().unwrap_or_default().to_string_lossy();
         let target = folder.join(format!("{:05}_{name}", first + n + 1));
@@ -77,6 +83,7 @@ pub fn stash(ctx: &Ctx, session: &str, bucket: &str, items: &[PathBuf], job: &Jo
                 done.bytes += bytes;
                 done.items += 1;
             }
+            Err(e) if e.kind() == io::ErrorKind::StorageFull => done.no_room += 1,
             Err(_) => done.skipped += 1,
         }
     }
@@ -327,7 +334,9 @@ mod tests {
         let dir = t.path().join("x/dir");
         let s = new_session(&c);
         let moved = stash(&c, &s, "temp", &[a.clone(), dir.clone()], &Job::silent()).unwrap();
-        assert_eq!(moved, Moved { bytes: 8, items: 2, skipped: 0 });
+        assert_eq!(moved, Moved { bytes: 8, items: 2, ..Moved::default() });
+        let again = stash(&c, &s, "later", &[a.clone(), dir.clone()], &Job::silent()).unwrap();
+        assert_eq!(again, Moved::default(), "what is gone already is neither moved nor in use");
         assert!(!a.exists() && !dir.exists());
         assert_eq!(sessions(&c)[0].name, s);
         assert!(sessions(&c)[0].bytes >= 8);

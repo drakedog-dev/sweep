@@ -307,7 +307,7 @@ impl App {
             let Removal { gone, stayed } = pc.uninstall(&wanted, &job);
             let disk = pc.settings();
             later(move |a| {
-                a.settings.last_restore_point = disk.last_restore_point;
+                a.settle(disk);
                 let Some(flow) = &mut a.installed.flow else { return };
                 flow.gone = gone.into_iter().map(|p| p.name).collect();
                 flow.stayed = stayed.into_iter().map(|p| p.name).collect();
