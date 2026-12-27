@@ -37,7 +37,7 @@ Everything else is in the [changelog](CHANGELOG.md).
 
 ### Cleans, and keeps a way back
 
-Temporary files, browser caches, applied Windows updates, old logs and crash reports, forgotten files on the drives you choose. Files go to **quarantine for 30 days** first. If something is missed, one button puts it back; if everything works, another one frees the space at once.
+Temporary files, browser caches, applied Windows updates, old logs and crash reports, forgotten files on the drives you choose. Folders with projects in them and your documents are left alone. Files go to **quarantine for 30 days** first. If something is missed, one button puts it back; if everything works, another one frees the space at once.
 
 ![Cleaning: the eraser goes over the map while files move to quarantine](docs/cleaning.webp)
 

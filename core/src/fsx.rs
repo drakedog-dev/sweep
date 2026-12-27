@@ -48,18 +48,35 @@ pub fn walk(root: &Path, visit: &mut dyn FnMut(&Path, &Metadata) -> bool) {
     }
 }
 
-/// Not touched since `limit`; a folder counts as touched when anything directly inside it was.
+/// Gets a folder and what lies directly in it, returns the folders to go into.
+type VisitFolder<'a> = dyn FnMut(&Path, Vec<(PathBuf, Metadata)>) -> Vec<PathBuf> + 'a;
+
+/// Visit everything inside a folder, one folder at a time. Links come as what they are; going into them is up to `visit`.
+pub fn walk_folders(root: &Path, visit: &mut VisitFolder) {
+    let mut todo = vec![root.to_path_buf()];
+    while let Some(folder) = todo.pop() {
+        let Ok(entries) = fs::read_dir(&folder) else { continue };
+        let inside = entries.flatten().filter_map(|e| Some((e.path(), e.metadata().ok()?))).collect();
+        todo.extend(visit(&folder, inside));
+    }
+}
+
+/// Not touched since `limit`; a folder counts as touched when anything inside it was, however deep.
 pub fn older_than(path: &Path, limit: SystemTime) -> bool {
     let old = |md: &Metadata| md.modified().is_ok_and(|t| t < limit);
     let Ok(md) = fs::symlink_metadata(path) else { return false };
-    if !old(&md) {
+    if !md.is_dir() {
+        return old(&md);
+    }
+    if !old(&md) || fs::read_dir(path).is_err() {
         return false;
     }
-    if !md.is_dir() {
-        return true;
-    }
-    let Ok(entries) = fs::read_dir(path) else { return false };
-    entries.into_iter().all(|e| e.and_then(|e| e.metadata()).is_ok_and(|md| old(&md)))
+    let mut all = true;
+    walk(path, &mut |_, md| {
+        all &= old(md);
+        all
+    });
+    all
 }
 
 /// Move a file or a folder, to another disk too. Either everything moves or nothing changes.
@@ -244,7 +261,7 @@ mod tests {
     }
 
     #[test]
-    fn age_of_a_folder_looks_at_what_is_directly_inside() {
+    fn age_of_a_folder_looks_at_everything_inside() {
         let t = tempfile::tempdir().unwrap();
         tree(t.path());
         let a = t.path().join("a");
@@ -254,12 +271,12 @@ mod tests {
         #[cfg(unix)] // Windows does not open folders this way
         {
             let old = SystemTime::now() - Duration::from_secs(86400 * 3);
-            fs::File::open(a.join("b")).unwrap().set_modified(old).unwrap();
-            fs::File::options().write(true).open(a.join("one")).unwrap().set_modified(old).unwrap();
-            fs::File::open(&a).unwrap().set_modified(old).unwrap();
+            for path in ["b/two", "b", "one", ""] {
+                fs::File::open(a.join(path)).unwrap().set_modified(old).unwrap();
+            }
             assert!(older_than(&a, hour_ago));
-            fs::write(a.join("one"), "new").unwrap();
-            assert!(!older_than(&a, hour_ago), "a file inside changed just now");
+            fs::write(a.join("b/two"), "new").unwrap();
+            assert!(!older_than(&a, hour_ago), "a file deep inside changed just now");
         }
     }
 }

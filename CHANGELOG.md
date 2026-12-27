@@ -3,6 +3,9 @@
 All notable changes to Sweep. The newest version is at the top; the release notes on GitHub and the ones inside Sweep are made from this file. Versions up to 1.0.31 were written in Python, their code is in the branch [`1.x`](https://github.com/drakedog-dev/sweep/tree/1.x).
 
 ## 2.0.1
+- **Your work is never junk.** A folder with a project in it (Git, Visual Studio, VS Code and many others) is left alone everywhere: in Temp, on the drives and among the traces of removed programs. So are documents in Temp, and everything in Documents, on the Desktop, in Downloads, Pictures and OneDrive is never taken for a program's folder
+- Traces of removed programs: 2.0.0 could not read a path with letters other than English ones in some shortcuts. It took a shortcut to a folder of yours for a trace of a removed program and moved it to quarantine; the folder itself stayed where it was. To get such a shortcut back, open Quarantine, choose the cleaning by its date and press "Put the files back". Now only shortcuts to programs count, and only those in the Start menu and directly on the desktop
+- Temp: a folder stays when anything inside it changed today, however deep
 - Choose the drives: boxes on the Drives page say where forgotten files are looked for. A drive can be left out or added at any moment, also during a check, and Sweep remembers it. The Overview counts only the chosen ones
 - Registry: startup entries and App Paths are checked the way Windows reads them. A path with ".com" inside the name of a folder, or with spaces and without quotes, could be taken for a removed program. If 2.0.0 took away such an entry, the Quarantine page has the copy under Registry backups
 - Registry: 32-bit programs are checked too, and two new safe groups: compatibility marks and counters of shared libraries for files that no longer exist. The pane shows what was found with its folder

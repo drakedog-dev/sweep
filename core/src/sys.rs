@@ -142,6 +142,8 @@ per_system! {
     pub fn ansi_text(bytes: &[u8]) -> String = crate::win::ansi_text, else String::from_utf8_lossy(bytes).into_owned();
     /// The file behind a list of shell items, the way shortcuts store their targets.
     pub fn path_of_items(list: &[u8]) -> Option<String> = crate::win::shell::path_of_items, else { let _ = list; None };
+    /// The desktop, Documents, Downloads, Pictures, Music, Videos and OneDrive, wherever the user has moved them.
+    pub fn personal_folders() -> Vec<PathBuf> = crate::win::shell::personal_folders, else Vec::new();
     /// `%SystemRoot%\x` with the variables filled in.
     pub fn expand_vars(text: &str) -> String = crate::win::expand_vars, else text.to_string();
 }

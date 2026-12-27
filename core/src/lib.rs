@@ -43,6 +43,7 @@ pub mod tuning;
 pub mod uninstall;
 pub mod wild;
 pub mod winget;
+pub mod work;
 
 #[cfg(any(windows, feature = "wincheck"))]
 mod win;

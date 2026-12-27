@@ -9,12 +9,24 @@ use crate::sys;
 pub struct Target {
     pub program: String,
     pub arguments: String,
+    /// It opens a folder.
+    pub folder: bool,
+}
+
+impl Target {
+    /// Not a document, a page or a folder of the user.
+    pub fn is_program(&self) -> bool {
+        let program = self.program.to_lowercase();
+        !self.folder && [".exe", ".com", ".scr", ".msc"].iter().any(|end| program.ends_with(end))
+    }
 }
 
 pub fn read(file: &Path) -> Option<Target> {
     parse(&std::fs::read(file).ok()?)
 }
 
+/// `FILE_ATTRIBUTE_DIRECTORY` of the target, as it was when the shortcut was made.
+const IS_FOLDER: u32 = 1 << 4;
 const HAS_ID_LIST: u32 = 1;
 const HAS_LINK_INFO: u32 = 1 << 1;
 /// Name, relative path, working folder, arguments and icon follow in this order, each only when its bit is set.
@@ -51,6 +63,7 @@ fn parse(data: &[u8]) -> Option<Target> {
     if flags & HAS_DARWIN_ID != 0 {
         return None;
     }
+    let folder = u32_at(data, 0x18)? as u32 & IS_FOLDER != 0;
     let mut at = 0x4C;
     let mut items: &[u8] = &[];
     if flags & HAS_ID_LIST != 0 {
@@ -61,7 +74,18 @@ fn parse(data: &[u8]) -> Option<Target> {
     let mut program = String::new();
     if flags & HAS_LINK_INFO != 0 {
         let size = u32_at(data, at)?;
-        program = local_path(data.get(at..at.checked_add(size)?)?).unwrap_or_default();
+        let info = data.get(at..at.checked_add(size)?)?;
+        // The plain path knows one encoding only, that of the PC where the shortcut was made. The list of shell items is
+        // in Unicode, so it is asked first when the path has other letters than English ones
+        let from_items = |path: &String| {
+            let foreign = !path.is_ascii() || path.contains('?');
+            if foreign && !items.is_empty() { sys::path_of_items(items) } else { None }
+        };
+        program = match local_path(info) {
+            Some((path, true)) => path,
+            Some((path, false)) => from_items(&path).unwrap_or(path),
+            None => String::new(),
+        };
         at += size;
     }
     let mut arguments = String::new();
@@ -89,29 +113,31 @@ fn parse(data: &[u8]) -> Option<Target> {
         program = sys::path_of_items(items).unwrap_or_default();
     }
     let program = program.trim().trim_matches('"').to_string();
-    (!program.is_empty()).then(|| Target { program, arguments: arguments.trim().to_string() })
+    (!program.is_empty()).then(|| Target { program, arguments: arguments.trim().to_string(), folder })
 }
 
-/// The path of a file on a disk of this PC or in the network, out of the LinkInfo structure.
-fn local_path(info: &[u8]) -> Option<String> {
+/// The path of a file on a disk of this PC or in the network, out of the LinkInfo structure, and whether it is written in
+/// Unicode.
+fn local_path(info: &[u8]) -> Option<(String, bool)> {
     let (header, flags) = (u32_at(info, 4)?, u32_at(info, 8)?);
     let tail = |at: usize| u32_at(info, at).filter(|&o| o != 0).and_then(|o| info.get(o..));
     let unicode = |at: usize| (header >= 0x24).then(|| tail(at)).flatten().map(utf16);
     let suffix = unicode(0x20).or_else(|| tail(0x18).map(ansi)).unwrap_or_default();
     if flags & 1 != 0 {
-        let base = unicode(0x1C).or_else(|| tail(0x10).map(ansi))?;
-        return Some(base + &suffix);
+        let wide = unicode(0x1C);
+        let is_wide = wide.is_some();
+        return Some((wide.or_else(|| tail(0x10).map(ansi))? + &suffix, is_wide));
     }
     if flags & 2 != 0 {
         let share = tail(0x14)?;
         let name = share.get(u32_at(share, 8)?..).map(ansi).filter(|n| !n.is_empty())?;
-        return Some(format!("{}\\{suffix}", name.trim_end_matches('\\')));
+        return Some((format!("{}\\{suffix}", name.trim_end_matches('\\')), false));
     }
     None
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn wide(text: &str) -> Vec<u8> {
@@ -166,6 +192,26 @@ mod tests {
             if let Some(t) = parse(&file[..end]) {
                 assert_eq!(t.program, "C:\\Игра\\app.exe");
             }
+        }
+    }
+
+    /// The bytes of a shortcut to a program, a document or, with `folder`, to a folder.
+    pub fn made(path: &str, folder: bool) -> Vec<u8> {
+        let mut head = header(HAS_LINK_INFO | IS_UNICODE);
+        head[0x18] = if folder { 0x10 } else { 0x20 };
+        [head, link_info("C:\\?", path), vec![0; 4]].concat()
+    }
+
+    #[test]
+    fn a_folder_and_a_document_are_not_programs() {
+        let opens = |path: &str, folder: bool| parse(&made(path, folder)).unwrap();
+        let folder = opens(r"C:\Users\Ann\Documents\Codex\Проект", true);
+        assert!(folder.folder && !folder.is_program());
+        assert_eq!(folder.program, r"C:\Users\Ann\Documents\Codex\Проект");
+        assert!(!opens(r"C:\Work\site.exe", true).is_program(), "a folder may be called anything");
+        assert!(opens(r"C:\Foo\foo.EXE", false).is_program());
+        for other in [r"C:\Work\Plan.docx", r"C:\Work\run.bat", r"C:\Work\exe"] {
+            assert!(!opens(other, false).is_program(), "{other}");
         }
     }
 

@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime};
 use serde::Serialize;
 
 use crate::quarantine::{self, Moved};
-use crate::{Ctx, Job, Text, fsx, sys};
+use crate::{Ctx, Job, Text, fsx, sys, work};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -48,8 +48,8 @@ pub const ROWS: [Row; 5] = [
         id: "logs",
         name: Text::new("Старые журналы и дампы", "Old logs and dumps"),
         hint: Text::new(
-            "*.log старше 30 дней, дампы сбоев *.dmp, обрывки файлов в папках found.000 после проверки диска",
-            "*.log older than 30 days, crash dumps *.dmp, pieces of files in found.000 folders left by disk check",
+            "*.log старше 30 дней, кроме лежащих среди ваших документов, дампы сбоев *.dmp, обрывки файлов в found.000",
+            "*.log older than 30 days, except among your documents, crash dumps *.dmp, pieces of files in found.000",
         ),
     },
     Row {
@@ -63,8 +63,8 @@ pub const ROWS: [Row; 5] = [
         id: "oldwin",
         name: Text::new("Старые установки Windows", "Old Windows installations"),
         hint: Text::new(
-            "Windows.old и $WINDOWS.~BT после обновления системы",
-            "Windows.old and $WINDOWS.~BT left after a system upgrade",
+            "Windows.old и $WINDOWS.~BT после обновления системы. Внутри могут быть ваши прежние документы",
+            "Windows.old and $WINDOWS.~BT left after a system upgrade. Your earlier documents may be inside",
         ),
     },
 ];
@@ -160,7 +160,8 @@ fn scan_folder(root: &Path, job: &Job) -> DriveJunk {
     let (day, week, month) = (ago(1), ago(7), ago(30));
     let older = |md: &Metadata, limit: Option<SystemTime>| limit.is_some_and(|l| md.modified().is_ok_and(|t| t < l));
     let mut folders = 0;
-    fsx::walk(root, &mut |path, md| {
+    // Judges one file or folder; `personal` is where it lies. Returns whether to go into it
+    let mut judge = |path: &Path, md: &Metadata, personal: bool| {
         if job.cancelled() || md.is_symlink() {
             return false;
         }
@@ -195,10 +196,21 @@ fn scan_folder(root: &Path, job: &Job) -> DriveJunk {
             || is(&UNFINISHED) && older(md, week)
         {
             out.tmp.add(path, md.len());
-        } else if is_crash_dump(path, ext) || is_piece(&name) || (ext == "log" && older(md, month)) {
+        } else if is_crash_dump(path, ext) || is_piece(&name) || (ext == "log" && !personal && older(md, month)) {
             out.logs.add(path, md.len());
         }
         false
+    };
+    fsx::walk_folders(root, &mut |folder, inside| {
+        let below = folder.strip_prefix(root).unwrap_or(folder);
+        // Whatever a project holds is somebody's work, down to its logs
+        let may_be_project = folder != root && !work::is_place(below);
+        let marks = |path: &Path| work::marks_project(&path.file_name().unwrap_or_default().to_string_lossy());
+        if may_be_project && inside.iter().any(|(path, _)| marks(path)) {
+            return Vec::new();
+        }
+        let personal = work::is_personal(below);
+        inside.into_iter().filter(|(path, md)| judge(path, md, personal)).map(|(path, _)| path).collect()
     });
     out
 }
@@ -273,6 +285,10 @@ mod tests {
         let piece = put(r.join("FILE0003.CHK"), 0);
         let film = put(r.join("Downloads/old film.part"), 9);
         let thumbs = put(r.join("Photos/Thumbs.db"), 0);
+        // The editor keeps its settings in the home folder, and a stray file makes no project of all the downloads
+        put(r.join("Users/a/.vscode/argv.json"), 0);
+        put(r.join("Users/a/Downloads/package.json"), 0);
+        let home = put(r.join("Users/a/Downloads/x.tmp"), 60);
         put(r.join("found.000/FILE0000.CHK"), 0);
         put(r.join("Windows.old/Users/x.log"), 90);
         for keep in [
@@ -285,6 +301,12 @@ mod tests {
             "Program Files/App/x.tmp",
             "Work/database export.dmp",
             "Work/calculation.chk",
+            "Work/site/package.json",
+            "Work/site/build/old.log",
+            "Work/site/old.tmp",
+            "Users/a/Downloads/engine/.git/x.tmp",
+            "Users/a/Downloads/engine/x.tmp",
+            "Users/a/Documents/Physics/experiment.log",
         ] {
             let days = if keep.ends_with(".part") {
                 3
@@ -298,13 +320,13 @@ mod tests {
         let got = scan_folder(r, &Job::silent());
         let mut names = got.tmp.paths.clone();
         names.sort();
-        assert_eq!(names, [office, film, tmp]);
+        assert_eq!(names, [office, film, tmp, home]);
         let mut names = got.logs.paths.clone();
         names.sort();
         assert_eq!(names, [piece, dump, log, r.join("found.000")]);
         assert_eq!(got.thumbs.paths, [thumbs]);
         assert_eq!(got.old_windows.paths, [r.join("Windows.old")]);
-        assert_eq!(got.bytes(), 9 * 5);
+        assert_eq!(got.bytes(), 10 * 5);
     }
 
     #[test]

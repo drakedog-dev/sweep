@@ -192,6 +192,78 @@ fn shortcuts_are_read_like_windows_reads_them() {
     assert!(same > 5 && other == 0);
 }
 
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetACP() -> u32;
+}
+
+/// Sweep 2.0.0 took a shortcut to a project for a trace of a program that is gone: the path in it was read in the encoding
+/// of the manifest instead of the one of Windows, and such a folder did not exist.
+#[test]
+fn shortcuts_to_folders_of_the_user_are_no_traces() {
+    // SAFETY: takes nothing, returns a number
+    assert_eq!(unsafe { GetACP() }, 65001, "the tests run in the encoding of the finished program");
+    let page = r"HKLM\SYSTEM\CurrentControlSet\Control\Nls\CodePage";
+    let page = sys::registry().value(page, "ACP").and_then(|v| v.text().map(str::to_string));
+    println!("the encoding of this Windows: {page:?}, the user's folders: {:?}", sys::personal_folders());
+    match page.as_deref() {
+        Some("1252") => assert_eq!(sys::ansi_text(b"Caf\xE9"), "Café"),
+        Some("1251") => assert_eq!(sys::ansi_text(b"\xCF\xF0\xEE\xE5\xEA\xF2"), "Проект"),
+        _ => {}
+    }
+    if !may_change_the_system("shortcuts_to_folders") {
+        return;
+    }
+    let (t, c) = real();
+    assert!(c.env.personal.len() >= 6, "{:?}", c.env.personal);
+    let folder = |name: &str| PathBuf::from(powershell(&format!("[Environment]::GetFolderPath('{name}')")));
+    let (desktop, documents) = (folder("Desktop"), folder("MyDocuments").join("SweepRustCodex"));
+    let mut links = Vec::new();
+    // One name that the old encoding of this Windows knows and one that it does not
+    for name in ["Café", "Умноград"] {
+        let (project, link) = (documents.join(name), desktop.join(format!("{name}.lnk")));
+        fs::create_dir_all(project.join(".git")).unwrap();
+        make_shortcut(&link, r"C:\Windows", "");
+        let script = format!(
+            "$l=(New-Object -ComObject Shell.Application).Namespace('{}').ParseName('{name}.lnk').GetLink; $l.Path='{}'; $l.Save(); $l.Path",
+            desktop.display(),
+            project.display()
+        );
+        let said = powershell(&script);
+        let (got, bytes) = (shortcut::read(&link), fs::read(&link).unwrap());
+        let header = u16::from_le_bytes([bytes[0x4C], bytes[0x4D]]);
+        println!("{name}: Windows says {said}, read {got:?}, {} bytes, a list of {header}", bytes.len());
+        let got = got.unwrap();
+        assert_eq!((got.program, got.folder), (project.display().to_string(), true));
+        links.push(link);
+    }
+    let dead = desktop.join("SweepRustTool.lnk");
+    make_shortcut(&dead, r"C:\SweepRustGone\Tool\tool.exe", "");
+    let mine = desktop.join("SweepRust Lessons");
+    fs::create_dir_all(&mine).unwrap();
+    fs::copy(&dead, mine.join("Old.lnk")).unwrap();
+
+    let (r, h) = (sys::registry(), ThisPc::new(&c));
+    let gone = leftovers::of_gone(&c, &r, &leftovers::Traces::read(&r, &h), &programs::installed(&r));
+    let found: Vec<&str> = gone.iter().flat_map(|g| &g.items).map(|l| l.path.as_str()).collect();
+    println!("{found:#?}");
+    let has = |path: &Path| found.iter().any(|f| f.eq_ignore_ascii_case(&path.display().to_string()));
+    assert!(has(&dead) && !links.iter().any(|l| has(l)) && !has(&mine.join("Old.lnk")));
+
+    // The same with a program that says it lived in the folder of the project
+    let program = programs::Program {
+        name: "SweepRustCodex".into(),
+        location: documents.display().to_string(),
+        ..programs::Program::default()
+    };
+    let left = leftovers::of(&c, &r, &leftovers::Traces::read(&r, &h), &program, &[]);
+    println!("{left:?}\n{}", fs::read_to_string(t.path().join("data").join("log.txt")).unwrap_or_default());
+    assert!(!left.iter().any(|l| l.kind == leftovers::Kind::Folder));
+    fs::remove_dir_all(&documents).unwrap();
+    fs::remove_dir_all(&mine).unwrap();
+    links.iter().chain([&dead]).for_each(|f| fs::remove_file(f).unwrap());
+}
+
 #[test]
 fn scheduled_tasks() {
     let (t, c) = real();

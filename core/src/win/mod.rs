@@ -19,7 +19,10 @@ use std::io;
 use std::ptr::null_mut;
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
-use windows_sys::Win32::Globalization::{CP_ACP, GetUserDefaultUILanguage, MultiByteToWideChar};
+use windows_sys::Win32::Globalization::{
+    CP_ACP, GetLocaleInfoEx, GetUserDefaultUILanguage, LOCALE_IDEFAULTANSICODEPAGE, LOCALE_NAME_SYSTEM_DEFAULT,
+    LOCALE_RETURN_NUMBER, MultiByteToWideChar,
+};
 use windows_sys::Win32::System::Environment::ExpandEnvironmentStringsW;
 use windows_sys::Win32::System::RemoteDesktop::{
     WTS_CURRENT_SESSION, WTSDomainName, WTSFreeMemory, WTSQuerySessionInformationW, WTSUserName,
@@ -110,6 +113,16 @@ pub fn ui_language() -> u16 {
     unsafe { GetUserDefaultUILanguage() }
 }
 
+/// The number of the single-byte encoding of this Windows. `CP_ACP` would not do: the manifest of Sweep asks for UTF-8,
+/// so for Sweep, and only for it, "the encoding of Windows" is UTF-8, while files on the PC are written in the real one.
+fn code_page() -> u32 {
+    let mut page = 0u32;
+    let what = LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER;
+    // SAFETY: asked for a number, Windows writes four bytes, two characters in its count
+    let n = unsafe { GetLocaleInfoEx(LOCALE_NAME_SYSTEM_DEFAULT, what, (&raw mut page).cast(), 2) };
+    if n > 0 && page != 0 { page } else { CP_ACP }
+}
+
 pub fn ansi_text(bytes: &[u8]) -> String {
     let Ok(len) = i32::try_from(bytes.len()) else { return String::new() };
     let mut out = vec![0u16; bytes.len()]; // no single-byte or double-byte encoding makes text longer
@@ -117,6 +130,6 @@ pub fn ansi_text(bytes: &[u8]) -> String {
         return String::new();
     }
     // SAFETY: both buffers are as long as stated
-    let n = unsafe { MultiByteToWideChar(CP_ACP, 0, bytes.as_ptr(), len, out.as_mut_ptr(), len) };
+    let n = unsafe { MultiByteToWideChar(code_page(), 0, bytes.as_ptr(), len, out.as_mut_ptr(), len) };
     String::from_utf16_lossy(&out[..n.max(0) as usize])
 }

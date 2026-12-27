@@ -11,8 +11,10 @@ use crate::host::{self, Host};
 use crate::programs::Program;
 use crate::regclean::{is_dead_command, is_gone, program_of};
 use crate::registry::Registry;
+use crate::shortcut::Target;
 use crate::startup::shell_folder;
-use crate::{Ctx, fsx, shortcut, sys};
+use crate::work::{self, Inside};
+use crate::{Ctx, Env, fsx, shortcut, sys};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -86,25 +88,52 @@ const SOFTWARE: [&str; 4] =
     [r"HKCU\Software", r"HKCU\Software\WOW6432Node", r"HKLM\SOFTWARE", r"HKLM\SOFTWARE\WOW6432Node"];
 const SERVICES: &str = r"HKLM\SYSTEM\CurrentControlSet\Services";
 
-/// Start menu and desktop, of this user and of everyone.
-fn shortcut_places(reg: &impl Registry) -> Vec<PathBuf> {
-    [("HKCU", "Programs"), ("HKCU", "Desktop"), ("HKLM", "Common Programs"), ("HKLM", "Common Desktop")]
-        .into_iter()
-        .filter_map(|(root, name)| shell_folder(reg, root, name))
-        .collect()
+/// The Start menu of this user and of everyone, with everything in it, and the desktops, only what lies right there: folders
+/// on a desktop are the user's.
+fn places(reg: &impl Registry, names: [(&str, &str); 2]) -> Vec<PathBuf> {
+    names.into_iter().filter_map(|(root, name)| shell_folder(reg, root, name)).collect()
 }
+const MENUS: [(&str, &str); 2] = [("HKCU", "Programs"), ("HKLM", "Common Programs")];
+const DESKTOPS: [(&str, &str); 2] = [("HKCU", "Desktop"), ("HKLM", "Common Desktop")];
 
 fn shortcuts(reg: &impl Registry) -> Vec<PathBuf> {
     let mut out = Vec::new();
-    for place in shortcut_places(reg) {
-        fsx::walk(&place, &mut |path, md| {
-            if md.is_file() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) {
+    let is_shortcut = |path: &Path| path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"));
+    for (place, deep) in
+        places(reg, MENUS).iter().map(|p| (p, true)).chain(places(reg, DESKTOPS).iter().map(|p| (p, false)))
+    {
+        fsx::walk(place, &mut |path, md| {
+            if md.is_file() && is_shortcut(path) {
                 out.push(path.to_path_buf());
             }
-            true
+            deep
         });
     }
     out
+}
+
+/// A folder of the Start menu with nothing but shortcuts in it.
+fn only_shortcuts(folder: &Path) -> bool {
+    let mut only = true;
+    fsx::walk(folder, &mut |path, md| {
+        let end = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+        only &= md.is_dir() || matches!(end.as_str(), "lnk" | "url" | "ini");
+        only
+    });
+    only
+}
+
+/// May this folder be taken for a leftover at all? Not when there is a project in it, not when it lies among the user's
+/// files, and outside the usual places of programs not even when it holds a single document.
+pub(super) fn may_go(env: &Env, folder: &Path) -> bool {
+    let path = text(folder);
+    let is_usual = || env.program_places().iter().any(|p| names::is_inside(&path, &text(p)));
+    names::may_be_own_folder(env, &path)
+        && match work::inside(folder) {
+            Inside::Nothing => true,
+            Inside::Perhaps => is_usual(),
+            Inside::Project => false,
+        }
 }
 
 fn subfolders(folder: &Path) -> Vec<PathBuf> {
@@ -136,8 +165,8 @@ fn services(reg: &impl Registry) -> Vec<(String, String)> {
 /// What on the PC starts programs or points at them: read once, used for every program in question.
 pub struct Traces {
     /// Shortcuts with the plain form of their name and their target.
-    shortcuts: Vec<(PathBuf, String, Option<String>)>,
-    /// Folders of the Start menu and the desktop.
+    shortcuts: Vec<(PathBuf, String, Option<Target>)>,
+    /// Folders of the Start menu.
     menus: Vec<PathBuf>,
     /// Scheduled tasks with the programs they start.
     tasks: Vec<(String, Vec<String>)>,
@@ -148,7 +177,7 @@ impl Traces {
     pub fn read(reg: &impl Registry, host: &impl Host) -> Self {
         let shortcut = |file: PathBuf| {
             let name = names::plain(&file.file_stem().unwrap_or_default().to_string_lossy());
-            let target = shortcut::read(&file).map(|t| t.program);
+            let target = shortcut::read(&file);
             (file, name, target)
         };
         let task = |path: String| {
@@ -157,7 +186,7 @@ impl Traces {
         };
         Self {
             shortcuts: shortcuts(reg).into_iter().map(shortcut).collect(),
-            menus: shortcut_places(reg).iter().flat_map(|p| subfolders(p)).collect(),
+            menus: places(reg, MENUS).iter().flat_map(|p| subfolders(p)).collect(),
             tasks: host.tasks().into_iter().map(task).collect(),
             services: services(reg),
         }
@@ -167,6 +196,17 @@ impl Traces {
 /// Everything `program` left behind, or would leave. `others` are the programs that stay on the PC: what may be theirs
 /// too is only offered, never ticked, and a folder that one of them lives in is not offered at all.
 pub fn of(ctx: &Ctx, reg: &impl Registry, traces: &Traces, program: &Program, others: &[Program]) -> Vec<Leftover> {
+    of_with(ctx, reg, traces, program, others, &is_gone)
+}
+
+fn of_with(
+    ctx: &Ctx,
+    reg: &impl Registry,
+    traces: &Traces,
+    program: &Program,
+    others: &[Program],
+    gone: &dyn Fn(&str) -> bool,
+) -> Vec<Leftover> {
     let env = &ctx.env;
     let others: Vec<&Program> = others.iter().filter(|p| p.key != program.key).collect();
     let taken: BTreeSet<String> = others.iter().flat_map(|p| names::of(p)).collect();
@@ -182,30 +222,34 @@ pub fn of(ctx: &Ctx, reg: &impl Registry, traces: &Traces, program: &Program, ot
     }
     let mut out = Pile::default();
 
-    if !location.is_empty() && Path::new(location).is_dir() && !is_home(location) {
-        out.add(Kind::Folder, location, true);
-    }
-    let mut folder = |path: &Path, name: &str, exact: bool| {
-        let path = text(path);
-        if names::may_be_own_folder(env, &path) && !is_home(&path) {
-            out.add(Kind::Folder, path, exact && !taken.contains(name));
+    let mut folder = |path: &Path, exact: bool| {
+        if is_home(&text(path)) {
+            return;
         }
+        if !may_go(env, path) {
+            ctx.log(&format!("uninstall {}: {} looks like somebody's work, left alone", program.name, path.display()));
+            return;
+        }
+        out.add(Kind::Folder, text(path), exact && work::inside(path) == Inside::Nothing);
     };
+    if !location.is_empty() && Path::new(location).is_dir() {
+        folder(Path::new(location), true);
+    }
     for place in env.program_places() {
         for path in subfolders(&place) {
             let name = names::plain(names::last_part(&text(&path)));
             if own.contains(&name) {
-                folder(&path, &name, true);
+                folder(&path, !taken.contains(&name));
             } else if publishers.contains(&name) {
                 // Publisher\Product: the publisher's folder itself stays
                 for product in subfolders(&path) {
                     let name = names::plain(names::last_part(&text(&product)));
                     if own.contains(&name) {
-                        folder(&product, &name, true);
+                        folder(&product, !taken.contains(&name));
                     }
                 }
             } else if own.iter().any(|n| n.chars().count() >= 5 && name.starts_with(n.as_str())) {
-                folder(&path, &name, false);
+                folder(&path, false);
             }
         }
     }
@@ -232,8 +276,10 @@ pub fn of(ctx: &Ctx, reg: &impl Registry, traces: &Traces, program: &Program, ot
         for (value, command) in reg.values(key) {
             let named = own.contains(&names::plain(&value));
             let points = command.text().is_some_and(|c| names::mentions(&sys::expand_vars(c), location));
+            let alive = || command.text().is_some_and(|c| Path::new(&program_of(c)).is_file());
             if named || points {
-                out.add(Kind::Startup, format!(r"{key}\{value}"), points || !taken.contains(&names::plain(&value)));
+                let sure = points || !taken.contains(&names::plain(&value)) && !alive();
+                out.add(Kind::Startup, format!(r"{key}\{value}"), sure);
             }
         }
     }
@@ -241,14 +287,16 @@ pub fn of(ctx: &Ctx, reg: &impl Registry, traces: &Traces, program: &Program, ot
     // A name of three letters says too little about a shortcut or a task
     let long: Vec<&String> = own.iter().filter(|n| n.chars().count() >= 4).collect();
     for (file, name, target) in &traces.shortcuts {
-        let points = target.as_ref().is_some_and(|t| names::is_inside(t, location));
-        if points || long.contains(&name) {
+        let points = target.as_ref().is_some_and(|t| names::is_inside(&t.program, location));
+        // Called like the program, but it opens a folder, a document or something else that is there
+        let other = target.as_ref().is_some_and(|t| !t.is_program() || !gone(&t.program));
+        if points || long.contains(&name) && !other {
             out.add(Kind::Shortcut, text(file), points || !taken.contains(name));
         }
     }
     for path in &traces.menus {
         let name = names::plain(names::last_part(&text(path)));
-        if long.contains(&&name) {
+        if long.contains(&&name) && only_shortcuts(path) {
             out.add(Kind::Folder, text(path), !taken.contains(&name));
         }
     }
@@ -318,8 +366,9 @@ fn of_gone_with(
         note(name, Kind::Key, p.key.clone());
     }
     for (file, _, target) in &traces.shortcuts {
-        if let Some(target) = target.as_ref().filter(|t| gone(t)) {
-            note(product(ctx, target), Kind::Shortcut, text(file));
+        // Only programs leave traces: a folder or a document that is not there now is the user's business
+        if let Some(target) = target.as_ref().filter(|t| t.is_program() && gone(&t.program)) {
+            note(product(ctx, &target.program), Kind::Shortcut, text(file));
         }
     }
     for key in RUN_KEYS {
@@ -354,7 +403,7 @@ fn of_gone_with(
             // An update may have moved the program: its shortcut is dead, its folders are not
             if !taken.contains(&t.key) {
                 let program = t.listed.clone().unwrap_or(Program { name: t.key.clone(), ..Program::default() });
-                for l in of(ctx, reg, traces, &program, &others) {
+                for l in of_with(ctx, reg, traces, &program, &others, gone) {
                     let sure = l.is_exact() && t.listed.is_some();
                     pile.add(l.kind, l.path, sure);
                 }
@@ -500,7 +549,8 @@ pub(super) mod tests {
         pc.folder("Users/Test/AppData/Local/FooPlayer Updater");
         pc.folder("Users/Test/AppData/Local/Foo Player Beta");
         pc.folder("ProgramData/Unrelated");
-        pc.folder("Menu/Foo Player");
+        fs::create_dir(pc.temp.path().join("Menu").join("Foo Player")).unwrap();
+        fs::write(pc.temp.path().join("Menu").join("Foo Player").join("Site.url"), "x").unwrap();
         fs::write(pc.temp.path().join("Desktop").join("Foo Player.lnk"), "x").unwrap();
         fs::write(pc.temp.path().join("Desktop").join("Food.lnk"), "x").unwrap();
         let set = |key: &str, name: &str, v: &str| pc.reg.set(key, name, &value(v)).unwrap();
@@ -534,6 +584,60 @@ pub(super) mod tests {
                 s(Kind::Service, true, "FooSvc"),
             ]
         );
+    }
+
+    /// Sweep 2.0.0 took the shortcut to a project for a trace of a program called like the folder around it.
+    #[test]
+    fn projects_and_shortcuts_to_them_are_nobodys_leftovers() {
+        let pc = Pc::new();
+        let root = pc.temp.path().to_path_buf();
+        let gone = |p: &str| p.starts_with(&text(&root)) && !Path::new(p).exists();
+        let link = |at: &str, to: &str, folder: bool| {
+            let file = at.split('/').fold(root.clone(), |p, part| p.join(part));
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, shortcut::tests::made(&text(&root.join(to)), folder)).unwrap();
+        };
+        // On the desktop: a folder that is there, a folder and a document that are not, a program that is not
+        pc.folder("Users/Test/Documents/Codex/Умноград");
+        link("Desktop/Умноград.lnk", "Users/Test/Documents/Codex/Умноград", true);
+        link("Desktop/Moved.lnk", "Users/Test/Documents/Codex/Moved", true);
+        link("Desktop/Plan.lnk", "Users/Test/Documents/Codex/Plan.docx", false);
+        link("Desktop/Tool.lnk", "Tools/Codex/codex.exe", false);
+        // Kept by the user in a folder of his own
+        link("Desktop/Lessons/Old.lnk", "Akademy/construc.exe", false);
+        pc.folder("Desktop/Codex");
+        let got = of_gone_with(&pc.ctx, &pc.reg, &pc.traces(), &[], &gone);
+        let brief: Vec<_> = got.iter().map(|g| (g.name.as_str(), pc.short(&g.items))).collect();
+        assert_eq!(brief, [("Codex", vec![(Kind::Shortcut, true, "Desktop|Tool.lnk".to_string())])]);
+
+        // The same names, now with an uninstalled program called Codex
+        link("Desktop/Codex.lnk", "Users/Test/Documents/Codex", true);
+        link("Menu/Codex/Codex.lnk", "Tools/Codex/codex.exe", false);
+        pc.folder("Menu/Codex/mine");
+        for project in ["Users/Test/AppData/Roaming/Codex", "Work/Codex"] {
+            pc.folder(&format!("{project}/.git"));
+        }
+        let documents = pc.folder("Program Files/Codex");
+        fs::write(Path::new(&documents).join("Budget.xlsx"), "x").unwrap();
+        for location in ["Work/Codex", "Users/Test/Documents/Codex", "Program Files/Codex"] {
+            let codex = pc.installed("Codex", "", &text(&location.split('/').fold(root.clone(), |p, x| p.join(x))));
+            let got = of_with(&pc.ctx, &pc.reg, &pc.traces(), &codex, &[], &gone);
+            let files: Vec<_> = pc.short(&got).into_iter().filter(|(kind, ..)| *kind != Kind::Key).collect();
+            assert_eq!(
+                files,
+                [
+                    (Kind::Folder, false, "Program Files|Codex".to_string()),
+                    (Kind::Shortcut, true, "Menu|Codex|Codex.lnk".to_string()),
+                ],
+                "{location}"
+            );
+        }
+        let mut found = of(&pc.ctx, &pc.reg, &pc.traces(), &pc.installed("Codex", "", ""), &[]);
+        found.retain(|l| l.kind == Kind::Folder);
+        fs::create_dir(Path::new(&documents).join(".git")).unwrap();
+        let (session, job) = (crate::quarantine::new_session(&pc.ctx), crate::Job::silent());
+        let done = super::super::remove::remove(&pc.ctx, &pc.reg, &pc.host, &found, "Codex", &session, &job);
+        assert_eq!((done.items, done.failed.len()), (0, 1), "it became a project in the meantime");
     }
 
     #[test]
