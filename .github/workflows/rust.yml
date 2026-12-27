@@ -1,0 +1,75 @@
+name: Rust
+
+# The next version of Sweep (rust/): style and unit tests on Linux, then the real thing on Windows,
+# where its scans are also compared with those of Sweep 1.x. Nothing is released from here.
+on:
+  push:
+    branches: [rust-core]
+    paths: ['rust/**', '.github/workflows/rust.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write     # only to attach the reports to the commit as git notes
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults: { run: { shell: bash, working-directory: rust } }
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - name: Style
+        run: cargo fmt --check 2>&1 | tee -a "$RUNNER_TEMP/rust.txt"
+      - name: Lint
+        run: |
+          cargo clippy --all-targets -- -D warnings 2>&1 | tail -60 | tee -a "$RUNNER_TEMP/rust.txt"
+          cargo clippy -p sweep-core --features wincheck -- -D warnings 2>&1 | tail -60 | tee -a "$RUNNER_TEMP/rust.txt"
+      - name: Unit tests
+        run: cargo test 2>&1 | tail -80 | tee -a "$RUNNER_TEMP/rust.txt"
+      - name: Report
+        if: always()
+        working-directory: .
+        run: python3 tools/ci_report.py rust-linux ${{ job.status }} "$RUNNER_TEMP/rust.txt"
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults: { run: { shell: pwsh } }
+    env: { SWEEP_SYSTEM_TESTS: '1' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.12' }
+      - run: rustup toolchain install stable --profile minimal --component clippy; rustup default stable; rustc --version
+      - name: Lint
+        id: lint
+        working-directory: rust
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          cargo clippy --all-targets -- -D warnings 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\lint.txt"
+          exit $LASTEXITCODE
+      - name: Tests
+        if: always()
+        working-directory: rust
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          cargo test --no-fail-fast -- --nocapture --test-threads=1 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\tests.txt"
+          exit $LASTEXITCODE
+      - name: Comparison with Sweep 1.x
+        if: always()
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = 'utf-8'
+          pip install -q psutil
+          cargo build --release --manifest-path rust/Cargo.toml 2>&1 | Select-Object -Last 5
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "sweep-cli.exe: $([math]::Round((Get-Item rust/target/release/sweep-cli.exe).Length / 1MB, 2)) MB" | Tee-Object -FilePath "$env:RUNNER_TEMP\compare.txt"
+          python rust/tools/compare.py rust/target/release/sweep-cli.exe 2>&1 | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\compare.txt"
+          exit $LASTEXITCODE
+      - name: Report
+        if: always()
+        run: python tools/ci_report.py rust-windows ${{ job.status }} "$env:RUNNER_TEMP\lint.txt" "$env:RUNNER_TEMP\tests.txt" "$env:RUNNER_TEMP\compare.txt"
