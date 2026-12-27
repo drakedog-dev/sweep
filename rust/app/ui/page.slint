@@ -120,9 +120,10 @@ component Runs inherits Rectangle {
                 : i < r.first ? Theme.cell : Theme.cell-pale;
         }
         Label {
+            x: -12px;
             y: bar + 5px;
             height: 18px;
-            width: 100%;
+            width: parent.width + 24px;
             text: r.label;
             horizontal-alignment: center;
             font-size: 12px;
@@ -418,7 +419,9 @@ export component PageView inherits Rectangle {
             if root.pane: Pane { }
         }
         Rectangle {
-            height: 32px;
+            // Without the pane its buttons stand here, so nothing is out of reach in a small window
+            private property <bool> with-acts: !root.pane && Page.pane-acts.length > 0;
+            height: self.with-acts ? 42px : 32px;
             Line { y: 0px; height: 1px; }
             HorizontalLayout {
                 padding-left: 15px;
@@ -430,6 +433,12 @@ export component PageView inherits Rectangle {
                     Label { text: f.value; color: Theme.sub; font-size: 12px; }
                 }
                 Label { text: Page.remark; color: Theme.sub; font-size: 12px; horizontal-stretch: 1; horizontal-alignment: right; }
+                if with-acts: HorizontalLayout {
+                    spacing: 8px;
+                    padding-top: 7px;
+                    padding-bottom: 7px;
+                    for a in Page.pane-acts: Button { text: a.text; size: 28px; clicked => { Page.act(a.id); } }
+                }
             }
         }
     }

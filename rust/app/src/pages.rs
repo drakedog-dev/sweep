@@ -200,6 +200,9 @@ fn hero(app: &App, v: &mut View, found: u64, what: String, more: String) {
             v.say = w.t("проверяю", "looking");
             v.say_more = at.clone();
             v.acts = vec![act("stop", w.t("Остановить", "Stop"), false)];
+            if app.can_clean() {
+                v.acts.push(act("clean", w.t("Очистить", "Clean"), true));
+            }
             return;
         }
         Some(Busy::Cleaning { job, tab, .. }) if *tab == app.tab => {

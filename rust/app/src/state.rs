@@ -38,10 +38,11 @@ pub enum Tab {
     Gone,
     Builtin,
     System,
+    Speed,
 }
 
 /// The names the menu knows them by.
-pub const TABS: [(Tab, &str); 15] = [
+pub const TABS: [(Tab, &str); 16] = [
     (Tab::Overview, "overview"),
     (Tab::Junk, "junk"),
     (Tab::Drives, "drives"),
@@ -57,6 +58,7 @@ pub const TABS: [(Tab, &str); 15] = [
     (Tab::Gone, "gone"),
     (Tab::Builtin, "builtin"),
     (Tab::System, "system"),
+    (Tab::Speed, "speed"),
 ];
 
 pub struct Drive {
@@ -130,6 +132,8 @@ pub struct App {
     pub cells: Rc<VecModel<i32>>,
     timer: slint::Timer,
     monitor: Monitor,
+    /// Number of the last look: an older one that is still on its way out has nothing to say any more.
+    look: u64,
     /// The window is closed and only waits for work that must not be cut in half.
     leaving: bool,
 }
@@ -189,6 +193,7 @@ impl App {
             cells: Rc::new(VecModel::default()),
             timer: slint::Timer::default(),
             monitor: Monitor::default(),
+            look: 0,
             leaving: false,
             pc,
         };
@@ -256,15 +261,23 @@ impl App {
         }
         let job = Arc::new(Job::silent());
         self.busy = Some(Busy::Looking { at: String::new(), job: Arc::clone(&job) });
-        let (pc, words) = (self.pc.clone(), self.words);
+        self.look += 1;
+        let (pc, words, look) = (self.pc.clone(), self.words, self.look);
         std::thread::spawn(move || {
-            let now = |at: String| {
+            let tell = |f: Box<dyn FnOnce(&mut Self) + Send>| {
                 later(move |a| {
+                    if a.look == look {
+                        f(a);
+                        a.show();
+                    }
+                });
+            };
+            let now = |at: String| {
+                tell(Box::new(move |a| {
                     if let Some(Busy::Looking { at: shown, .. }) = &mut a.busy {
                         *shown = at;
                     }
-                    a.show();
-                });
+                }));
             };
             if junk {
                 for (n, c) in CATEGORIES.iter().enumerate() {
@@ -273,39 +286,46 @@ impl App {
                     }
                     now(words.of(&c.name).to_string());
                     let look = pc.junk(n);
-                    later(move |a| a.junk[n] = Some(look));
+                    tell(Box::new(move |a| a.junk[n] = Some(look)));
                 }
                 let last = pc.last_cleaning();
-                later(move |a| a.last_cleaning = last);
+                tell(Box::new(move |a| a.last_cleaning = last));
             }
-            if drives {
+            if drives && !job.cancelled() {
                 let overall = pc.overall();
                 let volumes = pc.volumes();
                 let letters: Vec<char> = volumes.iter().map(|v| v.letter).collect();
-                later(move |a| {
+                tell(Box::new(move |a| {
                     a.overall = overall;
                     a.take_volumes(volumes);
-                });
+                }));
                 for letter in letters {
+                    now(words.t("диск ", "drive ") + &letter.to_string() + ":");
+                    let junk = pc.drive(letter, &job);
+                    // Half of a drive says nothing about the whole of it
                     if job.cancelled() {
                         break;
                     }
-                    now(words.t("диск ", "drive ") + &letter.to_string() + ":");
-                    let junk = pc.drive(letter, &job);
-                    later(move |a| {
+                    tell(Box::new(move |a| {
                         if let Some(d) = a.drives.iter_mut().find(|d| d.volume.letter == letter) {
                             d.junk = Some(junk);
                         }
-                    });
+                    }));
                 }
             }
-            later(|a| {
+            tell(Box::new(|a| {
                 a.busy = None;
                 a.checked_at = chrono::Local::now().format("%H:%M").to_string();
-                a.show();
-            });
+            }));
         });
         self.show();
+    }
+
+    /// Something can be cleaned although the look is not over: junk is known in a second, a full drive takes minutes.
+    pub fn can_clean(&self) -> bool {
+        let known = self.tab == Tab::Drives || self.junk.iter().all(Option::is_some);
+        let free = matches!(self.busy, None | Some(Busy::Looking { .. }));
+        free && known && !self.parts().is_empty()
     }
 
     fn take_volumes(&mut self, volumes: Vec<Volume>) {
@@ -467,7 +487,7 @@ impl App {
 
     /// Cleaning goes through quarantine, so it starts at once. Only what cannot be returned is asked about first.
     fn ask_to_clean(&mut self) {
-        if self.busy.is_some() {
+        if !self.can_clean() {
             return;
         }
         let parts = self.parts();
@@ -539,7 +559,7 @@ impl App {
             ui.global::<Ask>().set_shown(false);
         }
         match wish.filter(|_| yes) {
-            Some(Wish::Clean) if self.busy.is_none() => self.clean(self.parts()),
+            Some(Wish::Clean) if self.can_clean() => self.clean(self.parts()),
             Some(Wish::FreeNow) => self.free_now(),
             Some(Wish::Delete(session)) => self.delete_session(session),
             Some(Wish::Restart) => self.restart(),
@@ -549,6 +569,11 @@ impl App {
     }
 
     fn clean(&mut self, parts: Vec<(Part, u64)>) {
+        if let Some(Busy::Looking { job, .. }) = &self.busy {
+            job.cancel();
+            self.look += 1;
+            self.busy = None;
+        }
         self.show();
         let job = Arc::new(Job::new(|_, done, all| {
             let share = done as f32 / all.max(1) as f32;

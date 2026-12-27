@@ -6,6 +6,7 @@ CI only. It sets a wallpaper, and with SWEEP_SYSTEM_TESTS=1 it also cleans the P
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import subprocess
 import sys
@@ -159,19 +160,19 @@ def main() -> None:
     log = Path(os.environ["ProgramData"]) / "Sweep Beta" / "log.txt"
     t0 = time.time()
     while time.time() - t0 < 300 and p.poll() is None and not can_clean(hwnd):
-        time.sleep(1)
-    check("the PC was looked through", can_clean(hwnd), f"{time.time() - t0:.0f} s")
+        time.sleep(0.5)
+    check("junk can be cleaned", can_clean(hwnd), f"after {time.time() - t0:.0f} s")
     shot("real-overview")
     memory(p.pid)
-    for name, y in {"junk": 124, "drives": 153, "registry": 182, "gone": 210, "builtin": 360, "system": 597, "startup": 423, "boot": 452, "privacy": 481, "services": 539,
+    for name, y in {"junk": 124, "drives": 153, "registry": 182, "gone": 210, "builtin": 360, "speed": 568, "system": 597, "startup": 423, "boot": 452, "privacy": 481, "services": 539,
                     "history": 651, "quarantine": 680, "backups": 709, "settings": 738}.items():
         press(hwnd, 100, y, 1.5)
         shot(f"real-{name}")
     if os.environ.get("SWEEP_SYSTEM_TESTS") == "1":
         press(hwnd, 100, 481, 1.5)
-        press(hwnd, 855, 288, 3)                             # the first switch, and back
+        press(hwnd, 866, 394, 3)                             # the advertising ID off, and back on
         shot("real-privacy-switched")
-        press(hwnd, 855, 288, 3)
+        press(hwnd, 866, 394, 3)
         press(hwnd, 100, 61, 1)
         press(hwnd, -90, 136, 0.8)                           # Clean
         shot("real-cleaning")
@@ -182,13 +183,17 @@ def main() -> None:
         press(hwnd, 100, 680, 2)
         shot("real-quarantine-full")
         press(hwnd, 100, 61, 1)
-        press(hwnd, -260, 136, 30)                           # Put back
+        press(hwnd, -197, 136, 30)                           # Put back
         shot("real-returned")
         press(hwnd, 100, 651, 1.5)
         shot("real-history-full")
         said = log.read_text("utf-8") if log.exists() else ""
         print(said[-3000:] or "no log")
         check("it cleaned and wrote it down", "to quarantine" in said)
+        kinds = [(e["kind"], e.get("on")) for e in json.loads((log.parent / "history.json").read_text("utf-8"))]
+        check("a switch went off and on again", ("privacy", True) in kinds and ("privacy", False) in kinds, str(kinds))
+        check("the files went back", ("restored", None) in kinds)
+        print("      left in quarantine:", [x.name for x in (log.parent / "Quarantine").iterdir()] or "nothing")
     check("it is still alive", p.poll() is None)
     p.kill()
 
