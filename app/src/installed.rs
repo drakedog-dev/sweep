@@ -74,6 +74,11 @@ impl Installed {
         self.flow.is_some()
     }
 
+    /// Several programs are being ticked at once.
+    pub fn is_choosing(&self) -> bool {
+        self.several
+    }
+
     pub fn count(&self) -> Option<usize> {
         self.list.as_ref().map(Vec::len)
     }
@@ -434,7 +439,7 @@ pub fn page(app: &App) -> View {
         pictures: true,
         chosen: Some(app.chosen),
         facts: free_space(app),
-        remark: w.t("Остатки после удаления 30 дней лежат в карантине", "Leftovers stay in quarantine for 30 days"),
+        remark: w.t("Остатки 30 дней лежат в карантине", "Leftovers stay in quarantine for 30 days"),
         empty: if i.list.is_none() {
             w.t("Читаю список программ", "Reading the list of programs")
         } else {
@@ -578,7 +583,7 @@ fn steps(w: Words, now: usize, share: f32) -> Vec<BlockOf> {
     let names = [
         w.t("Вопрос", "Question"),
         w.t("Удаление", "Removal"),
-        w.t("Поиск остатков", "Leftovers"),
+        w.t("Поиск", "Search"),
         w.t("Что убрать", "Choice"),
         w.t("Уборка", "Clearing"),
         w.t("Итог", "Result"),
@@ -783,7 +788,7 @@ fn result(app: &App, flow: &Flow, done: &Cleared, v: &mut View, pane: &mut Pane)
                 (["остаток убран", "остатка убрано", "остатков убрано"], ["leftover cleared", "leftovers cleared"]);
             (done.items.to_string(), noun(w, done.items, words.0, words.1))
         };
-        v.say_more = w.t("остатки можно вернуть 30 дней", "the leftovers can be returned for 30 days");
+        v.say_more = w.t("можно вернуть 30 дней", "can be returned for 30 days");
         v.acts = vec![act("left-back", w.t("Вернуть остатки", "Put back"), false), ready()];
     } else if flow.gone.is_empty() {
         v.number = "0".into();

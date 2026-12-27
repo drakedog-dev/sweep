@@ -98,7 +98,7 @@ def press(hwnd: int, x: int, y: int, wait: float = 0.6) -> None:
 
 
 def write(text: str) -> None:
-    """Into the field that has the focus; "\x1b" empties a search."""
+    """Into the field that has the focus; "\x1b" empties a search, and leaves it when it is empty."""
     for c in text:
         code = 0x1B if c == "\x1b" else user32.VkKeyScanW(ord(c))
         shift = code >> 8 & 1
@@ -129,6 +129,13 @@ def find(words: str) -> None:
     time.sleep(1.2)
 
 
+def search(hwnd: int, words: str) -> None:
+    """Into the search of the page, in place of what is there."""
+    press(hwnd, -187, 88)
+    keys(0x11, ord("A"))
+    write(words)
+
+
 def is_main(hwnd: int, x: int, y: int) -> bool:
     """The one bright button (dark on white) stands here."""
     left, top, right, _ = rect(hwnd)
@@ -157,14 +164,16 @@ def programs(hwnd: int, log: Path) -> None:
 
     press(hwnd, 100, 428, 30)                                # Install
     for name in ("sumatra", "notepad++"):
-        press(hwnd, -187, 88)
-        write("\x1b" + name)
+        search(hwnd, name)
         press(hwnd, 284, 387)
     shot("real-install-chosen")
     press(hwnd, -90, 159, 8)                                 # Install chosen
     shot("real-installing")
-    for name in ("SumatraPDF.SumatraPDF", "Notepad++.Notepad++"):
-        check(f"{name} is installed", said_in(log, f"winget install {name}: Exit(0)", 300))
+    there = [said_in(log, f"winget install {name}: Exit(0)", 300) for name in ("SumatraPDF.SumatraPDF", "Notepad++.Notepad++")]
+    check("SumatraPDF and Notepad++ are installed", all(there), str(there))
+    if not all(there):
+        shot("real-not-installed")
+        return
     time.sleep(3)
     shot("real-installed")
     press(hwnd, -90, 159, 8)                                 # Done
@@ -173,8 +182,7 @@ def programs(hwnd: int, log: Path) -> None:
     shot("real-programs")
     press(hwnd, -110, 159)                                   # Choose several
     for name in ("sumatra", "notepad++"):
-        press(hwnd, -187, 88)
-        write("\x1b" + name)
+        search(hwnd, name)
         press(hwnd, 284, 373)
     write("\x1b")
     shot("real-programs-chosen")

@@ -266,12 +266,12 @@ fn menu(app: &App, ui: &Main) -> String {
         item(Tab::System, icons::CPU, "Система", "System", none()),
     ];
     let mut below = Vec::new();
-    if let Some(new) = app.own.new_version() {
+    if app.own.new_version().is_some() {
         below.push(Section {
             id: "new-version".into(),
             icon: icons::CIRCLE_ARROW_UP.into(),
-            text: format!("Sweep {}", new.version).into(),
-            count: w.t("новая", "new").into(),
+            text: w.t("Новая версия", "New version").into(),
+            count: String::new().into(),
             dot: true,
         });
     }
@@ -772,7 +772,8 @@ pub fn legend(app: &App, of: Vec<(i32, String, String)>) -> Vec<Mark> {
     of.into_iter()
         .map(|(kind, text, note)| {
             let mark = Mark { text: text.into(), note: note.into(), at: at / app.field, kind };
-            at += 158.0;
+            // About as wide as the words, and never closer than in even columns
+            at += (mark.text.chars().count() as f32 * 8.5 + mark.note.chars().count() as f32 * 7.4 + 46.0).max(130.0);
             mark
         })
         .collect()
