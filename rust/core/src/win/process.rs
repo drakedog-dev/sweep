@@ -3,8 +3,9 @@ use std::collections::HashSet;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
+use windows_sys::Win32::System::ProcessStatus::K32EmptyWorkingSet;
 use windows_sys::Win32::System::Threading::{
-    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA, QueryFullProcessImageNameW,
 };
 
 use super::{Handle, narrow};
@@ -43,4 +44,15 @@ fn path_of(id: u32) -> Option<String> {
     // SAFETY: the buffer is as long as `len` says
     let ok = unsafe { QueryFullProcessImageNameW(process.0, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len) };
     (ok != 0).then(|| narrow(&buf[..len as usize]))
+}
+
+pub fn trim_memory() {
+    for (id, _) in list() {
+        // SAFETY: a plain call; the result is checked by Handle::new
+        let process = unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_LIMITED_INFORMATION, 0, id) };
+        if let Ok(process) = Handle::new(process) {
+            // SAFETY: the process is open with the rights the call asks for
+            unsafe { K32EmptyWorkingSet(process.0) };
+        }
+    }
 }

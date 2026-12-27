@@ -2,6 +2,8 @@
 
 pub mod conpty;
 pub mod disk;
+pub mod events;
+pub mod hardware;
 pub mod packages;
 pub mod process;
 pub mod registry;
@@ -13,6 +15,7 @@ use std::io;
 use std::ptr::null_mut;
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Globalization::{CP_ACP, MultiByteToWideChar};
 use windows_sys::Win32::System::Environment::ExpandEnvironmentStringsW;
 use windows_sys::Win32::System::RemoteDesktop::{
     WTS_CURRENT_SESSION, WTSDomainName, WTSFreeMemory, WTSQuerySessionInformationW, WTSUserName,
@@ -96,4 +99,15 @@ pub fn expand_vars(text: &str) -> String {
         }
         buf.resize(n, 0);
     }
+}
+
+pub fn ansi_text(bytes: &[u8]) -> String {
+    let Ok(len) = i32::try_from(bytes.len()) else { return String::new() };
+    let mut out = vec![0u16; bytes.len()]; // no single-byte or double-byte encoding makes text longer
+    if len == 0 {
+        return String::new();
+    }
+    // SAFETY: both buffers are as long as stated
+    let n = unsafe { MultiByteToWideChar(CP_ACP, 0, bytes.as_ptr(), len, out.as_mut_ptr(), len) };
+    String::from_utf16_lossy(&out[..n.max(0) as usize])
 }
