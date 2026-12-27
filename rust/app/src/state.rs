@@ -1,0 +1,698 @@
+//! What the window knows, and what happens after a click. Lives in the thread of the window; long work runs in threads
+//! of its own and hands its results back through [`later`].
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
+use sweep_core::drives::{self, DriveJunk, ROWS};
+use sweep_core::junk::{CATEGORIES, Look};
+use sweep_core::pc::{Load, Monitor};
+use sweep_core::settings::Settings;
+use sweep_core::sys::Volume;
+use sweep_core::{Job, Lang};
+
+use crate::pc::{Done, Overall, Part, Pc};
+use crate::wipe::Wipe;
+use crate::words::Words;
+use crate::{Ask, Main, Page, pages};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    Overview,
+    Junk,
+    Drives,
+}
+
+pub struct Drive {
+    pub volume: Volume,
+    pub junk: Option<DriveJunk>,
+    /// One for each of [`ROWS`].
+    pub ticks: [bool; ROWS.len()],
+}
+
+/// Work in progress. The window stays alive, but nothing else can be started.
+pub enum Busy {
+    /// Looking through the PC; what is being looked at now.
+    Looking { at: String, job: Arc<Job> },
+    Cleaning {
+        /// The page it was started on.
+        tab: Tab,
+        parts: Vec<(Part, u64)>,
+        job: Arc<Job>,
+        wipe: Wipe,
+        /// The cells before the eraser came.
+        cells: Vec<i32>,
+        columns: usize,
+        bytes: u64,
+        done: Option<Done>,
+        frame: Instant,
+    },
+    /// Files go back to their places, or are deleted for good.
+    Finishing(&'static str, &'static str),
+}
+
+/// How the last cleaning ended. Shown on the page where it was started until the next look.
+pub enum Outcome {
+    Stored { done: Done },
+    Freed { bytes: u64 },
+    Returned { items: usize, kept: usize },
+    Failed(String),
+}
+
+/// What a "yes" in the question starts.
+#[derive(Clone, Copy)]
+pub enum Wish {
+    Clean,
+    FreeNow,
+}
+
+pub struct App {
+    pub ui: Weak<Main>,
+    pub pc: Pc,
+    pub words: Words,
+    pub settings: Settings,
+    pub tab: Tab,
+    pub junk: [Option<Look>; CATEGORIES.len()],
+    pub ticks: [bool; CATEGORIES.len()],
+    pub drives: Vec<Drive>,
+    pub overall: Overall,
+    pub load: Load,
+    pub checked_at: String,
+    pub last_cleaning: Option<String>,
+    pub chosen: usize,
+    pub busy: Option<Busy>,
+    pub outcome: Option<(Tab, Outcome)>,
+    pub wish: Option<Wish>,
+    /// Width of the field of cells in logical pixels.
+    pub field: f32,
+    pub cells: Rc<VecModel<i32>>,
+    timer: slint::Timer,
+    monitor: Monitor,
+}
+
+thread_local! {
+    static APP: RefCell<Option<App>> = const { RefCell::new(None) };
+}
+
+/// Work with the state from the thread of the window.
+pub fn with<T>(f: impl FnOnce(&mut App) -> T) -> Option<T> {
+    APP.with(|a| a.try_borrow_mut().ok()?.as_mut().map(f))
+}
+
+/// Hand something over to the window from another thread.
+pub fn later(f: impl FnOnce(&mut App) + Send + 'static) {
+    let _ = slint::invoke_from_event_loop(move || {
+        with(f);
+    });
+}
+
+/// The language from the settings; otherwise Russian where Windows speaks Russian, Ukrainian, Belarusian or Kazakh.
+pub fn language(set: &str, windows: u16) -> Lang {
+    match set {
+        "ru" => Lang::Ru,
+        "en" => Lang::En,
+        _ if matches!(windows & 0x3ff, 0 | 0x19 | 0x22 | 0x23 | 0x3f) => Lang::Ru,
+        _ => Lang::En,
+    }
+}
+
+impl App {
+    pub fn start(ui: &Main, pc: Pc, lang: Lang) {
+        let settings = pc.settings();
+        let ticks = std::array::from_fn(|n| {
+            let c = &CATEGORIES[n];
+            *settings.junk.get(c.id).unwrap_or(&c.ticked)
+        });
+        let app = Self {
+            ui: ui.as_weak(),
+            words: Words(lang),
+            settings,
+            tab: Tab::Overview,
+            junk: Default::default(),
+            ticks,
+            drives: Vec::new(),
+            overall: Overall::default(),
+            load: Load::default(),
+            checked_at: String::new(),
+            last_cleaning: None,
+            chosen: 0,
+            busy: None,
+            outcome: None,
+            wish: None,
+            field: 880.0,
+            cells: Rc::new(VecModel::default()),
+            timer: slint::Timer::default(),
+            monitor: Monitor::default(),
+            pc,
+        };
+        ui.global::<Page>().set_cells(ModelRc::from(Rc::clone(&app.cells)));
+        APP.with(|a| *a.borrow_mut() = Some(app));
+    }
+
+    pub fn show(&mut self) {
+        if let Some(ui) = self.ui.upgrade() {
+            pages::show(self, &ui);
+        }
+    }
+
+    pub fn go(&mut self, id: &str) {
+        let to = match id {
+            "overview" => Tab::Overview,
+            "junk" => Tab::Junk,
+            "drives" => Tab::Drives,
+            _ => return,
+        };
+        if to != self.tab {
+            (self.tab, self.chosen) = (to, 0);
+            self.show();
+        }
+    }
+
+    // ---- looking ----
+
+    /// Look through everything the current page shows. Nothing is changed on the PC.
+    pub fn look(&mut self) {
+        if self.busy.is_some() {
+            return;
+        }
+        self.outcome = None;
+        let (junk, drives) = (self.tab != Tab::Drives, self.tab != Tab::Junk);
+        if junk {
+            self.junk = Default::default();
+        }
+        if drives {
+            self.drives.iter_mut().for_each(|d| d.junk = None);
+        }
+        let job = Arc::new(Job::silent());
+        self.busy = Some(Busy::Looking { at: String::new(), job: Arc::clone(&job) });
+        let (pc, words) = (self.pc.clone(), self.words);
+        std::thread::spawn(move || {
+            let now = |at: String| {
+                later(move |a| {
+                    if let Some(Busy::Looking { at: shown, .. }) = &mut a.busy {
+                        *shown = at;
+                    }
+                    a.show();
+                });
+            };
+            if junk {
+                for (n, c) in CATEGORIES.iter().enumerate() {
+                    if job.cancelled() {
+                        break;
+                    }
+                    now(words.of(&c.name).to_string());
+                    let look = pc.junk(n);
+                    later(move |a| a.junk[n] = Some(look));
+                }
+                let last = pc.last_cleaning();
+                later(move |a| a.last_cleaning = last);
+            }
+            if drives {
+                let overall = pc.overall();
+                let volumes = pc.volumes();
+                let letters: Vec<char> = volumes.iter().map(|v| v.letter).collect();
+                later(move |a| {
+                    a.overall = overall;
+                    a.take_volumes(volumes);
+                });
+                for letter in letters {
+                    if job.cancelled() {
+                        break;
+                    }
+                    now(words.t("диск ", "drive ") + &letter.to_string() + ":");
+                    let junk = pc.drive(letter, &job);
+                    later(move |a| {
+                        if let Some(d) = a.drives.iter_mut().find(|d| d.volume.letter == letter) {
+                            d.junk = Some(junk);
+                        }
+                    });
+                }
+            }
+            later(|a| {
+                a.busy = None;
+                a.checked_at = chrono::Local::now().format("%H:%M").to_string();
+                a.show();
+            });
+        });
+        self.show();
+    }
+
+    fn take_volumes(&mut self, volumes: Vec<Volume>) {
+        let old = std::mem::take(&mut self.drives);
+        self.drives = volumes
+            .into_iter()
+            .map(|volume| {
+                let ticks = old.iter().find(|d| d.volume.letter == volume.letter).map(|d| d.ticks);
+                // Old Windows installations and the Recycle Bin only go when the user ticks them
+                let safe = |n: usize| !matches!(ROWS[n].kind, drives::Kind::Bin | drives::Kind::OldWindows);
+                Drive { volume, junk: None, ticks: ticks.unwrap_or_else(|| std::array::from_fn(safe)) }
+            })
+            .collect();
+    }
+
+    /// For screenshots: everything is known at once.
+    pub fn look_now(&mut self) {
+        for n in 0..CATEGORIES.len() {
+            self.junk[n] = Some(self.pc.junk(n));
+        }
+        self.take_volumes(self.pc.volumes());
+        for d in &mut self.drives {
+            d.junk = Some(self.pc.drive(d.volume.letter, &Job::silent()));
+        }
+        self.overall = self.pc.overall();
+        self.last_cleaning = self.pc.last_cleaning();
+        self.checked_at = "14:30".into();
+        self.load = Pc::demo_load();
+    }
+
+    // ---- what is ticked ----
+
+    pub fn junk_bytes(&self) -> u64 {
+        let ticked = self.junk.iter().zip(&self.ticks).filter(|(_, t)| **t);
+        ticked.filter_map(|(l, _)| l.as_ref()).map(|l| l.bytes).sum()
+    }
+
+    /// The Recycle Bin of a drive is part of the one on the Junk page: it counts once.
+    fn drive_row_counts(&self, d: &Drive, row: usize, with_junk: bool) -> bool {
+        let bin_twice = with_junk && ROWS[row].kind == drives::Kind::Bin && self.ticks[1];
+        d.ticks[row] && !bin_twice
+    }
+
+    pub fn drive_bytes(&self, with_junk: bool) -> u64 {
+        self.drive_parts(with_junk).iter().map(|(_, bytes)| bytes).sum()
+    }
+
+    fn drive_parts(&self, with_junk: bool) -> Vec<(Part, u64)> {
+        let mut out = Vec::new();
+        for d in &self.drives {
+            let Some(junk) = &d.junk else { continue };
+            for (n, row) in ROWS.iter().enumerate() {
+                let pile = junk.pile(row.kind);
+                if pile.bytes > 0 && self.drive_row_counts(d, n, with_junk) {
+                    out.push((Part::Drive(d.volume.letter, n, pile.clone()), pile.bytes));
+                }
+            }
+        }
+        out
+    }
+
+    /// What the button on this page would clean.
+    fn parts(&self) -> Vec<(Part, u64)> {
+        let mut out = Vec::new();
+        if self.tab != Tab::Drives {
+            for (n, look) in self.junk.iter().enumerate() {
+                if let Some(look) = look.as_ref().filter(|l| l.bytes > 0 && self.ticks[n]) {
+                    out.push((Part::Junk(n), look.bytes));
+                }
+            }
+        }
+        if self.tab != Tab::Junk {
+            out.extend(self.drive_parts(self.tab == Tab::Overview));
+        }
+        out
+    }
+
+    pub fn tick(&mut self, row: usize) {
+        if matches!(self.busy, Some(Busy::Cleaning { .. })) {
+            return;
+        }
+        match self.tab {
+            Tab::Overview => return,
+            Tab::Junk => {
+                let Some(t) = self.ticks.get_mut(row) else { return };
+                *t = !*t;
+                self.settings.junk.insert(CATEGORIES[row].id.into(), *t);
+                self.pc.save(&self.settings);
+            }
+            Tab::Drives => {
+                let Some((d, n)) = self.drive_row(row) else { return };
+                let t = &mut self.drives[d].ticks[n];
+                *t = !*t;
+            }
+        }
+        self.chosen = row;
+        if !matches!(self.outcome, Some((_, Outcome::Stored { .. }))) {
+            self.outcome = None;
+        }
+        self.show();
+    }
+
+    pub fn tick_all(&mut self) {
+        if matches!(self.busy, Some(Busy::Cleaning { .. })) {
+            return;
+        }
+        match self.tab {
+            Tab::Overview => {}
+            Tab::Junk => {
+                let all = self.ticks.iter().all(|t| *t);
+                for (t, c) in self.ticks.iter_mut().zip(&CATEGORIES) {
+                    *t = !all || c.ticked;
+                    self.settings.junk.insert(c.id.into(), *t);
+                }
+                self.pc.save(&self.settings);
+            }
+            Tab::Drives => {
+                let all = self.drives.iter().all(|d| d.ticks.iter().all(|t| *t));
+                self.drives.iter_mut().for_each(|d| d.ticks = [!all; ROWS.len()]);
+            }
+        }
+        self.show();
+    }
+
+    /// Rows of the Drives page: only piles that hold something. Drive and pile of a row.
+    pub fn drive_rows(&self) -> Vec<(usize, usize)> {
+        let mut out = Vec::new();
+        for (d, drive) in self.drives.iter().enumerate() {
+            let Some(junk) = &drive.junk else { continue };
+            out.extend((0..ROWS.len()).filter(|n| junk.pile(ROWS[*n].kind).bytes > 0).map(|n| (d, n)));
+        }
+        out
+    }
+
+    fn drive_row(&self, row: usize) -> Option<(usize, usize)> {
+        self.drive_rows().get(row).copied()
+    }
+
+    // ---- cleaning ----
+
+    pub fn act(&mut self, id: &str) {
+        match id {
+            "look" => self.look(),
+            "stop" => {
+                if let Some(Busy::Cleaning { job, .. } | Busy::Looking { job, .. }) = &self.busy {
+                    job.cancel();
+                }
+            }
+            "clean" => self.ask_to_clean(),
+            "back" => self.give_back(),
+            "free" => self.ask_to_free(),
+            "all" => self.tick_all(),
+            _ => {}
+        }
+    }
+
+    /// Cleaning goes through quarantine, so it starts at once. Only what cannot be returned is asked about first.
+    fn ask_to_clean(&mut self) {
+        if self.busy.is_some() {
+            return;
+        }
+        let parts = self.parts();
+        if parts.is_empty() {
+            return;
+        }
+        let bin: u64 = parts
+            .iter()
+            .filter(|(p, _)| match p {
+                Part::Junk(n) => CATEGORIES[*n].for_good,
+                Part::Drive(_, row, _) => ROWS[*row].kind == drives::Kind::Bin,
+            })
+            .map(|(_, bytes)| bytes)
+            .sum();
+        if bin == 0 {
+            self.clean(parts);
+            return;
+        }
+        let w = self.words;
+        let text = match w.0 {
+            Lang::Ru => format!(
+                "В ней {}. Корзина не попадает в карантин, вернуть эти файлы будет нельзя. Остальное можно вернуть 30 дней.",
+                w.size(bin)
+            ),
+            Lang::En => format!(
+                "It holds {}. The Recycle Bin does not go to quarantine, these files cannot be returned. Everything else can be returned for 30 days.",
+                w.size(bin)
+            ),
+        };
+        self.ask(
+            Wish::Clean,
+            w.t("Очистить корзину вместе с остальным?", "Empty the Recycle Bin too?"),
+            text,
+            w.t("Очистить", "Clean"),
+        );
+    }
+
+    fn ask_to_free(&mut self) {
+        let Some((_, Outcome::Stored { done })) = &self.outcome else { return };
+        let w = self.words;
+        let size = w.size(done.moved.bytes);
+        let text = match w.0 {
+            Lang::Ru => format!("Освободится {size}. Вернуть эти файлы будет нельзя."),
+            Lang::En => format!("{size} will become free. These files cannot be returned."),
+        };
+        self.ask(
+            Wish::FreeNow,
+            w.t("Удалить файлы из карантина навсегда?", "Delete the files from quarantine for good?"),
+            text,
+            w.t("Освободить", "Free the space"),
+        );
+    }
+
+    fn ask(&mut self, wish: Wish, title: String, text: String, yes: String) {
+        self.wish = Some(wish);
+        if let Some(ui) = self.ui.upgrade() {
+            let ask = ui.global::<Ask>();
+            ask.set_title(title.into());
+            ask.set_text(text.into());
+            ask.set_yes(yes.into());
+            ask.set_no(self.words.t("Отмена", "Cancel").into());
+            ask.set_shown(true);
+        }
+    }
+
+    pub fn answer(&mut self, yes: bool) {
+        let wish = self.wish.take();
+        if let Some(ui) = self.ui.upgrade() {
+            ui.global::<Ask>().set_shown(false);
+        }
+        match wish.filter(|_| yes) {
+            Some(Wish::Clean) if self.busy.is_none() => self.clean(self.parts()),
+            Some(Wish::FreeNow) => self.free_now(),
+            _ => {}
+        }
+    }
+
+    fn clean(&mut self, parts: Vec<(Part, u64)>) {
+        self.show();
+        let job = Arc::new(Job::new(|_, done, all| {
+            let share = done as f32 / all.max(1) as f32;
+            later(move |a| {
+                if let Some(Busy::Cleaning { wipe, .. }) = &mut a.busy {
+                    // The last bit belongs to the end of the work
+                    wipe.follow(share * 0.97);
+                }
+            });
+        }));
+        self.busy = Some(Busy::Cleaning {
+            tab: self.tab,
+            parts: parts.clone(),
+            columns: self.ui.upgrade().map_or(1, |ui| ui.global::<Page>().get_cell_columns().max(1) as usize),
+            job: Arc::clone(&job),
+            wipe: Wipe::default(),
+            cells: self.cells.iter().collect(),
+            bytes: parts.iter().map(|(_, bytes)| bytes).sum(),
+            done: None,
+            frame: Instant::now(),
+        });
+        self.outcome = None;
+        let what = match self.tab {
+            Tab::Overview => "found",
+            Tab::Junk => "clean",
+            Tab::Drives => "drives",
+        };
+        let pc = self.pc.clone();
+        std::thread::spawn(move || {
+            let result = pc.clean(&parts, &job, what);
+            later(move |a| {
+                if let Some(Busy::Cleaning { wipe, done, .. }) = &mut a.busy {
+                    if !job.cancelled() {
+                        wipe.follow(1.0);
+                    }
+                    *done = Some(result);
+                }
+            });
+        });
+        self.timer.start(slint::TimerMode::Repeated, Duration::from_millis(16), || {
+            with(App::frame);
+        });
+        self.show();
+    }
+
+    /// One frame of the eraser.
+    fn frame(&mut self) {
+        let Some(Busy::Cleaning { tab, parts, job, wipe, cells, columns, bytes, done, frame }) = &mut self.busy else {
+            self.timer.stop();
+            return;
+        };
+        let now = Instant::now();
+        let crossed = wipe.step(now.duration_since(*frame).as_secs_f32());
+        *frame = now;
+        let Some(ui) = self.ui.upgrade() else { return };
+        let page = ui.global::<Page>();
+        if *tab == self.tab {
+            let (columns, lines) = (*columns, cells.len().div_ceil(*columns).max(1));
+            let (mut left, mut all) = (0, 0);
+            for (i, kind) in cells.iter().enumerate().filter(|(_, k)| matches!(k, 1 | 2)) {
+                let place = ((i % columns) as f32 + 0.5, (i / columns) as f32 + 0.5);
+                let passed = wipe.passed(place.0 / columns as f32, place.1 / lines as f32);
+                let shown = if passed { kind + 2 } else { *kind };
+                left += u64::from(!passed);
+                all += 1;
+                if self.cells.row_data(i).is_some_and(|was| was != shown) {
+                    self.cells.set_row_data(i, shown);
+                }
+            }
+            page.set_number(self.words.size(*bytes * left / all.max(1)).into());
+            let look = wipe.look();
+            page.set_eraser(true);
+            page.set_eraser_x(look.x);
+            page.set_eraser_y(look.y);
+            page.set_eraser_shape(look.body.into());
+            page.set_eraser_crumbs(look.crumbs.into());
+        }
+        if done.is_some() && (crossed || job.cancelled()) {
+            let (tab, parts, done) = (*tab, std::mem::take(parts), done.take().unwrap_or_default());
+            self.timer.stop();
+            page.set_eraser(false);
+            self.busy = None;
+            self.cleaned(tab, &parts, done);
+        }
+    }
+
+    /// For screenshots: the eraser stands still at this share of its way.
+    pub fn still(&mut self, share: f32) {
+        self.timer.stop();
+        if let Some(Busy::Cleaning { wipe, .. }) = &mut self.busy {
+            wipe.stand(share);
+        }
+        self.frame();
+        self.timer.stop();
+    }
+
+    pub fn cleaned(&mut self, tab: Tab, parts: &[(Part, u64)], done: Done) {
+        let failed = done.moved.items == 0 && done.emptied == 0 && !done.errors.is_empty();
+        let outcome = if failed { Outcome::Failed(done.errors.join(" ")) } else { Outcome::Stored { done } };
+        // What was cleaned is gone from the lists; the next look tells about files that were in use
+        for (part, _) in parts {
+            match part {
+                Part::Junk(n) => self.junk[*n] = Some(Look::default()),
+                Part::Drive(letter, row, _) => {
+                    let drive = self.drives.iter_mut().find(|d| d.volume.letter == *letter);
+                    if let Some(j) = drive.and_then(|d| d.junk.as_mut()) {
+                        let pile = match ROWS[*row].kind {
+                            drives::Kind::Bin => &mut j.bin,
+                            drives::Kind::Tmp => &mut j.tmp,
+                            drives::Kind::Logs => &mut j.logs,
+                            drives::Kind::Thumbs => &mut j.thumbs,
+                            drives::Kind::OldWindows => &mut j.old_windows,
+                        };
+                        *pile = Default::default();
+                    }
+                }
+            }
+        }
+        self.last_cleaning = self.pc.last_cleaning();
+        self.outcome = Some((tab, outcome));
+        self.show();
+    }
+
+    fn give_back(&mut self) {
+        let Some((_, Outcome::Stored { done })) = &self.outcome else { return };
+        if self.busy.is_some() {
+            return;
+        }
+        let (pc, session, tab) = (self.pc.clone(), done.session.clone(), self.tab);
+        self.busy = Some(Busy::Finishing("возвращаю файлы", "returning the files"));
+        self.show();
+        std::thread::spawn(move || {
+            let outcome = match pc.restore(&session) {
+                Ok(back) => Outcome::Returned { items: back.items, kept: back.kept.len() },
+                Err(e) => Outcome::Failed(e.to_string()),
+            };
+            later(move |a| {
+                a.busy = None;
+                a.look();
+                a.outcome = Some((tab, outcome));
+                a.show();
+            });
+        });
+    }
+
+    fn free_now(&mut self) {
+        let Some((tab, Outcome::Stored { done })) = &self.outcome else { return };
+        let (pc, session, bytes, emptied, tab) =
+            (self.pc.clone(), done.session.clone(), done.moved.bytes, done.emptied, *tab);
+        self.busy = Some(Busy::Finishing("освобождаю место", "freeing the space"));
+        self.show();
+        std::thread::spawn(move || {
+            let outcome = match pc.free_now(&session, bytes) {
+                Ok(bytes) => Outcome::Freed { bytes: bytes + emptied },
+                Err(e) => Outcome::Failed(e.to_string()),
+            };
+            let volumes = pc.volumes();
+            later(move |a| {
+                for v in volumes {
+                    if let Some(d) = a.drives.iter_mut().find(|d| d.volume.letter == v.letter) {
+                        d.volume = v;
+                    }
+                }
+                a.busy = None;
+                a.outcome = Some((tab, outcome));
+                a.show();
+            });
+        });
+    }
+
+    // ---- small things ----
+
+    /// Dark or light glass. Until the user chooses, it is dark.
+    pub fn is_light(settings: &Settings) -> bool {
+        settings.other.get("glass").is_some_and(|v| v == "light")
+    }
+
+    pub fn switch_glass(&mut self) -> bool {
+        let light = !Self::is_light(&self.settings);
+        self.settings.other.insert("glass".into(), if light { "light" } else { "dark" }.into());
+        self.pc.save(&self.settings);
+        light
+    }
+
+    pub fn pick(&mut self, row: usize) {
+        if self.tab == Tab::Overview {
+            if let Some(id) = pages::OVERVIEW.get(row) {
+                self.go(id);
+            }
+            return;
+        }
+        self.chosen = row;
+        self.show();
+    }
+
+    pub fn field_width(&mut self, width: f32) {
+        if (width - self.field).abs() >= 1.0 && width > 100.0 {
+            self.field = width;
+            if !matches!(self.busy, Some(Busy::Cleaning { .. })) {
+                self.show();
+            }
+        }
+    }
+
+    /// Every two seconds while the overview is open.
+    pub fn measure(&mut self) {
+        self.load = if matches!(self.pc, Pc::This(_)) { self.monitor.sample() } else { Pc::demo_load() };
+        if let Some(ui) = self.ui.upgrade().filter(|_| self.tab == Tab::Overview) {
+            ui.global::<Page>().set_facts(pages::overview_facts(self));
+        }
+    }
+}
+
+/// A list for the interface.
+pub fn list<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
+    ModelRc::new(VecModel::from(items))
+}
+
+pub fn text(s: impl Into<SharedString>) -> SharedString {
+    s.into()
+}

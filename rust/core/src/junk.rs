@@ -253,13 +253,72 @@ fn windows_update_busy(reg: &impl Registry) -> Option<&'static str> {
 
 /// How much cleaning a category would free. Changes nothing.
 pub fn scan(ctx: &Ctx, category: &Category, reg: &impl Registry) -> u64 {
-    match category.kind {
-        Kind::Bin => sys::recycle_bin(None).bytes,
-        kind => {
-            let files: u64 = items(ctx, category, reg).iter().map(|p| fsx::size(p)).sum();
-            let firefox = if kind == Kind::History { firefox::databases(ctx) } else { Vec::new() };
-            files + firefox.iter().map(|p| fsx::size(p)).sum::<u64>()
+    look(ctx, category, reg).bytes
+}
+
+/// What a category holds, for the list and the pane next to it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Look {
+    pub bytes: u64,
+    pub files: u64,
+    /// The same bytes by place, a browser or a folder; the largest first.
+    pub parts: Vec<(Text, u64)>,
+}
+
+/// Look through a category. Changes nothing.
+pub fn look(ctx: &Ctx, category: &Category, reg: &impl Registry) -> Look {
+    let mut look = Look::default();
+    if category.kind == Kind::Bin {
+        let bin = sys::recycle_bin(None);
+        (look.bytes, look.files) = (bin.bytes, bin.items);
+        return look;
+    }
+    let mut found = items(ctx, category, reg);
+    if category.kind == Kind::History {
+        found.extend(firefox::databases(ctx));
+    }
+    for path in &found {
+        let (bytes, files) = fsx::measure(path);
+        look.bytes += bytes;
+        look.files += files;
+        if let Some(place) = place(&ctx.env, category.kind, path) {
+            match look.parts.iter_mut().find(|(name, _)| *name == place) {
+                Some((_, sum)) => *sum += bytes,
+                None => look.parts.push((place, bytes)),
+            }
         }
+    }
+    look.parts.retain(|(_, bytes)| *bytes > 0);
+    look.parts.sort_by_key(|(_, bytes)| std::cmp::Reverse(*bytes));
+    look
+}
+
+/// Names of the browsers, by a part of the path of their profiles.
+const BROWSERS: [(&str, Text); 9] = [
+    (r"google\chrome", Text::same("Chrome")),
+    (r"microsoft\edge", Text::same("Edge")),
+    (r"yandexbrowser", Text::new("Яндекс Браузер", "Yandex Browser")),
+    (r"brave-browser", Text::same("Brave")),
+    (r"vivaldi", Text::same("Vivaldi")),
+    (r"chromium", Text::same("Chromium")),
+    (r"opera gx stable", Text::same("Opera GX")),
+    (r"opera stable", Text::same("Opera")),
+    (r"mozilla\firefox", Text::same("Firefox")),
+];
+
+/// Which browser or folder a found item belongs to. Only for kinds that gather from several places.
+fn place(env: &Env, kind: Kind, path: &Path) -> Option<Text> {
+    match kind {
+        Kind::Temp if path.starts_with(&env.windows) => Some(Text::new("Папка Temp Windows", "Windows Temp folder")),
+        Kind::Temp => Some(Text::new("Ваша папка Temp", "Your Temp folder")),
+        Kind::Dumps if path.starts_with(&env.windows) => Some(Text::new("Сбои Windows", "Windows crashes")),
+        Kind::Dumps if path.starts_with(&env.local_app_data) => Some(Text::new("Сбои программ", "Program crashes")),
+        Kind::Dumps => Some(Text::new("Отчёты об ошибках", "Error reports")),
+        Kind::Cache | Kind::History | Kind::Cookies => {
+            let path = path.to_string_lossy().to_lowercase().replace('/', r"\");
+            BROWSERS.iter().find(|(part, _)| path.contains(part)).map(|(_, name)| *name)
+        }
+        _ => None,
     }
 }
 
@@ -420,6 +479,25 @@ mod tests {
             }
         }
         assert_eq!(restore(&c, &s).unwrap().items, 4);
+    }
+
+    #[test]
+    fn a_look_says_where_it_comes_from() {
+        let (_t, c) = setup();
+        let reg = MemoryRegistry::default();
+        put(c.env.local_app_data.join("Google/Chrome/User Data/Default/Cache/f_1"), "12345");
+        put(c.env.local_app_data.join("Google/Chrome/User Data/Default/Cache/sub/f_2"), "12345");
+        put(c.env.local_app_data.join("Opera Software/Opera GX Stable/Cache/f_1"), "123");
+        put(c.env.local_app_data.join("Mozilla/Firefox/Profiles/x.default/cache2/f_1"), "12");
+        let got = look(&c, category(Kind::Cache), &reg);
+        assert_eq!((got.bytes, got.files), (15, 4));
+        let parts: Vec<_> = got.parts.iter().map(|(name, bytes)| (name.en, *bytes)).collect();
+        assert_eq!(parts, [("Chrome", 10), ("Opera GX", 3), ("Firefox", 2)]);
+        for p in [c.env.temp.join("a.tmp"), c.env.windows.join("Temp/b.tmp")] {
+            age(&put(p, "1234"), 3);
+        }
+        let got = look(&c, category(Kind::Temp), &reg);
+        assert_eq!((got.bytes, got.parts.len()), (8, 2));
     }
 
     #[test]

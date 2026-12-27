@@ -1,0 +1,53 @@
+//! The window as Windows sees it: round corners, a shadow, fonts, the language.
+
+use slint::winit_030::winit::window::{Window, WindowAttributes};
+
+/// Before the window is made.
+pub fn attributes(a: WindowAttributes) -> WindowAttributes {
+    #[cfg(windows)]
+    {
+        use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
+        a.with_undecorated_shadow(true)
+    }
+    #[cfg(not(windows))]
+    a
+}
+
+/// Text and large numbers: Windows 11 has a newer cut of its font.
+pub fn fonts() -> (&'static str, &'static str) {
+    #[cfg(windows)]
+    {
+        let folder = std::env::var_os("WINDIR").map(std::path::PathBuf::from).unwrap_or_default().join("Fonts");
+        if folder.join("SegUIVar.ttf").exists() {
+            return ("Segoe UI Variable", "Segoe UI Variable");
+        }
+        ("Segoe UI", "Segoe UI")
+    }
+    #[cfg(not(windows))]
+    ("Open Sans", "Open Sans")
+}
+
+/// Round corners on Windows 11 and no line of Windows' own around the window. Windows 10 ignores both.
+pub fn dress(window: &Window, light: bool) {
+    #[cfg(windows)]
+    {
+        use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::Graphics::Dwm::{
+            DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
+            DWMWCP_ROUND, DwmSetWindowAttribute,
+        };
+        let Ok(RawWindowHandle::Win32(h)) = window.window_handle().map(|h| h.as_raw()) else { return };
+        let hwnd = HWND(h.hwnd.get() as *mut _);
+        for (what, value) in [
+            (DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND.0 as u32),
+            (DWMWA_USE_IMMERSIVE_DARK_MODE, u32::from(!light)),
+            (DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE),
+        ] {
+            // SAFETY: the window is alive, and every one of these attributes is four bytes long
+            let _ = unsafe { DwmSetWindowAttribute(hwnd, what, (&raw const value).cast(), 4) };
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (window, light);
+}

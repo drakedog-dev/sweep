@@ -17,6 +17,11 @@ impl Text {
         Self { ru, en }
     }
 
+    /// A name that is written the same way in both languages.
+    pub const fn same(name: &'static str) -> Self {
+        Self { ru: name, en: name }
+    }
+
     pub fn get(&self, lang: Lang) -> &'static str {
         match lang {
             Lang::Ru => self.ru,

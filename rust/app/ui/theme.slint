@@ -1,0 +1,42 @@
+// Colours, fonts and the shapes that never change, for the dark and the light glass. The values are the designer's.
+export global Theme {
+    in property <bool> light;
+    in property <string> text-font: "Segoe UI";
+    in property <string> number-font: "Segoe UI";
+
+    out property <color> ink: root.light ? #171719 : #f6f6f7;
+    out property <color> sub: root.light ? #36363b : #d0d0d3;
+    out property <color> dim: root.light ? #52525a : #b3b3b8;
+    // Lines, the window's own edge, and the edges of buttons
+    out property <color> line: root.light ? #0a0a0e20 : #ffffff1c;
+    out property <color> edge: root.light ? #0000003b : #ffffff33;
+    out property <color> button-edge: root.light ? #0a0a0a2b : #ffffff1f;
+    // What lies under a row, a button, the current section, the page
+    out property <color> hover: root.light ? #08080a0d : #ffffff0f;
+    out property <color> chosen: root.light ? #08080b16 : #ffffff1b;
+    out property <color> field: root.light ? #ffffffa3 : #ffffff17;
+    out property <color> section: root.light ? #ffffff7a : #ffffff24;
+    out property <color> panel: root.light ? #ffffff94 : #07070994;
+    out property <color> dialog: root.light ? #fafafa : #242426;
+    out property <color> grip: root.light ? #17171b47 : #ececf04d;
+
+    out property <color> primary: root.light ? #653dc8 : #ad91ff;
+    out property <color> primary-hover: root.light ? #5530b1 : #bda7ff;
+    out property <color> on-primary: root.light ? #ffffff : #170e2f;
+    out property <color> check: root.light ? #6235c8 : #b59aff;
+    out property <color> icon: root.light ? #5427ad : #c3adff;
+    out property <color> warn: root.light ? #8a4b00 : #f0bd76;
+    out property <color> good: root.light ? #1c6b3a : #8fd6a8;
+    out property <color> link: root.light ? #5427ad : #e0d7ff;
+
+    // Cells: the main share, the second one, and places where nothing is
+    out property <color> cell: root.light ? #7446da : #a98bff;
+    out property <color> cell-pale: root.light ? #c6b3f6 : #e0d7ff;
+    out property <color> cell-off: root.light ? #1e1e2218 : #f5f5f817;
+    out property <color> cell-found: root.light ? #1e1e223d : #f5f5f833;
+    out property <color> cell-found-chosen: root.light ? #1e1e2278 : #f5f5f878;
+
+    // The mark
+    out property <color> mark: root.light ? #5930b8 : #a583fe;
+    out property <color> crumbs: root.light ? #472397 : #d3c7ff;
+}

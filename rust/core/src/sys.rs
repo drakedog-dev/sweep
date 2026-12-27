@@ -132,6 +132,8 @@ per_system! {
     ) -> io::Result<Drawn> = crate::win::conpty::run, else Err(io::ErrorKind::Unsupported.into());
     /// Who is signed in at this screen, `PC\\Name`. Not the administrator whose password Sweep was started with.
     pub fn signed_in_user() -> Option<String> = crate::win::signed_in_user, else None;
+    /// The language Windows speaks to the user, as its number (0x0419 is Russian); 0 when unknown.
+    pub fn ui_language() -> u16 = crate::win::ui_language, else 0;
     /// Text in the old single-byte encoding of this Windows.
     pub fn ansi_text(bytes: &[u8]) -> String = crate::win::ansi_text, else String::from_utf8_lossy(bytes).into_owned();
     /// The file behind a list of shell items, the way shortcuts store their targets.

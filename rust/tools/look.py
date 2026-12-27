@@ -1,0 +1,192 @@
+"""Opens the real window on Windows, presses its buttons the way a person does and takes pictures of the screen.
+
+    python rust/tools/look.py PATH_TO_SWEEP_EXE FOLDER_FOR_PICTURES
+
+CI only. It sets a wallpaper, and with SWEEP_SYSTEM_TESTS=1 it also cleans the PC and puts everything back."""
+from __future__ import annotations
+
+import ctypes
+import os
+import subprocess
+import sys
+import time
+from ctypes import wintypes
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFilter, ImageGrab
+
+user32 = ctypes.windll.user32
+user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+failures: list[str] = []
+
+
+def check(what: str, ok: bool, more: str = "") -> None:
+    print(("ok    " if ok else "FAIL  ") + what + (f"  ({more})" if more else ""))
+    if not ok:
+        failures.append(what)
+
+
+def wallpaper(file: Path, size: tuple[int, int], shift: int) -> None:
+    w, h = size
+    img = Image.new("RGB", size, (14, 18, 40))
+    d = ImageDraw.Draw(img)
+    colours = [(196, 44, 150), (232, 96, 70), (40, 96, 230), (240, 176, 90), (16, 120, 130)]
+    for i in range(5):
+        x = (i * w // 5 + shift) % w
+        d.ellipse((x - w // 4, h // 2 - w // 5 + (i % 3) * h // 6, x + w // 4, h // 2 + w // 3), fill=colours[(i + shift // 100) % 5])
+    img.filter(ImageFilter.GaussianBlur(3)).save(file, quality=92)
+    assert user32.SystemParametersInfoW(20, 0, str(file), 3), "the wallpaper was not set"
+    time.sleep(2)
+
+
+def window_of(pid: int, seconds: float = 20) -> int:
+    found: list[int] = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd):
+            found.append(hwnd)
+        return True
+
+    end = time.time() + seconds
+    while time.time() < end and not found:
+        user32.EnumWindows(each, 0)
+        time.sleep(0.02)
+    return found[0] if found else 0
+
+
+def rect(hwnd: int) -> tuple[int, int, int, int]:
+    r = wintypes.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(r))
+    return r.left, r.top, r.right, r.bottom
+
+
+def shot(name: str) -> Image.Image:
+    img = ImageGrab.grab()
+    img.save(OUT / f"{name}.png")
+    return img
+
+
+def press(hwnd: int, x: int, y: int, wait: float = 0.6) -> None:
+    """`x` from the left edge (from the right one when negative), logical pixels."""
+    left, top, right, _ = rect(hwnd)
+    k = user32.GetDpiForWindow(hwnd) / 96
+    user32.SetCursorPos(int((right if x < 0 else left) + x * k), int(top + y * k))
+    time.sleep(0.12)
+    user32.mouse_event(2, 0, 0, 0, 0)
+    time.sleep(0.05)
+    user32.mouse_event(4, 0, 0, 0, 0)
+    time.sleep(wait)
+
+
+def memory(pid: int) -> float:
+    said = subprocess.run(["powershell", "-NoProfile", "-Command", f"(Get-Process -Id {pid}).WorkingSet64; (Get-Process -Id {pid}).CPU"],
+                          capture_output=True, text=True).stdout.replace(",", ".").split()
+    print(f"      memory {int(said[0]) / 1048576:.0f} MB, processor time {said[1]} s")
+    return int(said[0]) / 1048576
+
+
+def start(*args: str) -> tuple[subprocess.Popen, int]:
+    t = time.time()
+    p = subprocess.Popen([EXE, *args])
+    hwnd = window_of(p.pid)
+    check(f"the window opens {' '.join(args)}", bool(hwnd), f"{time.time() - t:.2f} s")
+    if not hwnd:
+        shot("no-window")
+        raise SystemExit(1)
+    user32.SetWindowPos(hwnd, -1, 180, 90, 0, 0, 0x41)       # above everything, so nothing covers it on the picture
+    user32.SetForegroundWindow(hwnd)
+    return p, hwnd
+
+
+def colour(img: Image.Image, hwnd: int) -> tuple[int, ...]:
+    """Average colour of the glass in the title bar."""
+    left, top, right, _ = rect(hwnd)
+    return img.crop((left + 200, top + 4, right - 260, top + 40)).resize((1, 1)).getpixel((0, 0))[:3]
+
+
+def main() -> None:
+    screen = ImageGrab.grab().size
+    print("screen", screen)
+    paper = OUT.resolve() / "wall.jpg"
+    wallpaper(paper, screen, 0)
+
+    p, hwnd = start("--demo")
+    left, top, right, bottom = rect(hwnd)
+    print("window", (right - left, bottom - top), "dpi", user32.GetDpiForWindow(hwnd))
+    time.sleep(4.5)
+    before = shot("demo-overview")
+    memory(p.pid)
+    user32.SetWindowPos(hwnd, -1, 640, 200, 0, 0, 0x41)
+    time.sleep(0.4)
+    moved = shot("demo-moved")
+    check("the glass follows the window", colour(before, hwnd) != colour(moved, hwnd))
+    t = time.process_time(), time.time()
+    for i in range(60):
+        user32.SetWindowPos(hwnd, -1, 640 - i * 6, 200 - i, 0, 0, 0x41)
+        time.sleep(0.01)
+    print(f"      60 steps of moving took {time.time() - t[1]:.2f} s")
+    memory(p.pid)
+    old = colour(shot("demo-back"), hwnd)
+    wallpaper(paper, screen, 500)
+    time.sleep(5)
+    check("the glass takes the new wallpaper", colour(shot("demo-new-wall"), hwnd) != old)
+    press(hwnd, -90, 136, 1.1)                               # Clean
+    shot("demo-cleaning")
+    time.sleep(3.5)
+    shot("demo-stored")
+    press(hwnd, 100, 124)                                    # Junk
+    shot("demo-junk")
+    press(hwnd, -161, 22, 1.5)                               # light glass
+    shot("demo-light")
+    press(hwnd, -69, 22, 1.2)                                # maximise
+    big = rect(hwnd)
+    shot("demo-maximised")
+    check("maximised", big[2] - big[0] >= screen[0] - 20, str(big))
+    press(hwnd, -23, 22, 1)
+    check("the cross closes it", p.poll() is not None)
+
+    p, hwnd = start()
+    for _ in range(90):
+        time.sleep(1)
+        log = Path(os.environ["ProgramData"]) / "Sweep Beta" / "log.txt"
+        if p.poll() is not None:
+            break
+        if colour_of_button(hwnd):
+            break
+    shot("real-overview")
+    memory(p.pid)
+    press(hwnd, 100, 124)
+    shot("real-junk")
+    press(hwnd, 100, 153)
+    shot("real-drives")
+    if os.environ.get("SWEEP_SYSTEM_TESTS") == "1":
+        press(hwnd, 100, 61)
+        press(hwnd, -90, 136, 0.8)
+        shot("real-cleaning")
+        time.sleep(25)
+        shot("real-stored")
+        press(hwnd, -300, 136, 25)                           # Put back
+        shot("real-returned")
+        print(log.read_text("utf-8")[-1500:] if log.exists() else "no log")
+    check("it is still alive", p.poll() is None)
+    p.kill()
+
+
+def colour_of_button(hwnd: int) -> bool:
+    """The violet button appears when the look through the PC is over."""
+    _, top, right, _ = rect(hwnd)
+    r, g, b = ImageGrab.grab().getpixel((right - 60, top + 122))[:3]
+    return b > 200 and b > g + 60 and r > 120
+
+
+if __name__ == "__main__":
+    EXE, OUT = sys.argv[1], Path(sys.argv[2])
+    OUT.mkdir(parents=True, exist_ok=True)
+    try:
+        main()
+    finally:
+        print("failed:", failures or "nothing")
+    sys.exit(1 if failures else 0)

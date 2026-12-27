@@ -18,7 +18,7 @@ concurrency:
 jobs:
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     defaults: { run: { shell: bash, working-directory: rust } }
     steps:
       - uses: actions/checkout@v7
@@ -31,10 +31,63 @@ jobs:
           cargo clippy -p sweep-core --all-targets --features wincheck -- -D warnings 2>&1 | tail -60 | tee -a "$RUNNER_TEMP/rust.txt"
       - name: Unit tests
         run: cargo test 2>&1 | tail -80 | tee -a "$RUNNER_TEMP/rust.txt"
+      - name: The window, style and tests
+        run: |
+          sudo apt-get install -y -q libfontconfig-dev > /dev/null
+          cargo clippy -p sweep-app --all-targets -- -D warnings 2>&1 | tail -60 | tee -a "$RUNNER_TEMP/rust.txt"
+          cargo test -p sweep-app 2>&1 | tail -40 | tee -a "$RUNNER_TEMP/rust.txt"
       - name: Report
         if: always()
         working-directory: .
         run: python3 tools/ci_report.py rust-linux ${{ job.status }} "$RUNNER_TEMP/rust.txt"
+
+  # The window on a real screen: it opens, follows the wallpaper, cleans and puts everything back. The program and the
+  # pictures go to refs/builds/window, one commit without a past that every run replaces:
+  #   git fetch origin +refs/builds/window:refs/builds/window
+  window:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults: { run: { shell: pwsh } }
+    env: { SWEEP_SYSTEM_TESTS: '1' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.12' }
+      - run: rustup toolchain install stable --profile minimal --component clippy; rustup default stable; rustc --version
+      - name: Build
+        working-directory: rust
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          cargo clippy --release -p sweep-app -- -D warnings 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\build.txt"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --release -p sweep-app 2>&1 | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\build.txt"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "sweep.exe: $([math]::Round((Get-Item target/release/sweep.exe).Length / 1MB, 2)) MB" | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\build.txt"
+      - name: Look at it
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = 'utf-8'
+          pip install -q pillow
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item rust/target/release/sweep.exe out/sweep.exe
+          $p = Start-Process -Wait -PassThru out/sweep.exe -ArgumentList '--shots', 'out/drawn'
+          "drawn pictures: exit code $($p.ExitCode)" | Tee-Object -FilePath "$env:RUNNER_TEMP\look.txt"
+          python rust/tools/look.py out/sweep.exe out/screen 2>&1 | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\look.txt"
+          exit $LASTEXITCODE
+      - name: Hand over
+        if: always()
+        shell: bash
+        run: |
+          [ -d out ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/index"
+          git add -f out
+          commit=$(git commit-tree "$(git write-tree)" -m "Window of $GITHUB_SHA")
+          git push -f origin "$commit:refs/builds/window"
+      - name: Report
+        if: always()
+        run: python tools/ci_report.py rust-window ${{ job.status }} "$env:RUNNER_TEMP\build.txt" "$env:RUNNER_TEMP\look.txt"
 
   windows:
     runs-on: windows-latest
