@@ -1,0 +1,57 @@
+release: success
+run: https://github.com/drakedog-dev/sweep/actions/runs/52135173264
+commit: b53c84d05925b11abf331abab3c09b7f1a23d7d6
+
+--- build.txt (last 21 of 21 lines)
+version 2.0.1, nothing to release: False
+- **Your work is never junk.** A folder with a project in it (Git, Visual Studio, VS Code and many others) is left alone everywhere: in Temp, on the drives and among the traces of removed programs. So are documents in Temp, and everything in Documents, on the Desktop, in Downloads, Pictures and OneDrive is never taken for a program's folder
+- Traces of removed programs: 2.0.0 could not read a path with letters other than English ones in some shortcuts. It took a shortcut to a folder of yours for a trace of a removed program and moved it to quarantine; the folder itself stayed where it was. To get such a shortcut back, open Quarantine, choose the cleaning by its date and press "Put the files back". Now only shortcuts to programs count, and only those in the Start menu and directly on the desktop
+- Temp: a folder stays when anything inside it changed today, however deep
+- Choose the drives: boxes on the Drives page say where forgotten files are looked for. A drive can be left out or added at any moment, also during a check, and Sweep remembers it. The Overview counts only the chosen ones
+- Registry: startup entries and App Paths are checked the way Windows reads them. A path with ".com" inside the name of a folder, or with spaces and without quotes, could be taken for a removed program. If 2.0.0 took away such an entry, the Quarantine page has the copy under Registry backups
+- Registry: 32-bit programs are checked too, and two new safe groups: compatibility marks and counters of shared libraries for files that no longer exist. The pane shows what was found with its folder
+- Files on drives: .dmp files are offered only when they really are crash dumps (databases use the same ending), .chk files only when a disk check made them, and unfinished downloads only after a week
+- While Windows makes a restore point, which takes up to a minute, the page says so instead of seeming to do nothing
+- When no file could be cleaned, the Overview tells why (files in use, no room for quarantine) instead of "Freed 0 B". A cleaning that was stopped leaves the rest in the list
+- Settings changed during a long task are kept
+
+### Download
+
+| File | Size | SHA-256 |
+|---|---|---|
+| [Sweep-Setup-2.0.1.exe](https://github.com/drakedog-dev/sweep/releases/download/v2.0.1/Sweep-Setup-2.0.1.exe) | 8.2 MB | `fdbeb5533788f93e42ec9feb17b4448eb5fd45e3530c94e192daf0008be61961` |
+
+Windows 10 and 11, 64-bit. Installer not signed yet. Check the file in PowerShell: `Get-FileHash .\Sweep-Setup-2.0.1.exe`
+
+Sweep tells about this update by itself when it starts. Full list of commits: [v2.0.0...v2.0.1](https://github.com/drakedog-dev/sweep/compare/v2.0.0...v2.0.1)
+
+--- installer.txt (last 29 of 29 lines)
+ok    it installs
+ok    it is in the Start menu
+ok    Windows lists it once  (['2.0.1'])
+ok    the installed program opens
+ok    the first start asks about the terms
+ok    an update closes it
+ok    and opens it again
+ok    it uninstalls
+ok    Sweep 1.0.31 is downloaded
+ok    Sweep 1.0.31 installs
+ok    Sweep 1.0.31 took the file to quarantine
+ok    the new version installs over it
+ok    the old window is closed
+ok    the files of Python and Qt are gone  (['LICENSE.txt', 'Sweep.exe', 'THIRD-PARTY.txt', 'unins000.dat', 'unins000.exe'])
+ok    Windows lists one Sweep, the new one  (['2.0.1'])
+ok    one shortcut in the Start menu  (['Sweep.lnk'])
+ok    the tasks of Guard and the weekly cleaning stay
+ok    it opens by itself  ([9024])
+ok    its window is there
+ok    no terms to accept again, junk is counted
+ok    the light theme is the white look
+ok    the file that 1.x cleaned goes back
+ok    the settings are kept  ([])
+ok    Guard looks without a window
+ok    it uninstalls
+ok    its tasks are gone
+ok    its folder is gone
+ok    quarantine and settings stay
+failed: nothing
