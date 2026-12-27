@@ -120,6 +120,7 @@ fn run(pc: Pc, page: Option<String>) -> Result<(), slint::PlatformError> {
     let ui = Main::new()?;
     let light = App::is_light(&pc.settings());
     ui.global::<Theme>().set_light(light);
+    ui.global::<Theme>().set_accent(lists::accent_of(&pc.settings()) as i32);
     let lang = state::language(&pc.settings().lang, sweep_core::sys::ui_language());
     pages::frame(Words(lang), &ui);
     let size = App::window_size(&pc.settings());

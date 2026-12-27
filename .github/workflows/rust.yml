@@ -64,6 +64,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "sweep.exe: $([math]::Round((Get-Item target/release/sweep.exe).Length / 1MB, 2)) MB" | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\build.txt"
       - name: Look at it
+        timeout-minutes: 25
         run: |
           [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = 'utf-8'
           pip install -q pillow
@@ -77,6 +78,7 @@ jobs:
           python rust/tools/look.py out/sweep.exe out/screen 2>&1 | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\look.txt"
           exit $LASTEXITCODE
       - name: Installer
+        timeout-minutes: 8
         run: |
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
           $version = (Select-String -Path rust/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
@@ -86,21 +88,23 @@ jobs:
           $setup = Get-Item "rust/target/installer/Sweep-Setup-$version.exe"
           Copy-Item $setup out/Sweep-Setup.exe
           $say = { param($ok, $what) "$(if ($ok) { 'ok    ' } else { 'FAIL  ' })$what"; if (-not $ok) { $script:bad = $true } }
+          # -Wait would also wait for the Sweep that the installer opens
+          $run = { param($file, [string[]]$with) $x = Start-Process -PassThru $file -ArgumentList $with; $null = $x.WaitForExit(120000) }
           $lines = @("installer: $([math]::Round($setup.Length / 1MB, 2)) MB")
           $folder = "$env:ProgramFiles\Sweep Beta"
-          Start-Process -Wait $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          & $run $setup.FullName @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
           $lines += & $say (Test-Path "$folder\Sweep.exe") 'it installs'
           $lines += & $say (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Sweep Beta.lnk") 'it is in the Start menu'
           $p = Start-Process -PassThru "$folder\Sweep.exe"; Start-Sleep 4
           $lines += & $say (-not $p.HasExited) 'the installed program opens'
           # an update over the open program
-          Start-Process -Wait $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/RELAUNCH=1'
+          & $run $setup.FullName @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/RELAUNCH=1')
           Start-Sleep 4
           $lines += & $say $p.HasExited 'an update closes it'
           $lines += & $say ([bool](Get-Process Sweep -ErrorAction Ignore)) 'and opens it again'
           Get-Process Sweep -ErrorAction Ignore | Stop-Process -Force; Start-Sleep 1
-          Start-Process -Wait "$folder\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES'
-          Start-Sleep 2
+          & $run "$folder\unins000.exe" @('/VERYSILENT', '/SUPPRESSMSGBOXES')
+          Start-Sleep 5
           $lines += & $say (-not (Test-Path "$folder\Sweep.exe")) 'it uninstalls'
           $lines | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\look.txt"
           if ($bad) { exit 1 }
