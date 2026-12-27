@@ -9,7 +9,7 @@ from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / "app" / "src" / "icons.rs"
 NAMES = """layout-grid trash-2 hard-drive database folder-x box circle-arrow-up download blocks power timer eye-off radar cog
-sliders-horizontal history settings refresh-cw check-check archive archive-restore cpu""".split()
+sliders-horizontal history settings refresh-cw check-check archive archive-restore cpu copy""".split()
 
 
 def number(x: float) -> str:

@@ -36,6 +36,8 @@ pub struct View {
     pub pane: Option<Pane>,
     pub facts: Vec<Pair>,
     pub remark: String,
+    /// The page as text, for the clipboard.
+    pub copy: String,
 }
 
 #[derive(Default)]
@@ -50,7 +52,7 @@ pub struct Pane {
 // Tones of a cell in the list, see `ui/page.slint`
 pub const DIM: i32 = 0;
 pub const PLAIN: i32 = 1;
-const WARN: i32 = 2;
+pub const WARN: i32 = 2;
 
 pub fn show(app: &App, ui: &Main) {
     menu(app, ui);
