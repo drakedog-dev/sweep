@@ -1,5 +1,7 @@
 [workspace]
-members = ["core", "cli"]
+members = ["core", "cli", "app"]
+# The window takes long to build and is built only when asked for: cargo build -p sweep-app
+default-members = ["core", "cli"]
 resolver = "3"
 
 [workspace.package]

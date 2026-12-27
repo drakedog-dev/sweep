@@ -1,0 +1,114 @@
+//! Pictures of the window without a screen: `sweep --shots FOLDER`. CI looks at them on Windows, where the real fonts are.
+
+use std::path::Path;
+use std::rc::Rc;
+
+use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+use slint::platform::{Platform, WindowAdapter, WindowEvent};
+use slint::{ComponentHandle, PhysicalSize, Rgb8Pixel};
+use sweep_core::Lang;
+use sweep_core::quarantine::Moved;
+
+use crate::glass::{Fit, Glass, Wall};
+use crate::pc::{Done, Pc};
+use crate::state::{self, App, Outcome, Tab};
+use crate::words::Words;
+use crate::{Main, Theme, pages, setup};
+
+struct Headless(Rc<MinimalSoftwareWindow>);
+
+impl Platform for Headless {
+    fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+        Ok(Rc::clone(&self.0) as _)
+    }
+}
+
+pub fn take(folder: &Path, wallpaper: Option<&Path>) -> Result<(), Box<dyn std::error::Error>> {
+    std::fs::create_dir_all(folder)?;
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Headless(Rc::clone(&window))))?;
+    let ui = Main::new()?;
+    let picture = wallpaper.map(image::open).transpose()?.map(|p| p.into_rgb8());
+    let screen = (1920, 1200);
+    let walls = [false, true].map(|light| Wall::new(picture.as_ref(), screen, Fit::Fill, [24, 40, 72], light));
+    ui.show()?;
+
+    let shot = |name: &str, (w, h): (u32, u32), scale: f32| -> Result<(), Box<dyn std::error::Error>> {
+        let size = PhysicalSize::new((w as f32 * scale) as u32, (h as f32 * scale) as u32);
+        window.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: scale });
+        window.set_size(size);
+        let glass = Glass::new(size.width as usize, size.height as usize, scale);
+        let at = ((screen.0 as i32 - size.width as i32) / 2, (screen.1 as i32 - size.height as i32) / 2);
+        ui.set_glass(slint::Image::from_rgb8(glass.draw(&walls[usize::from(ui.global::<Theme>().get_light())], at)));
+        slint::platform::update_timers_and_animations();
+        // The width of the field is known after the first pass, and the cells follow it
+        let mut pixels = vec![Rgb8Pixel::default(); (size.width * size.height) as usize];
+        for _ in 0..2 {
+            window.request_redraw();
+            window.draw_if_needed(|r| {
+                r.render(&mut pixels, size.width as usize);
+            });
+            slint::platform::update_timers_and_animations();
+        }
+        let raw: Vec<u8> = pixels.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
+        image::RgbImage::from_raw(size.width, size.height, raw)
+            .ok_or("size")?
+            .save(folder.join(format!("{name}.png")))?;
+        Ok(())
+    };
+
+    let full = (1160, 760);
+    for lang in [Lang::Ru, Lang::En] {
+        App::start(&ui, Pc::Demo { slow: false }, lang);
+        setup(&ui);
+        pages::frame(Words(lang), &ui);
+        let tag = if lang == Lang::Ru { "ru" } else { "en" };
+        let show = |tab: Tab, chosen: usize| {
+            state::with(|a| {
+                (a.tab, a.chosen) = (tab, chosen);
+                a.show();
+            });
+        };
+        show(Tab::Overview, 0);
+        shot(&format!("{tag}-start"), full, 1.0)?;
+        state::with(|a| a.look_now());
+        for (name, tab, chosen) in [("overview", Tab::Overview, 0), ("junk", Tab::Junk, 6), ("drives", Tab::Drives, 1)]
+        {
+            show(tab, chosen);
+            shot(&format!("{tag}-{name}"), full, 1.0)?;
+            shot(&format!("{tag}-{name}-small"), (900, 600), 1.0)?;
+        }
+        ui.global::<Theme>().set_light(true);
+        for (name, tab, chosen) in [("overview", Tab::Overview, 0), ("junk", Tab::Junk, 6)] {
+            show(tab, chosen);
+            shot(&format!("{tag}-{name}-light"), full, 1.0)?;
+        }
+        ui.global::<Theme>().set_light(false);
+        show(Tab::Overview, 0);
+        shot(&format!("{tag}-overview-150"), full, 1.5)?;
+        state::with(|a| {
+            a.act("clean");
+            a.still(0.45);
+        });
+        shot(&format!("{tag}-cleaning"), full, 1.0)?;
+        let done = Done {
+            session: "demo".into(),
+            moved: Moved { bytes: 8_300_000_000, items: 14_231, skipped: 3 },
+            ..Done::default()
+        };
+        state::with(|a| {
+            a.busy = None;
+            a.cleaned(Tab::Overview, &[], done);
+        });
+        shot(&format!("{tag}-stored"), full, 1.0)?;
+        state::with(|a| a.act("free"));
+        shot(&format!("{tag}-ask"), full, 1.0)?;
+        state::with(|a| {
+            a.answer(false);
+            a.outcome = Some((Tab::Overview, Outcome::Freed { bytes: 8_300_000_000 }));
+            a.show();
+        });
+        shot(&format!("{tag}-freed"), full, 1.0)?;
+    }
+    Ok(())
+}
