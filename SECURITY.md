@@ -4,7 +4,7 @@ Sweep runs with administrator rights and changes system settings, so security re
 
 ## Supported versions
 
-Only the [latest release](https://github.com/drakedog-dev/sweep/releases/latest) receives fixes. Sweep offers new versions by itself when it starts.
+Only the [latest release](https://github.com/drakedog-dev/sweep/releases/latest) receives fixes. Sweep tells about new versions by itself. Versions 1.x get no more fixes.
 
 ## Reporting a vulnerability
 
@@ -26,7 +26,8 @@ Out of scope: problems in Windows itself, in winget, or in third-party programs 
 
 ## How releases are protected
 
-- Releases are built only by GitHub Actions from this repository; nothing built on a personal computer is published.
+- Releases are built only by GitHub Actions from this repository; nothing built on a personal computer is published. Dependencies are pinned in `Cargo.lock`.
+- Sweep downloads its own updates from this repository only, and starts an installer only when its SHA-256 is the one published with the release.
 - The release page lists the SHA-256 of every installer.
 - Program updates are installed through winget, which checks each installer against the SHA-256 in the Microsoft catalogue before running it.
 - Code signing through SignPath Foundation is being set up; see [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).

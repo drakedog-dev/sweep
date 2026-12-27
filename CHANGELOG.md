@@ -1,6 +1,22 @@
 # Changelog
 
-All notable changes to Sweep. The newest version is at the top; the in-app update dialog and the GitHub release notes are built from this file.
+All notable changes to Sweep. The newest version is at the top; the release notes on GitHub and the ones inside Sweep are made from this file. Versions up to 1.0.31 were written in Python, their code is in the branch [`1.x`](https://github.com/drakedog-dev/sweep/tree/1.x).
+
+## 2.0.0
+Sweep is written anew in Rust, with a new look. It installs over 1.x and keeps your settings, quarantine, history and schedule.
+
+- One small program instead of a folder of Python and Qt files: the window is there at once, and the installer is several times smaller
+- New look, black or white. The menu is glass that shows the wallpaper of your desktop, larger letters are easy to read, and the window never opens larger than the screen
+- Overview: one number and a map of solid blocks, each of them the same amount of files. Point at a line to see its share, untick it to leave it out, and watch the files move to quarantine
+- Free the space of one cleaning at once, without waiting for 30 days and without emptying the whole quarantine
+- Search over every page with Ctrl+K. Arrows, the space bar, Enter, F5 and Ctrl+F work on every page
+- Pages that belong together share one section with tabs: programs and built-in apps, startup programs and the speed of the start, files and registry backups in quarantine
+- Leftovers: traces of programs that were removed long ago, not only of those Sweep removes itself
+- Uninstall several programs in a row, then clear what all of them left behind in one step
+- Updates and installs stand in a queue with the real progress in megabytes. You can go on using Sweep meanwhile, and stop after the current program
+- Guard shows its last 14 days, and what Windows has brought back stands on the Overview too
+- The language is chosen at the first start, and the language and the look can be changed at any time without a restart
+- Left out: the tray icon and the health score. Guard, the weekly cleaning and update checks work without a window in the tray
 
 ## 1.0.31
 - History: the Quarantine page is now History. It lists what Sweep did and when (clean-ups, registry fixes, programs updated, installed or removed, privacy, startup and service switches) and, while the copies exist, puts files or registry entries back with one button. The list is kept on your PC only and can be cleared; the quarantine itself is below it, as before

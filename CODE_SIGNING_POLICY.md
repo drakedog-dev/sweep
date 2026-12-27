@@ -4,10 +4,10 @@ Windows releases of Sweep (`Sweep.exe` and `Sweep-Setup-x.y.z.exe`) are being pr
 
 ## How releases are built and signed
 
-- Every release is built from the source code in this repository by GitHub Actions on GitHub-hosted runners (`.github/workflows/release.yml`): PyInstaller produces `Sweep.exe`, Inno Setup produces the installer.
+- Every release is built from the source code in this repository by GitHub Actions on GitHub-hosted runners (`.github/workflows/release.yml`): the Rust compiler produces `Sweep.exe`, Inno Setup produces the installer.
 - Only these CI-built files are submitted to SignPath. Nothing built on a personal computer is ever signed.
 - Each signing request is approved manually by an approver listed below.
-- Only Sweep's own executables are signed. Third-party libraries (Python, Qt and others) are shipped as they are.
+- Only Sweep's own executables are signed. There are no other executables or libraries in the installer.
 
 ## Team roles
 
@@ -20,7 +20,7 @@ Multi-factor authentication is enabled for all team members on GitHub and SignPa
 
 ## Privacy policy
 
-This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Sweep collects no personal data and no telemetry. The connections it makes (GitHub for Sweep updates, and the Microsoft winget catalogue and vendor download sites when you check or install program updates) are listed in [PRIVACY.md](PRIVACY.md).
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Sweep collects no personal data and no telemetry. The connections it makes (GitHub for new versions of Sweep, the winget catalogue of Microsoft and the makers' download sites when you check, update or install programs) are listed in [PRIVACY.md](PRIVACY.md).
 
 ## System changes
 

@@ -1,4 +1,4 @@
-//! Pictures of the window without a screen: `sweep --shots FOLDER`. CI looks at them on Windows, where the real fonts are.
+//! Pictures of the window without a screen: `sweep --shots FOLDER [--wall PICTURE] [--size 2] [--only NAME,NAME]`. CI looks at them on Windows, where the real fonts are.
 
 use std::path::Path;
 use std::rc::Rc;
@@ -23,17 +23,27 @@ impl Platform for Headless {
     }
 }
 
-pub fn take(folder: &Path, wallpaper: Option<&Path>) -> Result<(), Box<dyn std::error::Error>> {
+/// `size` makes every picture that many times larger, `only` leaves out those whose names do not begin with it.
+pub fn take(
+    folder: &Path,
+    wallpaper: Option<&Path>,
+    size: f32,
+    only: &[String],
+) -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(folder)?;
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(Headless(Rc::clone(&window))))?;
     let ui = Main::new()?;
     let picture = wallpaper.map(image::open).transpose()?.map(|p| p.into_rgb8());
-    let screen = (1920, 1200);
+    let screen = ((1920.0 * size) as u32, (1200.0 * size) as u32);
     let walls = [false, true].map(|light| Wall::new(picture.as_ref(), screen, Fit::Fill, [24, 40, 72], light));
     ui.show()?;
 
     let shot = |name: &str, (w, h): (u32, u32), scale: f32| -> Result<(), Box<dyn std::error::Error>> {
+        if !only.is_empty() && !only.iter().any(|o| name.starts_with(o.as_str())) {
+            return Ok(());
+        }
+        let scale = scale * size;
         let size = PhysicalSize::new((w as f32 * scale) as u32, (h as f32 * scale) as u32);
         window.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: scale });
         window.set_size(size);

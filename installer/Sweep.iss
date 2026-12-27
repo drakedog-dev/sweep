@@ -54,6 +54,7 @@ Type: files; Name: "{group}\Uninstall {#AppName}.lnk"
 [Files]
 Source: "..\target\release\sweep.exe"; DestDir: "{app}"; DestName: "Sweep.exe"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "THIRD-PARTY.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\Sweep.exe"
