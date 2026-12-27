@@ -4,9 +4,9 @@ export global Theme {
     in property <string> text-font: "Segoe UI";
     in property <string> number-font: "Segoe UI";
 
-    out property <color> ink: root.light ? #171719 : #f6f6f7;
-    out property <color> sub: root.light ? #36363b : #d0d0d3;
-    out property <color> dim: root.light ? #52525a : #b3b3b8;
+    out property <color> ink: root.light ? #101012 : #ffffff;
+    out property <color> sub: root.light ? #2c2c31 : #e0e0e4;
+    out property <color> dim: root.light ? #46464d : #c4c4cb;
     // Lines, the window's own edge, and the edges of buttons
     out property <color> line: root.light ? #0a0a0e20 : #ffffff1c;
     out property <color> edge: root.light ? #0000003b : #ffffff33;
@@ -16,7 +16,6 @@ export global Theme {
     out property <color> chosen: root.light ? #08080b16 : #ffffff1b;
     out property <color> field: root.light ? #ffffffa3 : #ffffff17;
     out property <color> section: root.light ? #ffffff7a : #ffffff24;
-    out property <color> panel: root.light ? #ffffff94 : #07070994;
     out property <color> dialog: root.light ? #fafafa : #242426;
     out property <color> grip: root.light ? #17171b47 : #ececf04d;
 
@@ -28,6 +27,10 @@ export global Theme {
     out property <color> warn: root.light ? #8a4b00 : #f0bd76;
     out property <color> good: root.light ? #1c6b3a : #8fd6a8;
     out property <color> link: root.light ? #5427ad : #e0d7ff;
+
+    // Thin light letters look weaker than they are, so all text is a little bolder than usual
+    out property <int> weight: 450;
+    out property <duration> quick: 110ms;
 
     // Cells: the main share, the second one, and places where nothing is
     out property <color> cell: root.light ? #7446da : #a98bff;

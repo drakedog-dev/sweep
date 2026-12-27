@@ -1,6 +1,7 @@
 //! Sweep's window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod bench;
 mod glass;
 mod icons;
 mod lists;
@@ -43,6 +44,9 @@ fn main() -> ExitCode {
             }
         };
     }
+    if let Some(file) = value("--bench") {
+        return if bench::run(&file).is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
     let demo = args.iter().any(|a| a == "--demo");
     let pc = if demo { Ok(Pc::Demo { slow: true }) } else { Pc::this() };
     // Made-up figures must never stand in for the real ones
@@ -80,6 +84,7 @@ fn run(pc: Pc) -> Result<(), slint::PlatformError> {
     ui.global::<Theme>().set_light(light);
     let lang = state::language(&pc.settings().lang, sweep_core::sys::ui_language());
     pages::frame(Words(lang), &ui);
+    let measured = pc.clone();
     App::start(&ui, pc, lang);
     setup(&ui);
     wall::follow(&ui, light);
@@ -130,10 +135,7 @@ fn run(pc: Pc) -> Result<(), slint::PlatformError> {
             a.look();
         });
     });
-    let load = slint::Timer::default();
-    load.start(slint::TimerMode::Repeated, Duration::from_secs(2), || {
-        state::with(App::measure);
-    });
+    state::watch_load(measured);
     slint::run_event_loop_until_quit()
 }
 
@@ -161,6 +163,9 @@ fn setup(ui: &Main) {
     });
     page.on_pick(|n| {
         state::with(|a| a.pick(n as usize));
+    });
+    page.on_link(|n, _| {
+        state::with(|a| a.press_link(n as usize));
     });
     page.on_field_width(|w| state::later(move |a| a.field_width(w)));
     ui.global::<Nav>().on_go(|id| {

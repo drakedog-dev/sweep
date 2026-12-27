@@ -1,10 +1,10 @@
 //! Turns what the window knows into what each page shows.
 
-use slint::{ComponentHandle, Model, ModelRc};
+use slint::{ComponentHandle, Model};
 use sweep_core::drives::ROWS;
 use sweep_core::junk::CATEGORIES;
 
-use crate::state::{App, Busy, Outcome, TABS, Tab, list};
+use crate::state::{App, Busy, Outcome, TABS, Tab, list, sync};
 use crate::words::{Text, Words, cell_size};
 use crate::{Act, Cell, Column, Main, Mark, Nav, Page, Pair, Row, Run, Section, Tool, icons, lists};
 
@@ -53,6 +53,7 @@ pub struct Pane {
 pub const DIM: i32 = 0;
 pub const PLAIN: i32 = 1;
 pub const WARN: i32 = 2;
+pub const LINK: i32 = 3;
 
 pub fn show(app: &App, ui: &Main) {
     menu(app, ui);
@@ -64,13 +65,13 @@ pub fn show(app: &App, ui: &Main) {
     };
     let page = ui.global::<Page>();
     page.set_title(v.title.into());
-    page.set_tools(list(v.tools));
+    sync(&app.shown.tools, v.tools);
     page.set_number_tail(v.number_tail.into());
     page.set_say(v.say.into());
     page.set_say_more(v.say_more.into());
-    page.set_acts(list(v.acts));
-    page.set_marks(list(v.marks));
-    page.set_runs(list(v.runs));
+    sync(&app.shown.acts, v.acts);
+    sync(&app.shown.marks, v.marks);
+    sync(&app.shown.runs, v.runs);
     page.set_average(v.average);
     page.set_marks_room(matches!(app.tab, Tab::Overview | Tab::Privacy | Tab::Boot));
     // While the eraser is on this page, the number and the cells are its own
@@ -84,21 +85,21 @@ pub fn show(app: &App, ui: &Main) {
         page.set_eraser(false);
         page.set_number(v.number.into());
         page.set_cell_columns(v.columns_of_cells.max(1) as i32);
-        app.cells.set_vec(v.cells);
+        sync(&app.cells, v.cells);
     }
-    page.set_columns(list(v.columns));
+    sync(&app.shown.columns, v.columns);
     page.set_has_flips(v.flips);
-    page.set_rows(list(v.rows));
+    sync(&app.shown.rows, v.rows);
     page.set_chosen_row(v.chosen.map_or(-1, |n| n as i32));
     page.set_empty(v.empty.into());
     page.set_has_pane(v.pane.is_some());
     let pane = v.pane.unwrap_or_default();
     page.set_pane_title(pane.title.into());
     page.set_pane_text(pane.text.into());
-    page.set_pane_pairs(list(pane.pairs));
+    sync(&app.shown.pairs, pane.pairs);
     page.set_pane_note(pane.note.into());
-    page.set_pane_acts(list(pane.acts));
-    page.set_facts(list(v.facts));
+    sync(&app.shown.pane_acts, pane.acts);
+    sync(&app.shown.facts, v.facts);
     page.set_remark(v.remark.into());
 }
 
@@ -147,13 +148,16 @@ fn menu(app: &App, ui: &Main) {
         item("system", icons::CPU, "Система", "System", none()),
     ];
     let nav = ui.global::<Nav>();
-    nav.set_sections(list(sections));
-    nav.set_below(list(vec![
-        item("history", icons::HISTORY, "История", "History", none()),
-        item("quarantine", icons::ARCHIVE, "Карантин", "Quarantine", none()),
-        item("backups", icons::ARCHIVE_RESTORE, "Копии реестра", "Registry backups", none()),
-        item("settings", icons::SETTINGS, "Настройки", "Settings", none()),
-    ]));
+    sync(&app.shown.sections, sections);
+    sync(
+        &app.shown.below,
+        vec![
+            item("history", icons::HISTORY, "История", "History", none()),
+            item("quarantine", icons::ARCHIVE, "Карантин", "Quarantine", none()),
+            item("backups", icons::ARCHIVE_RESTORE, "Копии реестра", "Registry backups", none()),
+            item("settings", icons::SETTINGS, "Настройки", "Settings", none()),
+        ],
+    );
     let current = TABS.iter().find(|(tab, _)| *tab == app.tab).map_or("", |(_, name)| name);
     nav.set_current(current.into());
 }
@@ -188,6 +192,17 @@ pub fn act(id: &str, label: String, main: bool) -> Act {
 
 pub fn tool(id: &str, icon: &str, label: String, enabled: bool) -> Tool {
     Tool { id: id.into(), icon: icon.into(), text: label.into(), enabled }
+}
+
+/// Ticks everything, and once everything is ticked, nothing.
+fn select_all(app: &App, enabled: bool) -> Tool {
+    let w = app.words;
+    let label = if app.all_ticked() {
+        w.t("Снять всё", "Select none")
+    } else {
+        w.t("Выбрать всё", "Select all")
+    };
+    tool("all", icons::CHECK_CHECK, label, enabled)
 }
 
 /// The number, the words and the buttons: they depend on what is going on, not on the page.
@@ -397,17 +412,18 @@ fn overview(app: &App) -> View {
         .map(|(icon, name, note, (value, tone))| Row {
             tick: -1,
             flip: -1,
+            leads: true,
             icon: icon.into(),
             name: name.into(),
             cells: list(vec![cell(note, DIM), cell(value, tone)]),
             ..Row::default()
         })
         .collect();
-    v.facts = overview_facts(app).iter().collect();
+    v.facts = overview_facts(app);
     v
 }
 
-pub fn overview_facts(app: &App) -> ModelRc<Pair> {
+pub fn overview_facts(app: &App) -> Vec<Pair> {
     let w = app.words;
     let l = &app.load;
     let mut facts = Vec::new();
@@ -426,7 +442,7 @@ pub fn overview_facts(app: &App) -> ModelRc<Pair> {
             w.t("свободно ", "free ") + &w.size(d.volume.free),
         ));
     }
-    list(facts)
+    facts
 }
 
 fn junk(app: &App) -> View {
@@ -453,22 +469,21 @@ fn junk(app: &App) -> View {
         title: w.t("Мусор", "Junk"),
         tools: vec![
             tool("look", icons::REFRESH_CW, w.t("Проверить снова", "Check again"), app.busy.is_none()),
-            tool("all", icons::CHECK_CHECK, w.t("Выбрать всё", "Select all"), free),
+            select_all(app, free),
         ],
         cells,
         columns_of_cells: columns,
         columns: vec![
-            column(&w.t("Что", "What"), 210.0, false),
+            column(&w.t("Что", "What"), 232.0, false),
             column(&w.t("Пояснение", "About"), 0.0, false),
             column(&w.t("Файлов", "Files"), 70.0, true),
-            column(&w.t("Размер", "Size"), 78.0, true),
+            column(&w.t("Размер", "Size"), 84.0, true),
         ],
         chosen: Some(app.chosen),
         remark: w.t("Файлы 30 дней лежат в карантине", "Files stay in quarantine for 30 days"),
         ..View::default()
     };
-    v.facts =
-        vec![pair(String::new(), format!("{} {} {}", w.t("Выбрано", "Selected"), w.t("видов:", "kinds:"), count))];
+    v.facts = free_space(app);
     let more = format!("{count} {} {} {}", w.t("из", "of"), CATEGORIES.len(), w.t("видов мусора", "kinds of junk"));
     let what = if ticked == 0 && !is_looking(app) && !app.checked_at.is_empty() {
         w.t("чистить нечего", "nothing to clean")
@@ -519,7 +534,7 @@ fn short_note(id: &str) -> (Text, i32) {
         "temp" => (Text::new("из папок Temp, старше суток", "from Temp folders, older than a day"), DIM),
         "bin" => (Text::new("удаляется навсегда", "deleted for good"), WARN),
         "thumbs" => (Text::new("Windows создаст их заново", "Windows makes them again"), DIM),
-        "wu" => (Text::new("установщики уже применённых", "installers already applied"), DIM),
+        "wu" => (Text::new("обновления уже стоят", "installers already applied"), DIM),
         "dumps" => (Text::new("сведения о сбоях программ", "details of program crashes"), DIM),
         "logs" => (Text::new("старше 30 дней", "older than 30 days"), DIM),
         "cache" => (Text::new("сначала закройте браузеры", "close the browsers first"), DIM),
@@ -548,15 +563,15 @@ fn drives(app: &App) -> View {
         title: w.t("Диски", "Drives"),
         tools: vec![
             tool("look", icons::REFRESH_CW, w.t("Проверить снова", "Check again"), app.busy.is_none()),
-            tool("all", icons::CHECK_CHECK, w.t("Выбрать всё", "Select all"), free),
+            select_all(app, free),
         ],
         cells,
         columns_of_cells: columns,
         columns: vec![
             column(&w.t("Что", "What"), 0.0, false),
-            column(&w.t("Диск", "Drive"), 130.0, false),
+            column(&w.t("Диск", "Drive"), 136.0, false),
             column(&w.t("Файлов", "Files"), 70.0, true),
-            column(&w.t("Размер", "Size"), 78.0, true),
+            column(&w.t("Размер", "Size"), 84.0, true),
         ],
         chosen: Some(app.chosen),
         empty: if is_looking(app) {
@@ -567,11 +582,7 @@ fn drives(app: &App) -> View {
         remark: w.t("Файлы 30 дней лежат в карантине", "Files stay in quarantine for 30 days"),
         ..View::default()
     };
-    v.facts = app
-        .drives
-        .iter()
-        .map(|d| pair(format!("{}:", d.volume.letter), w.t("свободно ", "free ") + &w.size(d.volume.free)))
-        .collect();
+    v.facts = free_space(app);
     let ticked = app.drive_bytes(false);
     let what = if at.is_empty() && !is_looking(app) {
         w.t("мусора нет", "no junk")
@@ -616,6 +627,18 @@ fn drives(app: &App) -> View {
 }
 
 // ---- small things ----
+
+/// How much is free on every drive, for the line below.
+fn free_space(app: &App) -> Vec<Pair> {
+    let w = app.words;
+    let one = |d: &crate::state::Drive| {
+        pair(
+            format!("{} {}:", w.t("Диск", "Drive"), d.volume.letter),
+            w.t("свободно ", "free ") + &w.size(d.volume.free),
+        )
+    };
+    app.drives.iter().take(3).map(one).collect()
+}
 
 /// A size for the list; nothing is said to be clean, not "0 B".
 pub fn amount(w: Words, bytes: u64) -> (String, i32) {

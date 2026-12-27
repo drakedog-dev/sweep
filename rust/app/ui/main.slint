@@ -44,8 +44,8 @@ component Question inherits Rectangle {
         box := VerticalLayout {
             padding: 24px;
             spacing: 10px;
-            Text { text: Ask.title; color: Theme.ink; font-size: 18px; font-weight: 600; wrap: word-wrap; }
-            Text { text: Ask.text; color: Theme.sub; font-size: 14px; wrap: word-wrap; }
+            Text { text: Ask.title; color: Theme.ink; font-size: 19px; font-weight: 600; wrap: word-wrap; }
+            Text { text: Ask.text; color: Theme.sub; font-size: 15px; wrap: word-wrap; }
             Rectangle { height: 8px; }
             HorizontalLayout {
                 alignment: end;
@@ -79,7 +79,8 @@ export component Main inherits Window {
     min-height: 600px;
     background: Theme.light ? #eeeeee : #0d0d0f;
     default-font-family: Theme.text-font;
-    default-font-size: 13px;
+    default-font-size: 14px;
+    default-font-weight: Theme.weight;
 
     Image {
         width: 100%;
