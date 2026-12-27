@@ -9,7 +9,9 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::registry::Registry;
+use crate::host::StartType;
+use crate::pc::{Disk, Memory};
+use crate::registry::{Registry, Value};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BinInfo {
@@ -23,6 +25,9 @@ pub struct Volume {
     pub label: String,
     pub total: u64,
     pub free: u64,
+    /// Built in, not a USB stick or a card.
+    pub fixed: bool,
+    pub ntfs: bool,
 }
 
 impl Volume {
@@ -59,6 +64,10 @@ per_system! {
     pub fn process_paths() -> Vec<String> = crate::win::process::paths, else Vec::new();
     /// Name and folder of the user's apps from Microsoft Store.
     pub fn store_packages() -> Vec<(String, PathBuf)> = crate::win::packages::list, else Vec::new();
+    /// The user's apps from Microsoft Store: family name (`SpotifyAB.SpotifyMusic_zpdnekdrzrea0`) and title.
+    pub fn store_titles() -> Vec<(String, String)> = crate::win::packages::titles, else Vec::new();
+    /// Names of the apps of every user of this PC. Empty without administrator rights.
+    pub fn everyones_packages() -> Vec<String> = crate::win::packages::of_everyone, else Vec::new();
     /// What the Recycle Bin holds: on one drive, or on all of them.
     pub fn recycle_bin(drive: Option<char>) -> BinInfo = crate::win::shell::recycle_bin, else BinInfo::default();
     /// Empty the Recycle Bin. Cannot be undone.
@@ -67,15 +76,44 @@ per_system! {
     pub fn volumes() -> Vec<Volume> = crate::win::disk::volumes, else Vec::new();
     /// Free space on the disk that holds this folder; `None` when unknown.
     pub fn free_space(folder: &Path) -> Option<u64> = crate::win::disk::free_space, else None;
+    pub fn memory() -> Memory = crate::win::hardware::memory, else Memory::default();
+    /// Make every program give back the memory it holds and does not use.
+    pub fn trim_memory() -> () = crate::win::process::trim_memory, else ();
+    /// Physical cores and logical processors.
+    pub fn processors() -> (u32, u32) = crate::win::hardware::processors, else (0, 0);
+    /// Idle and total processor time since the start.
+    pub fn processor_times() -> (u64, u64) = crate::win::hardware::processor_times, else (0, 0);
+    /// Bytes read and written by all disks.
+    pub fn disk_traffic() -> u64 = crate::win::hardware::disk_traffic, else 0;
+    pub fn disks() -> Vec<Disk> = crate::win::hardware::disks, else Vec::new();
+    /// Names of the graphics cards.
+    pub fn graphics() -> Vec<String> = crate::win::hardware::graphics, else Vec::new();
+    /// What the maker of the PC wrote into its firmware: SMBIOS structures.
+    pub fn firmware_tables() -> Vec<u8> = crate::win::hardware::firmware_tables, else Vec::new();
+    /// Events of a Windows log that match a query, as XML, newest first.
+    pub fn events(log: &str, query: &str, most: usize) -> Vec<String> = crate::win::events::read, else Vec::new();
+    /// Seconds since Windows started.
+    pub fn uptime() -> u64 = crate::win::hardware::uptime, else 0;
+    /// Show changed visual effects without signing out.
+    pub fn refresh_desktop() -> () = crate::win::shell::refresh_desktop, else ();
     /// Stop a service and wait for it. Returns whether it was running before.
     pub fn stop_service(name: &str) -> io::Result<bool> = crate::win::service::stop, else Ok(false);
     pub fn start_service(name: &str) -> io::Result<()> = crate::win::service::start, else Ok(());
+    /// How a service starts; `None` when there is no such service.
+    pub fn service_start_type(name: &str) -> Option<StartType> = crate::win::service::start_type, else None;
+    pub fn set_service_start_type(name: &str, to: StartType) -> io::Result<()>
+        = crate::win::service::set_start_type, else Err(io::ErrorKind::Unsupported.into());
+    /// Windows forgets the service; its files stay.
+    pub fn delete_service(name: &str) -> io::Result<()>
+        = crate::win::service::delete, else Err(io::ErrorKind::Unsupported.into());
     /// Run a command line in a hidden console window and hand over what it draws, see [`Drawn`].
     pub fn console(
         command: &str, size: (i16, i16), timeout: Duration, on_text: &mut (dyn FnMut(&str) + Send)
     ) -> io::Result<Drawn> = crate::win::conpty::run, else Err(io::ErrorKind::Unsupported.into());
     /// Who is signed in at this screen, `PC\\Name`. Not the administrator whose password Sweep was started with.
     pub fn signed_in_user() -> Option<String> = crate::win::signed_in_user, else None;
+    /// Text in the old single-byte encoding of this Windows.
+    pub fn ansi_text(bytes: &[u8]) -> String = crate::win::ansi_text, else String::from_utf8_lossy(bytes).into_owned();
     /// `%SystemRoot%\x` with the variables filled in.
     pub fn expand_vars(text: &str) -> String = crate::win::expand_vars, else text.to_string();
 }
@@ -231,7 +269,6 @@ pub fn create_admins_folder(folder: &Path) -> io::Result<()> {
 /// Files Windows will replace or delete at the next restart: an update or an installer finishing its work.
 /// Lower case, without the `\??\` prefix.
 pub fn pending_renames(reg: &impl Registry) -> HashSet<String> {
-    use crate::registry::Value;
     let key = r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager";
     let Some(Value::Multi(list)) = reg.value(key, "PendingFileRenameOperations") else { return HashSet::new() };
     list.iter()

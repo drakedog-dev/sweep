@@ -6,7 +6,7 @@ use windows_sys::Win32::UI::Shell::{
 };
 
 use super::wide;
-use crate::sys::BinInfo;
+use crate::sys::{BinInfo, run_hidden};
 
 fn root(drive: Option<char>) -> Option<Vec<u16>> {
     drive.map(|d| wide(format!("{d}:\\")))
@@ -33,4 +33,10 @@ pub fn empty_recycle_bin(drive: Option<char>) -> io::Result<()> {
     // SAFETY: as above; no window owns the call
     let hr = unsafe { SHEmptyRecycleBinW(null_mut(), root.as_ref().map_or(null(), |r| r.as_ptr()), quietly) };
     if hr < 0 { Err(io::Error::from_raw_os_error(hr)) } else { Ok(()) }
+}
+
+/// Explorer reads the visual effects again.
+pub fn refresh_desktop() {
+    // Not an official call, but the one every tool uses; without it the change comes with the next sign-in
+    let _ = run_hidden("rundll32.exe", &["user32.dll,UpdatePerUserSystemParameters", "1", "True"]);
 }
