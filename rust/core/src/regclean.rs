@@ -256,10 +256,10 @@ pub fn restore(ctx: &Ctx, session: &str, reg: &impl Registry) -> usize {
 
 fn restore_task(file: &Path) -> std::io::Result<()> {
     let xml = sys::decode_text(&fs::read(file)?);
-    let Some(name) = host::between(&xml, "URI").filter(|n| !n.is_empty()) else {
+    let Some(name) = host::between(&xml, "URI").map(host::unescaped).filter(|n| !n.is_empty()) else {
         return Err(std::io::Error::new(ErrorKind::InvalidData, "no task name in the file"));
     };
-    sys::run_hidden("schtasks.exe", &["/Create", "/TN", name, "/XML", &file.to_string_lossy(), "/F"])
+    sys::run_hidden("schtasks.exe", &["/Create", "/TN", &name, "/XML", &file.to_string_lossy(), "/F"])
 }
 
 /// How many separate entries were found, by category id. For the summary on the overview.

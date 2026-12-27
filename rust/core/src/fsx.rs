@@ -62,6 +62,22 @@ pub fn move_item(src: &Path, dst: &Path) -> io::Result<()> {
     }
 }
 
+/// Copy a file or a folder with everything in it. Either all of it is copied or nothing is left at `dst`.
+pub fn copy(src: &Path, dst: &Path) -> io::Result<()> {
+    let need = size(src);
+    if let Some(free) = dst.parent().and_then(crate::sys::free_space)
+        && free < need.saturating_add(KEEP_FREE)
+    {
+        return Err(io::Error::new(ErrorKind::StorageFull, "not enough room for a copy"));
+    }
+    if contains_link(src) {
+        return Err(io::Error::new(ErrorKind::Unsupported, "has links inside, not copied"));
+    }
+    copy_tree(src, dst).inspect_err(|_| {
+        let _ = remove(dst);
+    })
+}
+
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(suffix);

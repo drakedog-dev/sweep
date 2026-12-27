@@ -7,6 +7,7 @@ pub mod hardware;
 pub mod packages;
 pub mod process;
 pub mod registry;
+pub mod security;
 pub mod service;
 pub mod shell;
 

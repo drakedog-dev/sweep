@@ -37,6 +37,7 @@ pub mod startup;
 pub mod sys;
 pub mod text;
 pub mod tuning;
+pub mod uninstall;
 pub mod wild;
 pub mod winget;
 

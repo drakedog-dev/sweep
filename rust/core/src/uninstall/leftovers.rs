@@ -1,0 +1,611 @@
+//! What programs leave behind: folders, shortcuts, registry keys, startup entries, scheduled tasks and services.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+
+use super::names;
+use crate::host::{self, Host};
+use crate::programs::Program;
+use crate::regclean::{is_gone, program_of};
+use crate::registry::Registry;
+use crate::startup::shell_folder;
+use crate::{Ctx, fsx, shortcut, sys};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Folder,
+    Shortcut,
+    /// A registry key.
+    Key,
+    /// A startup entry: a value of a Run key, written `key\name`.
+    Startup,
+    Task,
+    Service,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct Leftover {
+    pub kind: Kind,
+    /// Surely the program's own. The rest only looks like it and is not ticked.
+    #[serde(rename = "exact", serialize_with = "exact")]
+    unsure: bool,
+    pub path: String,
+    pub bytes: u64,
+}
+
+fn exact<S: serde::Serializer>(unsure: &bool, to: S) -> Result<S::Ok, S::Error> {
+    to.serialize_bool(!unsure)
+}
+
+impl Leftover {
+    pub fn is_exact(&self) -> bool {
+        !self.unsure
+    }
+}
+
+#[derive(Default)]
+struct Pile(Vec<Leftover>);
+
+impl Pile {
+    fn add(&mut self, kind: Kind, path: impl Into<String>, exact: bool) {
+        let path = path.into();
+        if let Some(known) = self.0.iter_mut().find(|l| l.kind == kind && l.path.to_lowercase() == path.to_lowercase())
+        {
+            known.unsure &= !exact;
+            return;
+        }
+        let bytes = if matches!(kind, Kind::Folder | Kind::Shortcut) { fsx::size(Path::new(&path)) } else { 0 };
+        self.0.push(Leftover { kind, unsure: !exact, path, bytes });
+    }
+
+    /// In order, without folders that lie inside another folder of the list.
+    fn done(mut self) -> Vec<Leftover> {
+        let folders: Vec<(String, bool)> =
+            self.0.iter().filter(|l| l.kind == Kind::Folder).map(|l| (l.path.clone(), l.unsure)).collect();
+        self.0.retain(|l| {
+            let covers =
+                |(f, unsure): &(String, bool)| *f != l.path && *unsure == l.unsure && names::is_inside(&l.path, f);
+            !matches!(l.kind, Kind::Folder | Kind::Shortcut) || !folders.iter().any(covers)
+        });
+        self.0.sort_by_cached_key(|l| (l.kind, l.unsure, l.path.to_lowercase()));
+        self.0
+    }
+}
+
+const RUN_KEYS: [&str; 4] = [
+    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+    r"HKCU\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run",
+    r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run",
+    r"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run",
+];
+const SOFTWARE: [&str; 4] =
+    [r"HKCU\Software", r"HKCU\Software\WOW6432Node", r"HKLM\SOFTWARE", r"HKLM\SOFTWARE\WOW6432Node"];
+const SERVICES: &str = r"HKLM\SYSTEM\CurrentControlSet\Services";
+
+/// Start menu and desktop, of this user and of everyone.
+fn shortcut_places(reg: &impl Registry) -> Vec<PathBuf> {
+    [("HKCU", "Programs"), ("HKCU", "Desktop"), ("HKLM", "Common Programs"), ("HKLM", "Common Desktop")]
+        .into_iter()
+        .filter_map(|(root, name)| shell_folder(reg, root, name))
+        .collect()
+}
+
+fn shortcuts(reg: &impl Registry) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for place in shortcut_places(reg) {
+        fsx::walk(&place, &mut |path, md| {
+            if md.is_file() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) {
+                out.push(path.to_path_buf());
+            }
+            true
+        });
+    }
+    out
+}
+
+fn subfolders(folder: &Path) -> Vec<PathBuf> {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    entries.filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect()
+}
+
+fn text(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+/// Programs that a scheduled task starts.
+fn commands(xml: &str) -> Vec<String> {
+    let parts = xml.split("<Command>").skip(1).filter_map(|p| p.split_once("</Command>"));
+    parts.map(|(command, _)| sys::expand_vars(&host::unescaped(command.trim()))).collect()
+}
+
+/// Services that are programs, with the command that starts them; drivers are left alone.
+fn services(reg: &impl Registry) -> Vec<(String, String)> {
+    let one = |name: String| {
+        let key = format!(r"{SERVICES}\{name}");
+        let is_program = reg.value(&key, "Type").and_then(|v| v.number()).is_some_and(|t| t & 0x30 != 0);
+        let command = reg.value(&key, "ImagePath").filter(|_| is_program)?;
+        Some((name, sys::expand_vars(command.text()?)))
+    };
+    reg.subkeys(SERVICES).into_iter().filter_map(one).collect()
+}
+
+/// Everything `program` left behind, or would leave. `others` are the programs that stay on the PC: what may be theirs
+/// too is only offered, never ticked, and a folder that one of them lives in is not offered at all.
+pub fn of(ctx: &Ctx, reg: &impl Registry, host: &impl Host, program: &Program, others: &[Program]) -> Vec<Leftover> {
+    let env = &ctx.env;
+    let others: Vec<&Program> = others.iter().filter(|p| p.key != program.key).collect();
+    let taken: BTreeSet<String> = others.iter().flat_map(|p| names::of(p)).collect();
+    let is_home = |folder: &str| {
+        let lives = |p: &&&Program| !p.location.is_empty() && names::is_inside(&p.location, folder);
+        others.iter().find(lives).is_some()
+    };
+    let (own, publishers) = (names::of(program), names::publishers(program));
+    let mut location = program.location.trim_end_matches(['\\', '/']);
+    if !location.is_empty() && !names::may_be_own_folder(env, location) {
+        ctx.log(&format!("uninstall {}: {location} is not a folder of its own, left alone", program.name));
+        location = "";
+    }
+    let mut out = Pile::default();
+
+    if !location.is_empty() && Path::new(location).is_dir() && !is_home(location) {
+        out.add(Kind::Folder, location, true);
+    }
+    let mut folder = |path: &Path, name: &str, exact: bool| {
+        let path = text(path);
+        if names::may_be_own_folder(env, &path) && !is_home(&path) {
+            out.add(Kind::Folder, path, exact && !taken.contains(name));
+        }
+    };
+    for place in env.program_places() {
+        for path in subfolders(&place) {
+            let name = names::plain(names::last_part(&text(&path)));
+            if own.contains(&name) {
+                folder(&path, &name, true);
+            } else if publishers.contains(&name) {
+                // Publisher\Product: the publisher's folder itself stays
+                for product in subfolders(&path) {
+                    let name = names::plain(names::last_part(&text(&product)));
+                    if own.contains(&name) {
+                        folder(&product, &name, true);
+                    }
+                }
+            } else if own.iter().any(|n| n.chars().count() >= 5 && name.starts_with(n.as_str())) {
+                folder(&path, &name, false);
+            }
+        }
+    }
+
+    for base in SOFTWARE {
+        for name in reg.subkeys(base) {
+            let (key, name) = (format!(r"{base}\{name}"), names::plain(&name));
+            if own.contains(&name) {
+                out.add(Kind::Key, key, !taken.contains(&name));
+            } else if publishers.contains(&name) {
+                for product in reg.subkeys(&key) {
+                    let name = names::plain(&product);
+                    if own.contains(&name) {
+                        out.add(Kind::Key, format!(r"{key}\{product}"), !taken.contains(&name));
+                    }
+                }
+            }
+        }
+    }
+    if !program.key.is_empty() && reg.key_exists(&program.key) {
+        out.add(Kind::Key, &program.key, true); // the entry in "Installed apps" itself
+    }
+    for key in RUN_KEYS {
+        for (value, command) in reg.values(key) {
+            let named = own.contains(&names::plain(&value));
+            let points = command.text().is_some_and(|c| names::mentions(&sys::expand_vars(c), location));
+            if named || points {
+                out.add(Kind::Startup, format!(r"{key}\{value}"), points || !taken.contains(&names::plain(&value)));
+            }
+        }
+    }
+
+    // A name of three letters says too little about a shortcut or a task
+    let long: Vec<&String> = own.iter().filter(|n| n.chars().count() >= 4).collect();
+    for file in shortcuts(reg) {
+        let name = names::plain(&file.file_stem().unwrap_or_default().to_string_lossy());
+        let points = shortcut::read(&file).is_some_and(|t| names::is_inside(&t.program, location));
+        if points || long.contains(&&name) {
+            out.add(Kind::Shortcut, text(&file), points || !taken.contains(&name));
+        }
+    }
+    for path in shortcut_places(reg).iter().flat_map(|p| subfolders(p)) {
+        let name = names::plain(names::last_part(&text(&path)));
+        if long.contains(&&name) {
+            out.add(Kind::Folder, text(&path), !taken.contains(&name));
+        }
+    }
+    for path in host.tasks() {
+        let points = host.task(&path).is_some_and(|xml| commands(&xml).iter().any(|c| names::mentions(c, location)));
+        let name = names::plain(names::last_part(&path));
+        if points || (!is_windows_task(&path) && long.iter().any(|n| name.starts_with(n.as_str()))) {
+            out.add(Kind::Task, path, points);
+        }
+    }
+    for (name, command) in services(reg) {
+        if names::mentions(&command, location) {
+            out.add(Kind::Service, name, true);
+        }
+    }
+    out.done()
+}
+
+fn is_windows_task(path: &str) -> bool {
+    path.to_lowercase().starts_with(r"\microsoft\")
+}
+
+/// Traces of a program that is not on the PC any more.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Gone {
+    pub name: String,
+    pub items: Vec<Leftover>,
+}
+
+impl Gone {
+    pub fn bytes(&self) -> u64 {
+        self.items.iter().map(|l| l.bytes).sum()
+    }
+}
+
+/// Programs that are gone and what is left of them, by name. Everything starts from something that points at a file
+/// that surely does not exist: an entry in "Installed apps", a shortcut, a startup entry, a task, a service. Those are
+/// ticked. Folders called like the program are offered next to them, and ticked only when Windows still has the entry
+/// of the program: a folder with settings may also belong to a portable copy.
+pub fn of_gone(ctx: &Ctx, reg: &impl Registry, host: &impl Host, installed: &[Program]) -> Vec<Gone> {
+    of_gone_with(ctx, reg, host, installed, &is_gone)
+}
+
+fn of_gone_with(
+    ctx: &Ctx,
+    reg: &impl Registry,
+    host: &impl Host,
+    installed: &[Program],
+    gone: &dyn Fn(&str) -> bool,
+) -> Vec<Gone> {
+    let mut found: Vec<Trace> = Vec::new();
+    let mut note = |name: String, kind: Kind, path: String| {
+        let key = names::plain(&name);
+        if key.chars().count() < 2 {
+            return;
+        }
+        let at = found.iter().position(|t| t.key == key).unwrap_or_else(|| {
+            found.push(Trace { key, name, listed: None, items: Vec::new() });
+            found.len() - 1
+        });
+        found[at].items.push((kind, path));
+    };
+
+    let (dead, installed): (Vec<&Program>, Vec<&Program>) = installed.iter().partition(|p| is_dead(p, gone));
+    for p in &dead {
+        let name = names::of(p).into_iter().next().unwrap_or_else(|| p.name.clone());
+        note(name, Kind::Key, p.key.clone());
+    }
+    for file in shortcuts(reg) {
+        if let Some(target) = shortcut::read(&file).filter(|t| gone(&t.program)) {
+            note(product(ctx, &target.program), Kind::Shortcut, text(&file));
+        }
+    }
+    for key in RUN_KEYS {
+        for (value, command) in reg.values(key) {
+            let program = command.text().map(program_of).unwrap_or_default();
+            if gone(&program) {
+                note(product(ctx, &program), Kind::Startup, format!(r"{key}\{value}"));
+            }
+        }
+    }
+    for path in host.tasks().into_iter().filter(|t| !is_windows_task(t)) {
+        let programs: Vec<String> =
+            host.task(&path).map(|xml| commands(&xml).iter().map(|c| program_of(c)).collect()).unwrap_or_default();
+        if !programs.is_empty() && programs.iter().all(|p| gone(p)) {
+            note(product(ctx, &programs[0]), Kind::Task, path);
+        }
+    }
+    for (name, command) in services(reg) {
+        let program = program_of(&command);
+        if gone(&program) && !names::is_inside(&program, &ctx.env.windows.to_string_lossy()) {
+            note(product(ctx, &program), Kind::Service, name);
+        }
+    }
+    for t in &mut found {
+        t.listed = dead.iter().find(|p| names::of(p).contains(&t.key)).map(|p| (*p).clone());
+    }
+
+    let others: Vec<Program> = installed.into_iter().cloned().collect();
+    let taken: BTreeSet<String> = others.iter().flat_map(names::of).collect();
+    let mut out: Vec<Gone> = found
+        .into_iter()
+        .map(|t| {
+            let mut pile = Pile::default();
+            t.items.iter().for_each(|(kind, path)| pile.add(*kind, path.clone(), true));
+            // An update may have moved the program: its shortcut is dead, its folders are not
+            if !taken.contains(&t.key) {
+                let program = t.listed.clone().unwrap_or(Program { name: t.key.clone(), ..Program::default() });
+                for l in of(ctx, reg, host, &program, &others) {
+                    let sure = l.is_exact() && t.listed.is_some();
+                    pile.add(l.kind, l.path, sure);
+                }
+            }
+            Gone { name: t.listed.map_or(t.name, |p| p.name), items: pile.done() }
+        })
+        .collect();
+    out.sort_by_cached_key(|g| g.name.to_lowercase());
+    out
+}
+
+struct Trace {
+    key: String,
+    name: String,
+    listed: Option<Program>,
+    items: Vec<(Kind, String)>,
+}
+
+/// Windows lists it, but its folder, its uninstaller and its icon are gone.
+fn is_dead(p: &Program, gone: &dyn Fn(&str) -> bool) -> bool {
+    let uninstaller = program_of(&p.uninstall);
+    !p.msi && p.location.is_empty() && p.icon.is_empty() && gone(&uninstaller)
+}
+
+/// The product behind a path: `C:\Program Files\Foo\bin\foo.exe` is Foo, `C:\Games\Foo\foo.exe` too.
+fn product(ctx: &Ctx, path: &str) -> String {
+    let places = ctx.env.program_places();
+    let deepest = places.iter().map(|p| text(p)).filter(|p| names::is_inside(path, p)).max_by_key(String::len);
+    let rest = deepest.as_ref().map_or(path, |p| &path[p.len()..]);
+    let mut parts: Vec<&str> = rest.split(['\\', '/']).filter(|p| !p.is_empty()).collect();
+    let file = parts.pop().unwrap_or_default();
+    let parts: Vec<&str> = parts.into_iter().filter(|p| !names::is_shared(p) && !p.ends_with(':')).collect();
+    let folder = match (&deepest, parts.as_slice()) {
+        (_, []) => None,
+        // Publisher\Product, when the publisher's folder still holds something else
+        (Some(place), [publisher, product, ..]) if Path::new(place).join(publisher).is_dir() => Some(*product),
+        (Some(_), [first, ..]) => Some(*first),
+        (None, [.., last]) => Some(*last),
+    };
+    folder.map_or_else(|| file.rsplit_once('.').map_or(file, |(stem, _)| stem).to_string(), str::to_string)
+}
+
+/// The definition of a task with its name inside, so that it can be brought back.
+pub(super) fn with_name(xml: &str, path: &str) -> String {
+    if host::between(xml, "URI").is_some_and(|u| !u.is_empty()) {
+        return xml.to_string();
+    }
+    let uri = format!("<URI>{}</URI>", host::escaped(path));
+    if let Some(at) = xml.find("<RegistrationInfo>") {
+        let at = at + "<RegistrationInfo>".len();
+        return format!("{}{uri}{}", &xml[..at], &xml[at..]);
+    }
+    let info = format!("<RegistrationInfo>{uri}</RegistrationInfo>");
+    if xml.contains("<RegistrationInfo />") {
+        return xml.replacen("<RegistrationInfo />", &info, 1);
+    }
+    match xml.find("<Task").and_then(|at| xml[at..].find('>').map(|end| at + end + 1)) {
+        Some(at) => format!("{}{info}{}", &xml[..at], &xml[at..]),
+        None => xml.to_string(),
+    }
+}
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::*;
+    use crate::Env;
+    use crate::host::fake::FakeHost;
+    use crate::registry::{MemoryRegistry, Value};
+
+    pub fn value(s: &str) -> Value {
+        Value::Text(s.into())
+    }
+
+    /// A PC made of a folder, a registry in memory and tasks in memory.
+    pub struct Pc {
+        pub temp: tempfile::TempDir,
+        pub ctx: Ctx,
+        pub reg: MemoryRegistry,
+        pub host: FakeHost,
+    }
+
+    impl Pc {
+        pub fn new() -> Self {
+            let temp = tempfile::tempdir().unwrap();
+            let ctx = Ctx::at(Env::sandbox(temp.path()), temp.path().join("data")).unwrap();
+            let reg = MemoryRegistry::default();
+            for (root, name, folder) in [
+                ("HKCU", "Programs", "Menu"),
+                ("HKCU", "Desktop", "Desktop"),
+                ("HKLM", "Common Programs", "CommonMenu"),
+                ("HKLM", "Common Desktop", "CommonDesktop"),
+            ] {
+                let folder = temp.path().join(folder);
+                fs::create_dir(&folder).unwrap();
+                let key = format!(r"{root}\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders");
+                reg.set(&key, name, &Value::Expand(text(&folder))).unwrap();
+            }
+            Self { temp, ctx, reg, host: FakeHost::default() }
+        }
+
+        pub fn folder(&self, path: &str) -> String {
+            let folder = path.split('/').fold(self.temp.path().to_path_buf(), |p, part| p.join(part));
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join("file"), "12345").unwrap();
+            text(&folder)
+        }
+
+        pub fn service(&self, name: &str, kind: u32, command: &str) {
+            let key = format!(r"{SERVICES}\{name}");
+            self.reg.set(&key, "Type", &Value::Number(kind)).unwrap();
+            self.reg.set(&key, "ImagePath", &Value::Expand(command.into())).unwrap();
+        }
+
+        pub fn installed(&self, name: &str, publisher: &str, location: &str) -> Program {
+            let key = format!(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{name}");
+            self.reg.set(&key, "DisplayName", &value(name)).unwrap();
+            let (name, publisher, location) = (name.into(), publisher.into(), location.into());
+            Program { key, name, publisher, location, ..Program::default() }
+        }
+
+        fn short(&self, items: &[Leftover]) -> Vec<(Kind, bool, String)> {
+            let root = text(self.temp.path());
+            let short =
+                |l: &Leftover| l.path.replace(&root, "").replace(['\\', '/'], "|").trim_matches('|').to_string();
+            items.iter().map(|l| (l.kind, l.is_exact(), short(l))).collect()
+        }
+    }
+
+    fn task(command: &str) -> String {
+        format!("<Task><Actions><Exec><Command>{command}</Command></Exec></Actions></Task>")
+    }
+
+    #[test]
+    fn everything_a_program_left() {
+        let mut pc = Pc::new();
+        let home = pc.folder("Program Files/Foo Soft/Foo Player");
+        let foo = pc.installed("Foo Player 2.1 (x64)", "Foo Soft Ltd", &home);
+        pc.folder("Program Files/Foo Soft/Other");
+        pc.folder("Users/Test/AppData/Roaming/Foo Player");
+        pc.folder("Users/Test/AppData/Local/FooPlayer Updater");
+        pc.folder("Users/Test/AppData/Local/Foo Player Beta");
+        pc.folder("ProgramData/Unrelated");
+        pc.folder("Menu/Foo Player");
+        fs::write(pc.temp.path().join("Desktop").join("Foo Player.lnk"), "x").unwrap();
+        fs::write(pc.temp.path().join("Desktop").join("Food.lnk"), "x").unwrap();
+        let set = |key: &str, name: &str, v: &str| pc.reg.set(key, name, &value(v)).unwrap();
+        set(r"HKCU\Software\Foo Player\Settings", "a", "b");
+        set(r"HKLM\SOFTWARE\Foo\Foo Player", "a", "b");
+        set(r"HKLM\SOFTWARE\Foo\Other", "a", "b");
+        set(RUN_KEYS[0], "tray", &format!("\"{home}/tray.exe\" -x"));
+        set(RUN_KEYS[0], "other", "C:\\Foo Player 2\\x.exe");
+        pc.service("FooSvc", 0x10, &format!("\"{home}/svc.exe\""));
+        pc.service("FooDriver", 1, &format!("{home}/driver.sys"));
+        pc.host = pc.host.with_task(r"\Foo Player update", &task("C:\\x.exe"));
+        pc.host = pc.host.with_task(r"\Nightly", &task(&format!("&quot;{home}/up.exe&quot;")));
+        pc.host = pc.host.with_task(r"\Microsoft\Windows\Foo Player", &task("x.exe"));
+
+        let got = pc.short(&of(&pc.ctx, &pc.reg, &pc.host, &foo, &[]));
+        let s = |kind, exact, path: &str| (kind, exact, path.to_string());
+        assert_eq!(
+            got,
+            [
+                s(Kind::Folder, true, "Menu|Foo Player"),
+                s(Kind::Folder, true, "Program Files|Foo Soft|Foo Player"),
+                s(Kind::Folder, true, "Users|Test|AppData|Roaming|Foo Player"),
+                s(Kind::Folder, false, "Users|Test|AppData|Local|Foo Player Beta"),
+                s(Kind::Shortcut, true, "Desktop|Foo Player.lnk"),
+                s(Kind::Key, true, "HKCU|Software|Foo Player"),
+                s(Kind::Key, true, "HKLM|SOFTWARE|Foo|Foo Player"),
+                s(Kind::Key, true, &foo.key.replace('\\', "|")),
+                s(Kind::Startup, true, "HKCU|Software|Microsoft|Windows|CurrentVersion|Run|tray"),
+                s(Kind::Task, true, "Nightly"),
+                s(Kind::Task, false, "Foo Player update"),
+                s(Kind::Service, true, "FooSvc"),
+            ]
+        );
+    }
+
+    #[test]
+    fn what_another_program_uses_is_not_ticked() {
+        let pc = Pc::new();
+        let home = pc.folder("Program Files/Quill");
+        let beta = pc.folder("Program Files/Quill/beta");
+        pc.folder("Users/Test/AppData/Roaming/Quill");
+        pc.reg.set(r"HKCU\Software\Quill", "a", &value("b")).unwrap();
+        let quill = pc.installed("Quill", "", &home);
+        let other = pc.installed("Quill 2", "", &beta);
+        let got = pc.short(&of(&pc.ctx, &pc.reg, &pc.host, &quill, &[quill.clone(), other]));
+        let paths: Vec<(bool, &str)> = got.iter().map(|(_, exact, p)| (*exact, p.as_str())).collect();
+        assert_eq!(paths[0], (false, "Users|Test|AppData|Roaming|Quill"));
+        assert!(!paths.iter().any(|(_, p)| p.starts_with("Program Files")), "the other one lives there: {paths:?}");
+        assert!(paths.contains(&(false, r"HKCU|Software|Quill")));
+    }
+
+    #[test]
+    fn a_folder_of_everyone_is_not_the_programs() {
+        let pc = Pc::new();
+        let roaming = text(&pc.ctx.env.app_data);
+        pc.folder("Users/Test/AppData/Roaming/Else");
+        let program = pc.installed("Something", "", &roaming);
+        let got = of(&pc.ctx, &pc.reg, &pc.host, &program, &[]);
+        assert_eq!(got.len(), 1, "only its entry in Windows: {got:?}");
+    }
+
+    #[test]
+    fn programs_that_are_long_gone() {
+        let mut pc = Pc::new();
+        let root = text(pc.temp.path());
+        let gone = |p: &str| p.starts_with(&root) && !Path::new(p).exists();
+        pc.folder("Users/Test/AppData/Roaming/Old Game");
+        pc.folder("Users/Test/AppData/Roaming/Listed");
+        pc.folder("Program Files/Alive");
+        pc.service("OldSvc", 0x10, &format!("{root}/Program Files/Old Game/bin/svc.exe -k"));
+        pc.service("Driver", 1, &format!("{root}/Program Files/Old Game/driver.sys"));
+        pc.reg.set(RUN_KEYS[0], "game", &value(&format!("\"{root}/Program Files/Old Game/run.exe\""))).unwrap();
+        pc.reg.set(RUN_KEYS[0], "alive", &value(&format!("\"{root}/Program Files/Alive/moved.exe\""))).unwrap();
+        pc.host = pc.host.with_task(r"\Game", &task(&format!("{root}/Program Files/Old Game/up.exe")));
+        pc.host = pc.host.with_task(r"\Microsoft\X", &task(&format!("{root}/Program Files/Old Game/up.exe")));
+        let mut listed = pc.installed("Listed 1.0", "", "");
+        listed.uninstall = format!("{root}/Program Files/Listed/uninstall.exe /S");
+        let alive = pc.installed("Alive", "", &text(&pc.temp.path().join("Program Files").join("Alive")));
+
+        let got = of_gone_with(&pc.ctx, &pc.reg, &pc.host, &[listed.clone(), alive], &gone);
+        let brief: Vec<_> = got.iter().map(|g| (g.name.as_str(), pc.short(&g.items))).collect();
+        let run = "HKCU|Software|Microsoft|Windows|CurrentVersion|Run|";
+        let s = |kind, exact, path: &str| (kind, exact, path.to_string());
+        assert_eq!(
+            brief,
+            [
+                ("Alive", vec![s(Kind::Startup, true, &format!("{run}alive"))]),
+                (
+                    "Listed 1.0",
+                    vec![
+                        s(Kind::Folder, true, "Users|Test|AppData|Roaming|Listed"),
+                        s(Kind::Key, true, &listed.key.replace('\\', "|")),
+                    ]
+                ),
+                (
+                    "Old Game",
+                    vec![
+                        s(Kind::Folder, false, "Users|Test|AppData|Roaming|Old Game"),
+                        s(Kind::Startup, true, &format!("{run}game")),
+                        s(Kind::Task, true, "Game"),
+                        s(Kind::Service, true, "OldSvc"),
+                    ]
+                ),
+            ]
+        );
+        assert_eq!(got[1].bytes(), 5);
+    }
+
+    #[test]
+    fn products_behind_paths() {
+        let pc = Pc::new();
+        pc.folder("Program Files/Google/Update");
+        let root = text(pc.temp.path());
+        for (path, name) in [
+            ("Program Files/Foo/bin/foo.exe", "Foo"),
+            ("Program Files/Google/Chrome/Application/chrome.exe", "Chrome"),
+            ("Program Files/Vendor/Thing/x.exe", "Vendor"),
+            ("Users/Test/AppData/Local/Programs/Tool/x.exe", "Tool"),
+            ("Games/Quake/q.exe", "Quake"),
+        ] {
+            assert_eq!(product(&pc.ctx, &format!("{root}/{path}")), name, "{path}");
+        }
+        assert_eq!(product(&pc.ctx, r"D:\tool.exe"), "tool");
+    }
+
+    #[test]
+    fn a_task_knows_its_name() {
+        for xml in [
+            "<Task a='b'><Triggers/></Task>",
+            "<Task><RegistrationInfo><Author>x</Author></RegistrationInfo></Task>",
+            "<Task><RegistrationInfo /></Task>",
+        ] {
+            assert_eq!(host::between(&with_name(xml, r"\A & B"), "URI"), Some(r"\A &amp; B"), "{xml}");
+        }
+        let has = r"<Task><RegistrationInfo><URI>\Own</URI></RegistrationInfo></Task>";
+        assert_eq!(with_name(has, r"\Other"), has);
+    }
+}
