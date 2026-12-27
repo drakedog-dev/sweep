@@ -93,7 +93,6 @@ pub fn page(app: &App) -> View {
     let w = app.words;
     let idle = app.lists.idle();
     let mut v = View {
-        title: w.t("Страж", "Guard"),
         corner: w.t("Последние 14 дней", "The last 14 days"),
         columns: vec![
             column(&w.t("Под защитой", "Protected"), 0.0, false),

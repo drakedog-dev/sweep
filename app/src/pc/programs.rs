@@ -547,10 +547,15 @@ fn demo_updates() -> Vec<Update> {
         installed_name: title.into(),
         package: Package {
             publisher: String::new(),
-            notes: "Bug fixes and a faster start. "
-                .repeat(if title == "Telegram Desktop" { 18 } else { 1 })
-                .trim()
-                .into(),
+            notes: if title == "Telegram Desktop" {
+                "New: folders can be shared with a link, long voice messages can be turned into text, and a chat \
+                 keeps its place when you come back to it.\n\nFixed: a rare crash while a video is being sent, wrong \
+                 names in the list of downloads, sound that stopped after a call.\n\nSmaller things: the window opens \
+                 faster, and the program needs less memory with many chats."
+                    .into()
+            } else {
+                "Bug fixes and a faster start.".into()
+            },
             notes_url: format!("https://{host}/"),
             sha256: true,
             ..Package::default()

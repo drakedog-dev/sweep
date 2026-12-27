@@ -8,7 +8,7 @@ use sweep_core::uninstall::leftovers::Kind;
 use crate::Row;
 use crate::icons;
 use crate::lists::{refused, row, state, working_row};
-use crate::pages::{DIM, PLAIN, Pane, View, WARN, act, amount, cell, column, field, tool};
+use crate::pages::{DIM, PLAIN, Pane, View, WARN, act, amount, cell, column, field, tone, tool};
 use crate::pc::{Speed, Trace};
 use crate::state::{App, Wish, list};
 use crate::words::Words;
@@ -199,12 +199,11 @@ pub fn gone_page(app: &App) -> View {
     let mut shares = Vec::new();
     for on in [true, false] {
         for (n, g) in found.iter().enumerate().filter(|(n, _)| app.more.gone_ticks.get(*n) == Some(&on)) {
-            shares.push((bytes(g), if on { 1 } else { 5 } + i32::from(n == app.chosen)));
+            shares.push((bytes(g), tone(on, n == app.chosen)));
         }
     }
     let (cells, _, _) = field(&shares, columns, 2);
     let mut v = View {
-        title: w.t("Остатки программ", "Traces of programs"),
         number: count.to_string(),
         say: noun(
             w,
@@ -300,7 +299,6 @@ pub fn builtin_page(app: &App) -> View {
     let here = app.more.builtin.as_deref().unwrap_or_default();
     let ticked = app.more.builtin_ticks.iter().filter(|t| **t).count();
     let mut v = View {
-        title: w.t("Встроенные", "Built-in"),
         number: here.len().to_string(),
         say: noun(
             w,
@@ -373,7 +371,6 @@ pub fn builtin_page(app: &App) -> View {
 pub fn system_page(app: &App) -> View {
     let w = app.words;
     let mut v = View {
-        title: w.t("Система", "System"),
         columns: vec![column("", 230.0, false), column("", 0.0, false)],
         columns_of_cells: 1,
         ..View::default()
@@ -445,7 +442,6 @@ pub fn system_page(app: &App) -> View {
 pub fn speed_page(app: &App) -> View {
     let w = app.words;
     let mut v = View {
-        title: w.t("Скорость", "Speed"),
         columns: vec![column("", 0.0, false), column("", 130.0, true)],
         columns_of_cells: 40,
         flips: true,

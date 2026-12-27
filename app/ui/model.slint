@@ -1,0 +1,122 @@
+// What the page shows: structures and the one place where src/pages.rs puts them.
+
+// menu: opens the list `Page.menu` instead of doing something
+export struct Tool { id: string, icon: string, text: string, enabled: bool, menu: bool }
+// quiet: only words, for what is less important than the button next to it
+export struct Act { id: string, text: string, main: bool, quiet: bool, icon: string }
+// One of the pages that share a section of the menu
+export struct Tab { id: string, text: string, count: string, on: bool }
+// tone: 0 dim, 1 plain, 2 warning, 3 a link that can be pressed, 4 good
+export struct Cell { text: string, tone: int }
+// width 0 takes the room that is left; sort: 0 cannot, 1 can, 2 sorted from the top down, 3 from the bottom up
+export struct Column { title: string, width: length, right: bool, sort: int }
+// tick is a box and flip a switch at the end of the row: -1 none, 0 off, 1 on; tick 2 is a check mark without a box, 3 a
+// box that cannot be ticked. A head is the name of a group of rows
+// leads: the row opens another page; bin: a button that removes what the row stands for
+export struct Row { tick: int, flip: int, head: bool, busy: bool, leads: bool, bin: bool, icon: string, pictured: bool, picture: image, name: string, cells: [Cell] }
+export struct Pair { name: string, value: string }
+// kind: a small cell of that colour in front of the words, 0 none
+export struct Mark { text: string, note: string, at: float, kind: int }
+// A switch with an explanation in the pane
+export struct Toggle { title: string, text: string, on: bool, enabled: bool }
+// A group of cells with its name below: a step, a program in a queue, a day
+export struct Block { label: string, strong: bool, cells: [int] }
+
+// One start of Windows as a column of 50 cells: how many until the desktop, how many after it
+export struct Run { label: string, first: int, second: int, chosen: bool }
+
+// What the page shows. Every page is the same frame: tools, one big number with a field of cells, a list, a pane, a line below.
+export global Page {
+    // Set for a moment when another page is opened
+    in property <bool> fresh;
+    // Set by the window: a low one has lower rows
+    in-out property <length> row-height: 38px;
+    in-out property <length> gutter: 32px;
+    in property <[Tab]> tabs;
+    callback tab(string);
+    in property <string> title;
+    // A few quiet words next to the title
+    in property <string> stamp;
+    in property <[Tool]> tools;
+
+    in property <string> number;
+    in property <string> number-tail;
+    in property <string> say;
+    in property <string> say-more;
+    in property <[Act]> acts;
+
+    // 0 empty, 1 and 2 the two shares, 3 and 4 the same shares already in quarantine, 5 and 6 found but not chosen,
+    // 7 a place that is taken care of: a check mark
+    in property <[int]> cells;
+    in property <int> cell-columns: 26;
+    in property <[Mark]> marks;
+    // Room for the marks is kept also when there are none, so the list below does not jump
+    in property <bool> marks-room;
+    // The cell with a frame around it, and whether cells can be pressed
+    in property <int> framed: -1;
+    in property <bool> cells-press;
+    // Groups of cells instead of one field; all have the same number of columns and lines
+    in property <[Block]> blocks;
+    in property <int> block-columns: 1;
+    in property <int> block-lines: 1;
+    in property <bool> blocks-press;
+    // Columns instead of the field, and the average as a share of their height
+    in property <[Run]> runs;
+    in property <float> average;
+    in property <bool> eraser;
+    in property <float> eraser-x;
+    in property <float> eraser-y;
+    in property <string> eraser-shape;
+    in property <string> eraser-crumbs;
+
+    in property <[Column]> columns;
+    in property <[Row]> rows;
+    in property <int> chosen-row: -1;
+    // Rows have pictures of programs, which are a little wider than outlines
+    in property <bool> pictures;
+    in property <string> empty;
+
+    // Words at the right end of the line above, a field to search in, the list behind a tool
+    in property <string> corner;
+    in property <bool> has-search;
+    in property <string> search-hint;
+    in-out property <string> search;
+    in property <[Act]> menu;
+
+    in property <bool> has-pane;
+    in-out property <bool> pane-open: true;
+    in property <string> pane-title;
+    in property <string> pane-text;
+    in property <bool> pane-pictured;
+    in property <image> pane-picture;
+    in property <[Toggle]> pane-toggles;
+    in property <[Pair]> pane-pairs;
+    in property <string> pane-note;
+    in property <[Act]> pane-acts;
+    in property <bool> has-flips;
+    in property <bool> has-bins;
+
+    in property <[Pair]> facts;
+    in property <string> remark;
+
+    callback tool(string);
+    callback act(string);
+    callback tick(int);
+    callback flip(int);
+    callback pick(int);
+    callback link(int, int);
+    callback run(int);
+    // Raised to give the keyboard back to the page
+    in-out property <int> keys-back;
+    in-out property <int> search-now;
+    // "up", "down", "space", "enter", "refresh"
+    callback key(string);
+    callback bin(int);
+    callback cell(int);
+    callback block(int);
+    callback sort(int);
+    callback toggle(int);
+    callback searched(string);
+    callback search-enter();
+    callback field-width(length);
+}

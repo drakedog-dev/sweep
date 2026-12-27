@@ -8,9 +8,11 @@ mod installed;
 mod lists;
 mod market;
 mod more;
+mod overview;
 mod own;
 mod pages;
 mod pc;
+mod relief;
 mod shots;
 mod state;
 mod wall;
@@ -32,7 +34,10 @@ use slint::ComponentHandle;
 use slint::winit_030::WinitWindowAccessor;
 use sweep_core::host::ThisPc;
 use sweep_core::{Ctx, automatic, guard, sys, tuning};
-use ui::{Act, Ask, Block, Cell, Column, Main, Mark, Nav, Page, Pair, Row, Run, Section, Theme, Toggle, Tool};
+use ui::{
+    Act, Ask, Block, Cell, Column, Fact, Finder, Main, Mark, Nav, Note, Overview, Page, Pair, Row, Run, Section, Share,
+    Tab, Theme, Toggle, Tool,
+};
 
 use crate::pc::Pc;
 use crate::state::App;
@@ -120,20 +125,29 @@ fn run(pc: Pc, page: Option<String>) -> Result<(), slint::PlatformError> {
     let ui = Main::new()?;
     let light = App::is_light(&pc.settings());
     ui.global::<Theme>().set_light(light);
-    ui.global::<Theme>().set_accent(lists::accent_of(&pc.settings()) as i32);
+    let folded = App::is_folded(&pc.settings());
+    ui.global::<Nav>().set_folded(folded);
     let lang = state::language(&pc.settings().lang, sweep_core::sys::ui_language());
     pages::frame(Words(lang), &ui);
     let size = App::window_size(&pc.settings());
     let measured = pc.clone();
     App::start(&ui, pc, lang);
     setup(&ui);
-    wall::follow(&ui, light);
+    wall::follow(&ui, light, folded);
 
     let weak = ui.as_weak();
     ui.on_theme(move || {
         if let (Some(ui), Some(light)) = (weak.upgrade(), state::with(App::switch_glass)) {
             wall::set_light(&ui, light);
             state::with(App::show);
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.global::<Nav>().on_fold(move || {
+        if let (Some(ui), Some(folded)) = (weak.upgrade(), state::with(App::fold)) {
+            ui.global::<Nav>().set_folded(folded);
+            wall::set_folded(&ui, folded);
         }
     });
 
@@ -158,11 +172,10 @@ fn run(pc: Pc, page: Option<String>) -> Result<(), slint::PlatformError> {
         slint::CloseRequestResponse::KeepWindowShown
     });
 
-    if let Some((w, h, maximised)) = size {
-        let (w, h) = (w.clamp(900, 7680), h.clamp(600, 4320));
-        ui.window().set_size(slint::LogicalSize::new(w as f32, h as f32));
-        ui.window().set_maximized(maximised);
-    }
+    let (w, h, maximised) = size.unwrap_or((1220, 800, false));
+    let (w, h) = place(w as f32, h as f32, win::work_area(), |at| ui.window().set_position(at));
+    ui.window().set_size(slint::LogicalSize::new(w, h));
+    ui.window().set_maximized(maximised);
     ui.show()?;
     let weak = ui.as_weak();
     slint::Timer::single_shot(Duration::ZERO, move || {
@@ -197,12 +210,19 @@ fn run(pc: Pc, page: Option<String>) -> Result<(), slint::PlatformError> {
     slint::run_event_loop_until_quit()
 }
 
-/// Fonts, and what every press leads to.
+/// The size in which the window opens: as it was, but never larger than the screen, and in the middle of it. A laptop with
+/// a scale of 150 % has room for 1280 x 672 only.
+fn place(w: f32, h: f32, screen: Option<([f32; 4], f32)>, to: impl FnOnce(slint::PhysicalPosition)) -> (f32, f32) {
+    let Some(([left, top, width, height], scale)) = screen else { return (w.max(900.0), h.max(540.0)) };
+    let fit = |size: f32, room: f32, least: f32| size.min(room / scale - 16.0).max(least);
+    let (w, h) = (fit(w, width, 900.0), fit(h, height, 540.0));
+    let middle = |from: f32, room: f32, size: f32| (from + ((room - size * scale) / 2.0).max(0.0)) as i32;
+    to(slint::PhysicalPosition::new(middle(left, width, w), middle(top, height, h)));
+    (w, h)
+}
+
+/// What every press leads to.
 fn setup(ui: &Main) {
-    let theme = ui.global::<Theme>();
-    let (text, number) = win::fonts();
-    theme.set_text_font(text.into());
-    theme.set_number_font(number.into());
     let page = ui.global::<Page>();
     page.on_tool(|id| {
         state::with(|a| a.act(&id));
@@ -254,6 +274,70 @@ fn setup(ui: &Main) {
         state::with(App::search_enter);
     });
     page.on_field_width(|w| state::later(move |a| a.field_width(w)));
+    page.on_tab(|id| {
+        state::with(|a| a.go(&id));
+    });
+    let view = ui.global::<Overview>();
+    // Told while the window is being laid out, when the state may be in use
+    view.on_map_size(|| {
+        if state::with(App::map_room).is_none() {
+            state::later(App::map_room);
+        }
+    });
+    view.on_map_move(|x, y| {
+        state::with(|a| {
+            let share = a.map_under(x, y);
+            a.map_point(share, true);
+        });
+    });
+    view.on_map_leave(|| {
+        state::with(|a| a.map_unpoint(None));
+    });
+    view.on_unpoint(|n| {
+        state::with(|a| a.map_unpoint(Some(n)));
+    });
+    view.on_map_press(|x, y| {
+        state::with(|a| {
+            let share = a.map_under(x, y);
+            if share >= 0 {
+                a.open_share(share as usize);
+            }
+        });
+    });
+    view.on_point(|n| {
+        state::with(|a| a.map_point(n, false));
+    });
+    view.on_tick(|n| {
+        state::with(|a| a.tick_share(n as usize));
+    });
+    view.on_open(|n| {
+        state::with(|a| a.open_share(n as usize));
+    });
+    view.on_every(|| {
+        state::with(App::every_share);
+    });
+    view.on_note(|id| {
+        state::with(|a| a.go(&id));
+    });
+    view.on_view(|flat| {
+        state::with(|a| a.set_map(flat));
+    });
+    let finder = ui.global::<Finder>();
+    finder.on_open(|| {
+        state::with(App::find_open);
+    });
+    finder.on_close(|| {
+        state::with(App::find_close);
+    });
+    finder.on_edited(|text| {
+        state::with(|a| a.find(&text));
+    });
+    finder.on_go(|n| {
+        state::with(|a| a.find_go(n as usize));
+    });
+    finder.on_move(|by| {
+        state::with(|a| a.find_move(by));
+    });
     ui.global::<Nav>().on_go(|id| {
         state::with(|a| a.go(&id));
     });
@@ -263,4 +347,20 @@ fn setup(ui: &Main) {
     ui.global::<Ask>().on_answer(|yes| {
         state::with(|a| a.answer(yes));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::place;
+
+    #[test]
+    fn the_window_opens_inside_the_screen() {
+        let mut at = slint::PhysicalPosition::default();
+        let mut open = |w, h, screen| (place(w, h, screen, |p| at = p), (at.x, at.y));
+        assert_eq!(open(1220.0, 800.0, Some(([0.0, 0.0, 1920.0, 1032.0], 1.0))), ((1220.0, 800.0), (350, 116)));
+        // A laptop at 150 %, and one that is smaller than the smallest window
+        assert_eq!(open(1220.0, 800.0, Some(([0.0, 0.0, 1920.0, 1008.0], 1.5))).0, (1220.0, 656.0));
+        assert_eq!(open(1220.0, 800.0, Some(([0.0, 40.0, 1024.0, 560.0], 1.25))), ((900.0, 540.0), (0, 40)));
+        assert_eq!(open(100.0, 100.0, None).0, (900.0, 540.0));
+    }
 }

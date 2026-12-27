@@ -115,7 +115,7 @@ pub struct Speed {
 }
 
 /// Everything the overview says besides junk.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Overall {
     pub registry: Option<usize>,
     pub startup: Option<usize>,
@@ -123,6 +123,10 @@ pub struct Overall {
     pub privacy: Option<(usize, usize)>,
     /// Seconds: the last start and the usual one.
     pub boot: Option<(f64, f64)>,
+    /// Seconds of the last starts, the newest at the end.
+    pub boots: Vec<f64>,
+    /// `Windows 11 Pro`
+    pub windows: String,
 }
 
 /// What a cleaning did.
@@ -219,7 +223,14 @@ impl Pc {
     pub fn overall(&self) -> Overall {
         let Self::This(ctx) = self else {
             self.wait(300);
-            return Overall { registry: Some(28), startup: Some(7), privacy: Some((3, 17)), boot: Some((29.4, 48.0)) };
+            return Overall {
+                registry: Some(28),
+                startup: Some(7),
+                privacy: Some((3, 17)),
+                boot: Some((29.4, 48.0)),
+                boots: vec![49.0, 50.0, 54.0, 50.0, 59.0, 51.0, 55.0, 50.0, 52.0, 48.0, 31.0, 29.4],
+                windows: "Windows 11 Pro".into(),
+            };
         };
         let reg = sys::registry();
         let boots = boot::report();
@@ -231,6 +242,8 @@ impl Pc {
                 privacy::ITEMS.len(),
             )),
             boot: boots.last().zip(boots.average()),
+            boots: boots.boots.iter().take(12).rev().map(|b| b.total).collect(),
+            windows: sweep_core::pc::windows_name(&reg),
         }
     }
 

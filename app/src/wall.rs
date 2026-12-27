@@ -50,7 +50,8 @@ struct View {
     light: bool,
     wall: Arc<Wall>,
     desk: Option<Desk>,
-    glass: Option<(Glass, f32)>,
+    glass: Option<Glass>,
+    folded: bool,
     pictures: Pictures,
     /// Corner of the window on its screen, as last drawn.
     at: Option<(i32, i32)>,
@@ -61,9 +62,18 @@ thread_local! {
 }
 
 /// From now on the glass follows the window and the desktop.
-pub fn follow(ui: &Main, light: bool) {
+pub fn follow(ui: &Main, light: bool, folded: bool) {
     let wall = Arc::new(Wall::plain([26, 26, 30], light));
-    let view = View { ui: ui.as_weak(), light, wall, desk: None, glass: None, pictures: Pictures::default(), at: None };
+    let view = View {
+        ui: ui.as_weak(),
+        light,
+        wall,
+        desk: None,
+        glass: None,
+        folded,
+        pictures: Pictures::default(),
+        at: None,
+    };
     VIEW.with(|v| *v.borrow_mut() = Some(view));
     ui.window().on_winit_window_event(|window, event| {
         match event {
@@ -111,6 +121,16 @@ pub fn set_light(ui: &Main, light: bool) {
     });
 }
 
+/// The menu is folded or not: the page begins somewhere else.
+pub fn set_folded(ui: &Main, folded: bool) {
+    VIEW.with(|v| {
+        if let Some(v) = v.borrow_mut().as_mut() {
+            v.folded = folded;
+        }
+    });
+    ui.window().with_winit_window(|w| redraw(w, true));
+}
+
 /// Look whether the desktop has another picture now, or the window is on another screen. Asking Windows takes a while,
 /// sometimes a long one, so the window does not wait for it.
 pub fn check(window: &Window) {
@@ -145,6 +165,8 @@ pub fn check(window: &Window) {
                     crate::win::dress(w, light);
                     redraw(w, true);
                 });
+                // The map has its own colours for black and white
+                crate::state::with(crate::state::App::show);
             }
         });
     });
@@ -163,15 +185,15 @@ fn redraw(window: &Window, always: bool) {
     let picture = VIEW.with(|v| {
         let mut v = v.try_borrow_mut().ok()?;
         let v = v.as_mut()?;
-        if !v.glass.as_ref().is_some_and(|(g, s)| g.fits(w, h) && *s == scale) {
-            v.glass = Some((Glass::new(w, h, scale), scale));
+        if !v.glass.as_ref().is_some_and(|g| g.fits(w, h, scale, v.folded)) {
+            v.glass = Some(Glass::new(w, h, scale, v.folded));
             v.at = None;
         }
         if v.at == Some(at) && !always {
             return None;
         }
         v.at = Some(at);
-        let (glass, _) = v.glass.as_ref()?;
+        let glass = v.glass.as_ref()?;
         Some((v.ui.upgrade()?, glass.draw(&v.wall, at, &mut v.pictures)))
     });
     if let Some((ui, picture)) = picture {

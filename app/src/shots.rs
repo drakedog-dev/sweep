@@ -13,7 +13,7 @@ use crate::glass::{Fit, Glass, Pictures, Wall};
 use crate::pc::{Done, Pc};
 use crate::state::{self, App, Outcome, Tab};
 use crate::words::Words;
-use crate::{Main, Theme, pages, setup};
+use crate::{Main, Nav, Theme, pages, setup};
 
 pub struct Headless(pub Rc<MinimalSoftwareWindow>);
 
@@ -37,7 +37,8 @@ pub fn take(folder: &Path, wallpaper: Option<&Path>) -> Result<(), Box<dyn std::
         let size = PhysicalSize::new((w as f32 * scale) as u32, (h as f32 * scale) as u32);
         window.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: scale });
         window.set_size(size);
-        let glass = Glass::new(size.width as usize, size.height as usize, scale);
+        let folded = ui.global::<Nav>().get_folded();
+        let glass = Glass::new(size.width as usize, size.height as usize, scale, folded);
         let at = ((screen.0 as i32 - size.width as i32) / 2, (screen.1 as i32 - size.height as i32) / 2);
         ui.set_glass(slint::Image::from_rgb8(glass.draw(
             &walls[usize::from(ui.global::<Theme>().get_light())],
@@ -47,8 +48,8 @@ pub fn take(folder: &Path, wallpaper: Option<&Path>) -> Result<(), Box<dyn std::
         slint::platform::update_timers_and_animations();
         // The width of the field is known after the first pass, and the cells follow it
         let mut pixels = vec![Rgb8Pixel::default(); (size.width * size.height) as usize];
-        for n in 0..3 {
-            if n == 2 {
+        for n in 0..4 {
+            if n == 3 {
                 std::thread::sleep(std::time::Duration::from_millis(230)); // until every cell has its colour
                 slint::platform::update_timers_and_animations();
             }
@@ -65,7 +66,7 @@ pub fn take(folder: &Path, wallpaper: Option<&Path>) -> Result<(), Box<dyn std::
         Ok(())
     };
 
-    let full = (1160, 760);
+    let full = (1220, 800);
     for lang in [Lang::Ru, Lang::En] {
         App::start(&ui, Pc::Demo { slow: false }, lang);
         setup(&ui);
@@ -121,16 +122,23 @@ pub fn take(folder: &Path, wallpaper: Option<&Path>) -> Result<(), Box<dyn std::
             shot(&format!("{tag}-{name}"), full, 1.0)?;
             shot(&format!("{tag}-{name}-small"), (900, 600), 1.0)?;
         }
-        for (n, name) in ["cyan", "green", "amber", "rose"].into_iter().enumerate() {
-            state::with(|a| a.set_accent(n + 1));
-            show(Tab::Overview, 0);
-            shot(&format!("{tag}-{name}"), full, 1.0)?;
-            ui.global::<Theme>().set_light(true);
-            show(Tab::Settings, 2);
-            shot(&format!("{tag}-{name}-light"), full, 1.0)?;
-            ui.global::<Theme>().set_light(false);
-        }
-        state::with(|a| a.set_accent(0));
+        ui.global::<Nav>().set_folded(true);
+        show(Tab::Overview, 0);
+        shot(&format!("{tag}-folded"), full, 1.0)?;
+        ui.global::<Nav>().set_folded(false);
+        state::with(|a| a.map_point(1, false));
+        shot(&format!("{tag}-pointed"), full, 1.0)?;
+        state::with(|a| {
+            a.map_point(-1, false);
+            a.set_map(true);
+        });
+        shot(&format!("{tag}-grid"), full, 1.0)?;
+        state::with(|a| {
+            a.set_map(false);
+            a.find_open();
+        });
+        shot(&format!("{tag}-find"), full, 1.0)?;
+        state::with(App::find_close);
         show(Tab::Settings, 0);
         state::with(crate::own::show_one);
         shot(&format!("{tag}-new-version"), full, 1.0)?;
@@ -144,6 +152,7 @@ pub fn take(folder: &Path, wallpaper: Option<&Path>) -> Result<(), Box<dyn std::
         ui.global::<Theme>().set_light(false);
         show(Tab::Overview, 0);
         shot(&format!("{tag}-overview-150"), full, 1.5)?;
+        shot(&format!("{tag}-overview-low"), (900, 540), 1.0)?;
         state::with(|a| {
             a.act("clean");
             a.still(0.45);
