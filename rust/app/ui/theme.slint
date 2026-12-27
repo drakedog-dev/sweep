@@ -1,6 +1,8 @@
 // Colours, fonts and the shapes that never change, for the dark and the light glass. The values are the designer's.
 export global Theme {
     in property <bool> light;
+    // Violet, cyan, green, amber or rose: the lists below keep this order
+    in property <int> accent;
     in property <string> text-font: "Segoe UI";
     in property <string> number-font: "Segoe UI";
 
@@ -19,28 +21,28 @@ export global Theme {
     out property <color> dialog: root.light ? #fafafa : #242426;
     out property <color> grip: root.light ? #17171b47 : #ececf04d;
 
-    out property <color> primary: root.light ? #653dc8 : #ad91ff;
-    out property <color> primary-hover: root.light ? #5530b1 : #bda7ff;
-    out property <color> on-primary: root.light ? #ffffff : #170e2f;
-    out property <color> check: root.light ? #6235c8 : #b59aff;
-    out property <color> icon: root.light ? #5427ad : #c3adff;
+    out property <color> primary: root.light ? [#653dc8, #006e77, #116b43, #984100, #ad2f63][root.accent] : [#ad91ff, #56dcdc, #81dba1, #ffa362, #fa96be][root.accent];
+    out property <color> primary-hover: root.light ? [#5530b1, #00636c, #0a5b39, #873900, #9b2355][root.accent] : [#bda7ff, #7de7e8, #9beab7, #ffb980, #ffacce][root.accent];
+    out property <color> on-primary: root.light ? [#ffffff, #ffffff, #ffffff, #ffffff, #ffffff][root.accent] : [#170e2f, #061a1e, #0a1a14, #211106, #250b19][root.accent];
+    out property <color> check: root.light ? [#6235c8, #006e77, #116b43, #984100, #ad2f63][root.accent] : [#b59aff, #88e8ee, #a3edb7, #ffbc7f, #ffb5d0][root.accent];
+    out property <color> icon: root.light ? [#5427ad, #005f69, #125f3f, #883900, #9f2156][root.accent] : [#c3adff, #86eeee, #9ceab8, #ffc28f, #ffb7d4][root.accent];
     out property <color> warn: root.light ? #8a4b00 : #f0bd76;
     out property <color> good: root.light ? #1c6b3a : #8fd6a8;
-    out property <color> link: root.light ? #5427ad : #e0d7ff;
+    out property <color> link: root.light ? [#5427ad, #005f69, #125f3f, #883900, #9f2156][root.accent] : [#e0d7ff, #adeff1, #b8f3cb, #ffce98, #ffcade][root.accent];
 
     // Thin light letters look weaker than they are, so all text is a little bolder than usual
     out property <int> weight: 450;
     out property <duration> quick: 110ms;
 
     // Cells: the main share, the second one, and places where nothing is
-    out property <color> cell: root.light ? #7446da : #a98bff;
-    out property <color> cell-pale: root.light ? #c6b3f6 : #e0d7ff;
-    out property <color> cell-middle: root.light ? #9c7ce8 : #c5b2ff;
+    out property <color> cell: root.light ? [#7446da, #00707b, #196e48, #a44b06, #af2b63][root.accent] : [#a98bff, #50d4d8, #74d497, #ff994d, #fb8fbb][root.accent];
+    out property <color> cell-pale: root.light ? [#c6b3f6, #a0cbd0, #a2ccb4, #e4ba8e, #e9b0c8][root.accent] : [#e0d7ff, #c2f3f4, #caf6d8, #ffdab2, #ffd7e6][root.accent];
+    out property <color> cell-middle: root.light ? [#9c7ce8, #509ea6, #5e9d7e, #c4824a, #cc6e96][root.accent] : [#c5b2ff, #89e4e6, #9fe5b8, #ffba80, #fdb3d0][root.accent];
     out property <color> cell-off: root.light ? #1e1e2218 : #f5f5f817;
     out property <color> cell-found: root.light ? #1e1e223d : #f5f5f833;
     out property <color> cell-found-chosen: root.light ? #1e1e2278 : #f5f5f878;
 
-    // The mark
+    // The mark is violet whatever the user chooses
     out property <color> mark: root.light ? #5930b8 : #a583fe;
     out property <color> crumbs: root.light ? #472397 : #d3c7ff;
 }

@@ -121,6 +121,16 @@ pub fn take(folder: &Path, wallpaper: Option<&Path>) -> Result<(), Box<dyn std::
             shot(&format!("{tag}-{name}"), full, 1.0)?;
             shot(&format!("{tag}-{name}-small"), (900, 600), 1.0)?;
         }
+        for (n, name) in ["cyan", "green", "amber", "rose"].into_iter().enumerate() {
+            state::with(|a| a.set_accent(n + 1));
+            show(Tab::Overview, 0);
+            shot(&format!("{tag}-{name}"), full, 1.0)?;
+            ui.global::<Theme>().set_light(true);
+            show(Tab::Settings, 2);
+            shot(&format!("{tag}-{name}-light"), full, 1.0)?;
+            ui.global::<Theme>().set_light(false);
+        }
+        state::with(|a| a.set_accent(0));
         show(Tab::Settings, 0);
         state::with(crate::own::show_one);
         shot(&format!("{tag}-new-version"), full, 1.0)?;

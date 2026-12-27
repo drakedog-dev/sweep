@@ -217,7 +217,10 @@ impl Pc {
                 logo.resize_exact(side, side, image::imageops::FilterType::Lanczos3).into_rgba8().into_raw()
             }
             Self::This(_) => sys::icon(file, SIDE)?,
-            Self::Demo { .. } => demo_picture(file, usize::from(SIDE)),
+            // Pictures for the README come from a folder; without it every program is a coloured square
+            Self::Demo { .. } => std::env::var_os("SWEEP_DEMO_ICONS")
+                .and_then(|folder| image::open(std::path::Path::new(&folder).join(format!("{file}.png"))).ok())
+                .map_or_else(|| demo_picture(file, usize::from(SIDE)), |i| i.into_rgba8().into_raw()),
         };
         let mut out = slint::SharedPixelBuffer::new(SIDE.into(), SIDE.into());
         out.make_mut_bytes().copy_from_slice(&points);
