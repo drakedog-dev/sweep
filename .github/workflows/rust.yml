@@ -28,7 +28,7 @@ jobs:
       - name: Lint
         run: |
           cargo clippy --all-targets -- -D warnings 2>&1 | tail -60 | tee -a "$RUNNER_TEMP/rust.txt"
-          cargo clippy -p sweep-core --features wincheck -- -D warnings 2>&1 | tail -60 | tee -a "$RUNNER_TEMP/rust.txt"
+          cargo clippy -p sweep-core --all-targets --features wincheck -- -D warnings 2>&1 | tail -60 | tee -a "$RUNNER_TEMP/rust.txt"
       - name: Unit tests
         run: cargo test 2>&1 | tail -80 | tee -a "$RUNNER_TEMP/rust.txt"
       - name: Report
@@ -58,6 +58,7 @@ jobs:
         working-directory: rust
         run: |
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          cargo build -p sweep-cli
           cargo test --no-fail-fast -- --nocapture --test-threads=1 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\tests.txt"
           exit $LASTEXITCODE
       - name: Comparison with Sweep 1.x

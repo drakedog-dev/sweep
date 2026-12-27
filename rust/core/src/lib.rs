@@ -17,12 +17,14 @@ pub mod fsx;
 pub mod history;
 pub mod job;
 pub mod junk;
+pub mod programs;
 pub mod quarantine;
 pub mod regclean;
 pub mod registry;
 pub mod sys;
 pub mod text;
 pub mod wild;
+pub mod winget;
 
 #[cfg(any(windows, feature = "wincheck"))]
 mod win;
