@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use serde_json::{Value, json};
 use sweep_core::host::ThisPc;
-use sweep_core::uninstall::leftovers;
+use sweep_core::uninstall::leftovers::{self, Traces};
 use sweep_core::winget::updates::Around;
 use sweep_core::winget::{self, Winget};
 use sweep_core::{
@@ -108,14 +108,16 @@ fn answer(ctx: &Ctx, args: &[&str]) -> Option<Value> {
             json!({ "programs": programs::installed(&reg), "store": programs::store_apps(sys::store_packages()), "seconds": took() })
         }
         ["leftovers"] => {
-            let (reg, host) = (sys::registry(), ThisPc::new(ctx));
-            let one = |p: &programs::Program| json!({ "key": p.key, "name": p.name, "items": leftovers::of(ctx, &reg, &host, p, &[]) });
+            let reg = sys::registry();
+            let traces = Traces::read(&reg, &ThisPc::new(ctx));
+            let one = |p: &programs::Program| json!({ "key": p.key, "name": p.name, "items": leftovers::of(ctx, &reg, &traces, p, &[]) });
             let rows: Vec<Value> = programs::installed(&reg).iter().map(one).collect();
             json!({ "rows": rows, "seconds": took() })
         }
         ["gone"] => {
             let reg = sys::registry();
-            json!({ "rows": leftovers::of_gone(ctx, &reg, &ThisPc::new(ctx), &programs::installed(&reg)), "seconds": took() })
+            let traces = Traces::read(&reg, &ThisPc::new(ctx));
+            json!({ "rows": leftovers::of_gone(ctx, &reg, &traces, &programs::installed(&reg)), "seconds": took() })
         }
         ["apps"] => json!({ "rows": apps::present(&sys::registry(), &ThisPc::new(ctx)), "seconds": took() }),
         ["privacy"] => {

@@ -142,7 +142,8 @@ pub fn restore(ctx: &Ctx, session: &str) -> io::Result<Restored> {
     let text = fs::read_to_string(&manifest)?;
     let mut out = Restored::default();
     let mut left = String::new();
-    for line in text.lines() {
+    let mut seen = std::collections::HashSet::new();
+    for line in text.lines().filter(|l| seen.insert(*l)) {
         let Some((copy, original)) = line.split_once('|') else { continue };
         let (copy, original) = (Path::new(copy), Path::new(original));
         if fs::symlink_metadata(copy).is_err() {

@@ -52,8 +52,11 @@ fn parse(data: &[u8]) -> Option<Target> {
         return None;
     }
     let mut at = 0x4C;
+    let mut items: &[u8] = &[];
     if flags & HAS_ID_LIST != 0 {
-        at += 2 + u16_at(data, at)?;
+        let size = u16_at(data, at)?;
+        items = data.get(at + 2..at + 2 + size)?;
+        at += 2 + size;
     }
     let mut program = String::new();
     if flags & HAS_LINK_INFO != 0 {
@@ -82,6 +85,10 @@ fn parse(data: &[u8]) -> Option<Target> {
         }
         at += size;
     }
+    if program.is_empty() && !items.is_empty() {
+        program = sys::path_of_items(items).unwrap_or_default();
+    }
+    let program = program.trim().trim_matches('"').to_string();
     (!program.is_empty()).then(|| Target { program, arguments: arguments.trim().to_string() })
 }
 

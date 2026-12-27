@@ -156,12 +156,15 @@ fn startup_entries_like_in_task_manager() {
 }
 
 fn make_shortcut(file: &Path, target: &str, arguments: &str) {
+    // The script host cannot save under a name outside the old encoding of this Windows, so it gets its name later
+    let plain = std::env::temp_dir().join("sweep-rust-test.lnk");
     let script = format!(
         "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}'); $s.TargetPath='{target}'; $s.Arguments='{arguments}'; $s.Save()",
-        file.display()
+        plain.display()
     );
     let said = powershell(&script);
-    assert!(file.exists(), "{said}");
+    fs::copy(&plain, file).unwrap_or_else(|e| panic!("{e}: {said}"));
+    fs::remove_file(plain).unwrap();
 }
 
 #[test]
@@ -181,7 +184,7 @@ fn shortcuts_are_read_like_windows_reads_them() {
                 }
                 if ok { same += 1 } else { other += 1 }
             }
-            got if !target.is_empty() => println!("{file}: Windows says {target}, read {got:?}"),
+            got if !target.is_empty() => println!("{file}: Windows says {target}, read {got:?}"), // Installer shortcuts
             _ => {}
         }
     }
@@ -196,7 +199,8 @@ fn scheduled_tasks() {
     let mut theirs = lines("Get-ScheduledTask | % { $_.TaskPath + $_.TaskName }");
     theirs.sort_by_key(|t| t.to_lowercase());
     let mine = h.tasks();
-    let missing: Vec<&String> = theirs.iter().filter(|t| !mine.contains(t)).collect();
+    let known: Vec<String> = mine.iter().map(|t| t.to_lowercase()).collect(); // Windows is not strict about case
+    let missing: Vec<&String> = theirs.iter().filter(|t| !known.contains(&t.to_lowercase())).collect();
     println!("{} tasks, Windows lists {}; missing: {missing:?}", mine.len(), theirs.len());
     assert!(missing.is_empty());
     if !may_change_the_system("tasks") {
@@ -405,7 +409,7 @@ fn a_stubborn_program_is_removed_whole() {
     let program = find().expect("listed");
     let ended = uninstall::run(&c, &r, &program, false, &Job::silent()).unwrap();
     assert_eq!((ended.code, ended.still_listed), (Some(0), true), "it did nothing");
-    let found = leftovers::of(&c, &r, &h, &program, &programs::installed(&r));
+    let found = leftovers::of(&c, &r, &leftovers::Traces::read(&r, &h), &program, &programs::installed(&r));
     for l in &found {
         println!("  {:?} {} {} {}", l.kind, l.is_exact(), l.path, l.bytes);
     }
@@ -429,6 +433,7 @@ fn a_stubborn_program_is_removed_whole() {
     // and everything back
     drop(holding);
     let back = quarantine::restore(&c, &s).unwrap();
+    println!("{}", fs::read_to_string(c.dirs.root.join("log.txt")).unwrap_or_default());
     assert_eq!((back.items, back.kept.len()), (5, 0), "{back:?}");
     assert!(app.join("app.exe").exists() && folders.iter().all(|f| f.join("settings.ini").exists()) && link.exists());
     assert!(!sys::pending_renames(&r).iter().any(|p| p.contains("sweeprustapp")), "nothing goes at the restart now");
@@ -438,7 +443,7 @@ fn a_stubborn_program_is_removed_whole() {
 
     // the program's files vanish without its uninstaller: its traces are found all the same
     fs::remove_dir_all(&app).unwrap();
-    let gone = leftovers::of_gone(&c, &r, &h, &programs::installed(&r));
+    let gone = leftovers::of_gone(&c, &r, &leftovers::Traces::read(&r, &h), &programs::installed(&r));
     for g in &gone {
         println!("gone: {} {:?}", g.name, g.items.iter().map(|l| (l.kind, l.is_exact(), &l.path)).collect::<Vec<_>>());
     }

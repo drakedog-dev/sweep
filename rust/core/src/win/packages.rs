@@ -32,7 +32,9 @@ pub fn list() -> Vec<(String, PathBuf)> {
 #[cfg(windows)]
 pub fn titles() -> Vec<(String, String)> {
     mine(|package| {
-        let title = package.DisplayName().map(|t| t.to_string_lossy()).unwrap_or_default();
+        // The name in the Start menu ("Terminal"); the package may be called differently ("Windows Terminal")
+        let shown = || package.GetAppListEntries()?.GetAt(0)?.DisplayInfo()?.DisplayName();
+        let title = shown().or_else(|_| package.DisplayName()).map(|t| t.to_string_lossy()).unwrap_or_default();
         Ok((package.Id()?.FamilyName()?.to_string_lossy(), title))
     })
 }

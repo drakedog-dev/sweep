@@ -16,15 +16,17 @@ regex-lite.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 
 # The Windows calls. The second entry only exists for `wincheck` on other systems
 [target.'cfg(windows)'.dependencies]
 # Only for the list of Store apps, which has no other official way
-windows = { workspace = true, features = ["ApplicationModel", "Management_Deployment", "Storage_Search"] }
+windows = { workspace = true, features = ["ApplicationModel", "ApplicationModel_Core", "Management_Deployment", "Storage_Search"] }
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Gdi",
+    "Win32_Networking_WinHttp",
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
@@ -44,6 +46,7 @@ windows-sys = { workspace = true, features = [
     "Win32_System_Threading",
     "Win32_System_WindowsProgramming",
     "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
     "Win32_UI_WindowsAndMessaging",
 ] }
 
@@ -52,6 +55,7 @@ windows-sys = { workspace = true, optional = true, features = [
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Gdi",
+    "Win32_Networking_WinHttp",
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
@@ -71,6 +75,7 @@ windows-sys = { workspace = true, optional = true, features = [
     "Win32_System_Threading",
     "Win32_System_WindowsProgramming",
     "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
     "Win32_UI_WindowsAndMessaging",
 ] }
 
