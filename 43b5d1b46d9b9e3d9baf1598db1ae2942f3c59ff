@@ -1,0 +1,70 @@
+release: success
+run: https://github.com/drakedog-dev/sweep/actions/runs/52146351576
+commit: 43b5d1b46d9b9e3d9baf1598db1ae2942f3c59ff
+
+--- build.txt (last 34 of 34 lines)
+version 2.1.0, nothing to release: False
+A program that hangs is no longer a dead end, your own files are guarded twice, and the menu is shorter.
+
+### New
+- **A last look before anything is moved.** Whatever a rule has chosen, Sweep checks it once more: documents, folders among your own files, and the places where Windows and programs keep everything never go. Every version is now tried on a PC full of projects, documents and saved games, and all of them must be there after the cleaning, byte for byte
+- **Programs that do not want to go.** Sweep notices when an uninstaller stops answering and offers to go on without it: it ends the uninstaller, stops the program with its services, finds its folders, registry entries, tasks and shortcuts, and removes what you leave ticked. Everything can be put back
+- Removing several programs at once no longer waits a quarter of an hour for one that is stuck: it is left out after two minutes, and you decide about it at the end. "Skip this one" does the same at once
+- Broken programs of Windows Installer can be removed and installed again: Sweep clears what the installer remembers about them
+- Quarantine tells what lies in every cleaning, traces of programs first
+
+### Better
+- A folder of a program that holds recordings, saved games, mail or bookmarks is not ticked any more: the page says "check it", and you decide
+- A program that lives in a folder with another name, such as `D:\Work`, does not get that folder ticked
+- Among your documents Sweep takes only what Office leaves there, not every `.tmp` or `.part`
+- Many programs do not say where they live. Sweep now finds the folder by the way to their uninstaller, so their leftovers are found completely
+- A shorter menu: speed, services and details of the PC share one page, history stands next to quarantine
+- A program that was removed is no longer offered on the Updates page, and can be installed again at once
+- A file that comes back from quarantine never replaces a newer one with the same name, it goes next to it
+
+### Fixed
+- A program that names a shared folder, such as Program Files, as its own can no longer make Sweep close other programs before the removal
+
+### Removed
+- "Free the memory". It made programs slower for a minute and gave nothing: Windows manages memory better by itself
+
+### Download
+
+| File | Size | SHA-256 |
+|---|---|---|
+| [Sweep-Setup-2.1.0.exe](https://github.com/drakedog-dev/sweep/releases/download/v2.1.0/Sweep-Setup-2.1.0.exe) | 8.2 MB | `0dee85acc40972c51da0d94418fe7e9763df2fb841239a6b9c687011ca5238ab` |
+
+Windows 10 and 11, 64-bit. Installer not signed yet. Check the file in PowerShell: `Get-FileHash .\Sweep-Setup-2.1.0.exe`
+
+Sweep tells about this update by itself when it starts, and your settings, quarantine and history stay. Earlier versions: [changelog](https://github.com/drakedog-dev/sweep/blob/main/CHANGELOG.md)
+
+--- installer.txt (last 29 of 29 lines)
+ok    it installs
+ok    it is in the Start menu
+ok    Windows lists it once  (['2.1.0'])
+ok    the installed program opens
+ok    the first start asks about the terms
+ok    an update closes it
+ok    and opens it again
+ok    it uninstalls
+ok    Sweep 1.0.31 is downloaded
+ok    Sweep 1.0.31 installs
+ok    Sweep 1.0.31 took the file to quarantine
+ok    the new version installs over it
+ok    the old window is closed
+ok    the files of Python and Qt are gone  (['LICENSE.txt', 'Sweep.exe', 'THIRD-PARTY.txt', 'unins000.dat', 'unins000.exe'])
+ok    Windows lists one Sweep, the new one  (['2.1.0'])
+ok    one shortcut in the Start menu  (['Sweep.lnk'])
+ok    the tasks of Guard and the weekly cleaning stay
+ok    it opens by itself  ([9744])
+ok    its window is there
+ok    no terms to accept again, junk is counted
+ok    the light theme is the white look
+ok    the file that 1.x cleaned goes back
+ok    the settings are kept  ([])
+ok    Guard looks without a window
+ok    it uninstalls
+ok    its tasks are gone
+ok    its folder is gone
+ok    quarantine and settings stay
+failed: nothing
