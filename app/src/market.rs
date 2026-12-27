@@ -1,7 +1,7 @@
 //! Programs from the winget catalogue: newer versions of what is installed, new programs, and the queue that puts
 //! them on the PC one after another.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -124,6 +124,12 @@ impl Market {
             }
             _ => None,
         }
+    }
+
+    /// Pictures of the first programs that wait for an update.
+    pub fn first_pictures(&self, known: &HashMap<String, slint::Image>, most: usize) -> Vec<slint::Image> {
+        let updates = self.updates.iter().flatten().flatten();
+        updates.filter_map(|u| known.get(&picture_of(u)).cloned()).take(most).collect()
     }
 
     pub fn updates_found(&self) -> Option<usize> {
@@ -649,7 +655,6 @@ pub fn updates_page(app: &App) -> View {
     let found = app.shown_updates();
     let ticked = m.ticks.len();
     let mut v = View {
-        title: w.t("Обновления", "Updates"),
         tools: vec![tool("look", icons::REFRESH_CW, w.t("Проверить снова", "Check again"), m.scan.is_none())],
         number: found.len().to_string(),
         say: noun(
@@ -894,7 +899,6 @@ pub fn install_page(app: &App) -> View {
     let rows = offered(m);
     let chosen = m.wanted.len();
     let mut v = View {
-        title: w.t("Установка", "Install"),
         tools: vec![Tool {
             menu: true,
             ..tool("presets", icons::LIST_CHECKS, w.t("Готовые наборы", "Ready-made sets"), true)

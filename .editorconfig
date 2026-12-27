@@ -14,6 +14,6 @@ indent_size = 2
 [*.{bat,cmd,ps1,iss}]
 end_of_line = crlf
 
-[app/tests/fixtures/**]
+[core/tests/fixtures/**]
 trim_trailing_whitespace = false
 insert_final_newline = false

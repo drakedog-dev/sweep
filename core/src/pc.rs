@@ -119,13 +119,16 @@ pub fn windows_build(reg: &impl Registry) -> String {
     }
 }
 
+/// `Windows 11 Pro`
+pub fn windows_name(reg: &impl Registry) -> String {
+    let name = known(reg.value(CURRENT, "ProductName"));
+    let number: u32 = windows_build(reg).split('.').next().unwrap_or_default().parse().unwrap_or(0);
+    // Windows 11 still calls itself 10 in there
+    if number >= 22000 { name.replace("Windows 10", "Windows 11") } else { name }
+}
+
 fn windows(reg: &impl Registry) -> (String, String) {
-    let mut name = known(reg.value(CURRENT, "ProductName"));
-    let build = windows_build(reg);
-    let number: u32 = build.split('.').next().unwrap_or_default().parse().unwrap_or(0);
-    if number >= 22000 {
-        name = name.replace("Windows 10", "Windows 11"); // Windows 11 still calls itself 10 in there
-    }
+    let (name, build) = (windows_name(reg), windows_build(reg));
     let release = known(reg.value(CURRENT, "DisplayVersion"));
     (format!("{name} {release}").trim().to_string(), build)
 }

@@ -1,15 +1,40 @@
 import { Theme } from "theme.slint";
-import { Icon, Label, Line, NavRow, NavHead, WindowButton, Button } from "parts.slint";
-import { Page, PageView } from "page.slint";
+import { Icon, Label, Line, NavRow, NavHead, WindowButton, Button, Search } from "parts.slint";
+import { Page } from "model.slint";
+import { PageView } from "page.slint";
+import { Overview, OverviewView } from "overview.slint";
+
+export { Theme, Page, Overview }
 
 // An empty id is a heading
-export struct Section { id: string, icon: string, text: string, count: string, ready: bool }
+export struct Section { id: string, icon: string, text: string, count: string, dot: bool }
 
 export global Nav {
     in property <[Section]> sections;
     in property <[Section]> below;
     in property <string> current;
+    in property <bool> overview;
+    // Only pictures, no words
+    in property <bool> folded;
+    in property <string> name-fold;
+    in property <string> name-find;
     callback go(string);
+    callback fold();
+}
+
+// Ctrl+K: any page by a few letters of its name or of what it does
+export global Finder {
+    in-out property <bool> shown;
+    in-out property <string> text;
+    in property <string> hint;
+    in property <string> nothing;
+    in property <[Section]> hits;
+    in property <int> chosen;
+    callback open();
+    callback close();
+    callback edited(string);
+    callback go(int);
+    callback move(int);
 }
 
 // A question before something that cannot be undone
@@ -27,10 +52,9 @@ export global Ask {
     callback answer(bool);
 }
 
-export { Theme, Page }
 
 component Question inherits Rectangle {
-    background: #00000063;
+    background: #00000080;
     TouchArea { }
     keys := FocusScope {
         init => { self.focus(); }
@@ -42,15 +66,15 @@ component Question inherits Rectangle {
     Rectangle {
         width: Ask.wide ? 600px : 440px;
         height: box.preferred-height;
-        border-radius: 9px;
+        border-radius: 13px;
         background: Theme.dialog;
         border-width: 1px;
         border-color: Theme.edge;
         box := VerticalLayout {
             padding: 24px;
             spacing: 10px;
-            Text { text: Ask.title; color: Theme.ink; font-size: 20px; font-weight: 600; wrap: word-wrap; }
-            Text { text: Ask.text; color: Theme.sub; font-size: Ask.wide ? 15px : 16px; wrap: word-wrap; }
+            Text { text: Ask.title; color: Theme.ink; font-size: 19px; font-weight: 600; wrap: word-wrap; }
+            Text { text: Ask.text; color: Theme.sub; font-size: 14.5px; wrap: word-wrap; }
             Rectangle { height: 8px; }
             HorizontalLayout {
                 spacing: 8px;
@@ -60,6 +84,64 @@ component Question inherits Rectangle {
                 Button { text: Ask.yes; main: true; clicked => { Ask.answer(true); } }
             }
         }
+    }
+}
+
+component Find inherits Rectangle {
+    background: #00000080;
+    TouchArea { clicked => { Finder.close(); } }
+    Rectangle {
+        y: max(40px, root.height * 0.12);
+        width: 520px;
+        height: 57px + min(8, max(1, Finder.hits.length)) * 42px + 14px;
+        border-radius: 13px;
+        background: Theme.dialog;
+        border-width: 1px;
+        border-color: Theme.edge;
+        TouchArea { }
+        Icon { x: 19px; y: 20px; size: 17px; commands: "M21 21l-4.34-4.34 M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0Z"; stroke: Theme.dim; }
+        if input.text == "": Label { x: 48px; y: 0px; height: 56px; width: 440px; text: Finder.hint; color: Theme.dim; font-size: 16px; }
+        input := TextInput {
+            x: 48px;
+            y: 0px;
+            width: parent.width - 68px;
+            height: 56px;
+            vertical-alignment: center;
+            font-size: 16px;
+            single-line: true;
+            color: Theme.ink;
+            selection-background-color: Theme.check;
+            selection-foreground-color: Theme.on-primary;
+            text <=> Finder.text;
+            init => { self.focus(); }
+            edited => { Finder.edited(self.text); }
+            accepted => { Finder.go(Finder.chosen); }
+            key-pressed(e) => {
+                if (e.text == Key.Escape) { Finder.close(); return accept; }
+                if (e.text == Key.DownArrow) { Finder.move(1); return accept; }
+                if (e.text == Key.UpArrow) { Finder.move(-1); return accept; }
+                if (e.modifiers.control && (e.text == "k" || e.text == "л")) { Finder.close(); return accept; }
+                reject
+            }
+            accessible-label: Finder.hint;
+        }
+        Line { y: 56px; height: 1px; }
+        for h[i] in Finder.hits: Rectangle {
+            x: 7px;
+            y: 64px + i * 42px;
+            width: parent.width - 14px;
+            height: 42px;
+            border-radius: 8px;
+            background: i == Finder.chosen ? Theme.chosen : tap.has-hover ? Theme.hover : transparent;
+            accessible-role: button;
+            accessible-label: h.text;
+            accessible-action-default => { Finder.go(i); }
+            Icon { x: 13px; size: 17px; commands: h.icon; stroke: i == Finder.chosen ? Theme.ink : Theme.icon; }
+            Label { x: 44px; height: parent.height; text: h.text; font-weight: i == Finder.chosen ? 600 : 400; }
+            Label { x: parent.width - self.width - 14px; height: parent.height; text: h.count; color: Theme.dim; font-size: 13px; }
+            tap := TouchArea { clicked => { Finder.go(i); } }
+        }
+        if Finder.hits.length == 0: Label { x: 20px; y: 64px; height: 42px; text: Finder.nothing; color: Theme.dim; }
     }
 }
 
@@ -79,14 +161,22 @@ export component Main inherits Window {
     title: "Sweep";
     no-frame: true;
     resize-border-width: root.maximized ? 0px : 5px;
-    preferred-width: 1160px;
-    preferred-height: 760px;
+    preferred-width: 1220px;
+    preferred-height: 800px;
     min-width: 900px;
-    min-height: 600px;
+    min-height: 540px;
     background: Theme.light ? #eeeeee : #0d0d0f;
     default-font-family: Theme.text-font;
-    default-font-size: 15px;
+    default-font-size: 14px;
     default-font-weight: Theme.weight;
+
+    // The same sizes as in src/glass.rs: the menu is bare glass, the page is a dense pane on it
+    private property <length> side: Nav.folded ? 64px : round(max(216px, min(244px, root.width * 0.194)) / 1px) * 1px;
+    private property <length> cap: round(max(50px, min(66px, root.height * 0.078)) / 1px) * 1px;
+    private property <length> gutter: round(max(22px, min(46px, root.width * 0.031)) / 1px) * 1px;
+    changed height => { Page.row-height = root.height < 700px ? 34px : 38px; }
+    changed gutter => { Page.gutter = root.gutter; }
+    init => { Page.row-height = root.height < 700px ? 34px : 38px; Page.gutter = root.gutter; }
 
     Image {
         width: 100%;
@@ -98,66 +188,123 @@ export component Main inherits Window {
     WindowMoveArea {
         x: 0px;
         y: 0px;
-        height: 44px;
+        height: root.cap;
         TouchArea { double-clicked => { root.maximise(); } }
     }
-    Path {
-        x: 18px;
-        y: 13px;
-        width: 18px;
-        height: 18px;
-        viewbox-width: 32;
-        viewbox-height: 32;
-        fill: Theme.mark;
-        commands: "M8.8 11.6 18.1 2.3Q20.7 -.3 23.3 2.3L29.7 8.7Q32.3 11.3 29.7 13.9L20.4 23.2Z M6.5 13.9 18.1 25.5 14.5 29.1Q13.6 30 12.4 30H9.4Q8 30 7 29L1.7 23.7Q-.7 21.3 1.7 18.7Z";
+
+    // ---- the menu ----
+    if !Nav.folded: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.side;
+        height: root.cap;
+        Path {
+            x: 22px;
+            width: 23px;
+            height: 23px;
+            viewbox-width: 32;
+            viewbox-height: 32;
+            fill: Theme.mark;
+            commands: "M8.8 11.6 18.1 2.3Q20.7 -.3 23.3 2.3L29.7 8.7Q32.3 11.3 29.7 13.9L20.4 23.2Z M6.5 13.9 18.1 25.5 14.5 29.1Q13.6 30 12.4 30H9.4Q8 30 7 29L1.7 23.7Q-.7 21.3 1.7 18.7Z M21.65 25H24.35Q25.5 25 25.5 26.15V28.85Q25.5 30 24.35 30H21.65Q20.5 30 20.5 28.85V26.15Q20.5 25 21.65 25Z M28.35 20H30.45Q31.3 20 31.3 20.85V22.95Q31.3 23.8 30.45 23.8H28.35Q27.5 23.8 27.5 22.95V20.85Q27.5 20 28.35 20Z";
+        }
+        Label { x: 55px; height: parent.height; text: "Sweep"; font-family: Theme.number-font; font-size: 21px; font-weight: 500; }
     }
-    Path {
-        x: 18px;
-        y: 13px;
-        width: 18px;
-        height: 18px;
-        viewbox-width: 32;
-        viewbox-height: 32;
-        fill: Theme.crumbs;
-        commands: "M21.65 25H24.35Q25.5 25 25.5 26.15V28.85Q25.5 30 24.35 30H21.65Q20.5 30 20.5 28.85V26.15Q20.5 25 21.65 25Z M28.35 20H30.45Q31.3 20 31.3 20.85V22.95Q31.3 23.8 30.45 23.8H28.35Q27.5 23.8 27.5 22.95V20.85Q27.5 20 28.35 20Z";
+    Rectangle {
+        x: Nav.folded ? (root.side - self.width) / 2 : root.side - 47px;
+        y: (root.cap - self.height) / 2;
+        width: 34px;
+        height: 32px;
+        border-radius: 8px;
+        background: fold.has-hover ? Theme.hover : transparent;
+        accessible-role: button;
+        accessible-label: Nav.name-fold;
+        accessible-action-default => { Nav.fold(); }
+        Icon { size: 17px; commands: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z M9 3v18"; stroke: fold.has-hover ? Theme.ink : Theme.dim; }
+        fold := TouchArea { clicked => { Nav.fold(); } }
     }
-    Label { x: 46px; y: 0px; height: 44px; text: "Sweep"; font-weight: 600; }
+    private property <length> pad: Nav.folded ? 10px : 13px;
+    private property <length> below: max(7px, min(14px, root.height * 0.0155));
+    private property <length> find-height: max(31px, min(37px, root.height * 0.046));
+    private property <length> find-gap: max(7px, min(17px, root.height * 0.018));
+    // On a low window the rows move closer together, so the whole menu always fits
+    private property <length> line: Math.floor(max(22px, min(40px, (root.height - root.cap - root.below - root.find-height - root.find-gap - 12px)
+        / (Nav.sections.length - 3 + Nav.below.length + 3 * 1.12))) / 1px * 2) / 2 * 1px;
+    VerticalLayout {
+        x: root.pad;
+        y: root.cap;
+        width: root.side - 2 * root.pad;
+        height: root.height - root.cap - root.below;
+        Rectangle {
+            height: root.find-height;
+            border-radius: 8px;
+            background: seek.has-hover ? Theme.chosen : Theme.field;
+            border-width: 1px;
+            border-color: Theme.line;
+            animate background { duration: Theme.quick; }
+            accessible-role: button;
+            accessible-label: Nav.name-find;
+            accessible-action-default => { Finder.open(); }
+            Icon { x: Nav.folded ? (parent.width - self.width) / 2 : 12px; size: 16px; commands: "M21 21l-4.34-4.34 M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0Z"; stroke: Theme.dim; }
+            if !Nav.folded: Label { x: 40px; height: parent.height; text: Nav.name-find; color: Theme.dim; font-size: 13.5px; }
+            if !Nav.folded: Rectangle {
+                x: parent.width - self.width - 8px;
+                width: 42px;
+                height: 19px;
+                border-radius: 5px;
+                border-width: 1px;
+                border-color: Theme.line;
+                Label { width: 100%; height: 100%; horizontal-alignment: center; text: "Ctrl K"; font-size: 11px; color: Theme.dim; }
+            }
+            seek := TouchArea { clicked => { Finder.open(); } }
+        }
+        Rectangle { height: root.find-gap; }
+        for s in Nav.sections: Rectangle {
+            height: s.id == "" ? (Nav.folded ? root.line * 0.4 : root.line * 1.12) : root.line;
+            if s.id == "" && !Nav.folded: NavHead { text: s.text; height: root.line * 1.12; }
+            if s.id != "": NavRow { height: root.line; icon: s.icon; text: s.text; count: s.count; dot: s.dot; folded: Nav.folded; chosen: Nav.current == s.id; clicked => { Nav.go(s.id); } }
+        }
+        Rectangle { vertical-stretch: 1; }
+        Rectangle { height: 11px; Line { y: 0px; height: 1px; } }
+        for s in Nav.below: NavRow { height: root.line; icon: s.icon; text: s.text; count: s.count; dot: s.dot; folded: Nav.folded; chosen: Nav.current == s.id; clicked => { Nav.go(s.id); } }
+    }
+    Line { x: root.side; y: 0px; width: 1px; height: 100%; }
+
+    // ---- the line above the page ----
+    HorizontalLayout {
+        x: root.side + root.gutter;
+        y: 0px;
+        width: root.width - root.side - root.gutter - 200px;
+        height: root.cap;
+        spacing: 18px;
+        alignment: start;
+        Label { text: Page.title; font-size: 19px; font-weight: 600; }
+        if Page.stamp != "": Rectangle { width: 1px; Line { height: 15px; } }
+        if Page.stamp != "": Label { text: Page.stamp; color: Theme.dim; font-size: 13px; }
+    }
     HorizontalLayout {
         x: root.width - self.width;
         y: 0px;
-        height: 44px;
-        width: 184px;
+        height: root.cap;
+        width: 200px;
         WindowButton { kind: "theme"; name: root.name-theme; clicked => { root.theme(); } }
+        Rectangle { width: 19px; Line { x: 9px; width: 1px; height: 18px; } }
         WindowButton { kind: "minimise"; name: root.name-minimise; clicked => { root.minimise(); } }
         WindowButton { kind: root.maximized ? "restore" : "maximise"; name: root.name-maximise; clicked => { root.maximise(); } }
         WindowButton { kind: "close"; name: root.name-close; clicked => { root.leave(); } }
     }
 
-    // On a low window the rows move closer together, so the whole menu always fits
-    private property <length> line: min(29px, Math.floor((root.height - 63px) / ((19.6 + Nav.below.length) * 1px)) * 1px);
-    VerticalLayout {
-        x: 8px;
-        y: 46px;
-        width: 212px;
-        height: root.height - 54px;
-        for s in Nav.sections: Rectangle {
-            height: s.id == "" ? root.line * 1.17 : root.line;
-            if s.id == "": NavHead { text: s.text; height: root.line * 1.17; }
-            if s.id != "": NavRow { height: root.line; icon: s.icon; text: s.text; count: s.count; ready: s.ready; chosen: Nav.current == s.id; clicked => { Nav.go(s.id); } }
-        }
-        Rectangle { vertical-stretch: 1; }
-        Rectangle { height: 9px; Line { y: 0px; height: 1px; } }
-        for s in Nav.below: NavRow { height: root.line; icon: s.icon; text: s.text; count: s.count; ready: s.ready; chosen: Nav.current == s.id; clicked => { Nav.go(s.id); } }
-    }
-
     PageView {
-        x: 228px;
-        y: 46px;
-        width: root.width - 236px;
-        height: root.height - 54px;
+        x: root.side + 1px;
+        y: root.cap;
+        width: root.width - root.side - 1px;
+        height: root.height - root.cap;
+        window-width: root.width;
+        window-height: root.height;
+        overview: Nav.overview;
     }
 
     if Ask.shown: Question { }
+    if Finder.shown: Find { }
 
     if !root.maximized: Rectangle {
         border-width: 1px;

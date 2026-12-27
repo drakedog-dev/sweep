@@ -104,6 +104,32 @@ def write(text: str) -> None:
     time.sleep(0.5)
 
 
+def keys(*codes: int) -> None:
+    """Pressed together, the last one released first."""
+    for c in codes:
+        user32.keybd_event(c, 0, 0, 0)
+    for c in reversed(codes):
+        user32.keybd_event(c, 0, 2, 0)
+    time.sleep(0.5)
+
+
+def find(words: str) -> None:
+    """Ctrl+K, a few letters and Enter: the way to any page."""
+    keys(0x11, ord("K"))
+    write(words)
+    keys(0x0D)
+    time.sleep(1.2)
+
+
+def is_main(hwnd: int, x: int, y: int) -> bool:
+    """The one bright button (dark on white) stands here."""
+    left, top, right, _ = rect(hwnd)
+    grab = ImageGrab.grab()
+    r, g, b = grab.getpixel(((right if x < 0 else left) + x, top + y))[:3]
+    page = grab.getpixel((left + 262, top + 300))[0]
+    return min(r, g, b) > 228 if page < 90 else max(r, g, b) < 60
+
+
 def said_in(log: Path, words: str, seconds: float) -> bool:
     end = time.time() + seconds
     while time.time() < end:
@@ -115,58 +141,58 @@ def said_in(log: Path, words: str, seconds: float) -> bool:
 
 def programs(hwnd: int, log: Path) -> None:
     """Looks for updates, installs two programs and removes them again, all with the mouse."""
-    press(hwnd, 100, 303, 1.5)                               # Updates
+    press(hwnd, 100, 392, 1.5)                               # Updates
     shot("real-updates-looking")
     check("winget lists updates", said_in(log, "updates: Exit", 300))
     time.sleep(45)
     shot("real-updates")
 
-    press(hwnd, 100, 332, 30)                                # Install
+    press(hwnd, 100, 428, 30)                                # Install
     for name in ("sumatra", "notepad++"):
-        press(hwnd, -176, 69)
+        press(hwnd, -187, 88)
         write("\x1b" + name)
-        press(hwnd, 253, 348)
+        press(hwnd, 284, 387)
     shot("real-install-chosen")
-    press(hwnd, -90, 136, 8)                                 # Install chosen
+    press(hwnd, -90, 159, 8)                                 # Install chosen
     shot("real-installing")
     for name in ("SumatraPDF.SumatraPDF", "Notepad++.Notepad++"):
         check(f"{name} is installed", said_in(log, f"winget install {name}: Exit(0)", 300))
     time.sleep(3)
     shot("real-installed")
-    press(hwnd, -90, 136, 8)                                 # Done
+    press(hwnd, -90, 159, 8)                                 # Done
 
-    press(hwnd, 100, 274, 4)                                 # Installed
+    press(hwnd, 100, 356, 4)                                 # Installed
     shot("real-programs")
-    press(hwnd, -110, 136)                                   # Choose several
+    press(hwnd, -110, 159)                                   # Choose several
     for name in ("sumatra", "notepad++"):
-        press(hwnd, -176, 69)
+        press(hwnd, -187, 88)
         write("\x1b" + name)
-        press(hwnd, 253, 336)
+        press(hwnd, 284, 373)
     write("\x1b")
     shot("real-programs-chosen")
-    press(hwnd, -90, 136, 2)                                 # Uninstall chosen
+    press(hwnd, -90, 159, 2)                                 # Uninstall chosen
     shot("real-removal-ask")
-    press(hwnd, -90, 136, 3)                                 # Uninstall
+    press(hwnd, -90, 159, 3)                                 # Uninstall
     shot("real-removal-going")
     for name in ("SumatraPDF", "Notepad++"):
         check(f"{name} is removed", said_in(log, f"uninstall {name}", 400))
     time.sleep(20)
     shot("real-removal-choice")
-    press(hwnd, -90, 136, 8)                                 # Clear chosen, or Done when nothing is left
+    press(hwnd, -90, 159, 8)                                 # Clear chosen, or Done when nothing is left
     shot("real-removal-over")
     gone = [line for line in log.read_text("utf-8").splitlines() if "uninstall " in line and "still_listed" in line]
     check("Windows does not list them any more", len(gone) == 2 and all("still_listed: false" in g for g in gone), str(gone))
 
 
 def guard(hwnd: int, log: Path) -> None:
-    press(hwnd, 100, 510, 2)
-    press(hwnd, 1115, 273, 4)                                # on
+    press(hwnd, 100, 576, 2)
+    press(hwnd, 1183, 305, 4)                                # on
     shot("real-guard-on")
     check("Guard is on", said_in(log, "guard: on", 5))
     task = ["schtasks.exe", "/Query", "/TN", r"\Sweep Guard"]
     check("its task is there", subprocess.run(task, capture_output=True).returncode == 0)
     check("it looks without a window", subprocess.run([EXE, "--guard"], timeout=90).returncode == 0)
-    press(hwnd, 1115, 273, 4)                                # and off again
+    press(hwnd, 1183, 305, 4)                                # and off again
     check("Guard is off", said_in(log, "guard: off", 5))
     check("its task is gone", subprocess.run(task, capture_output=True).returncode != 0)
 
@@ -223,19 +249,19 @@ def main() -> None:
     wallpaper(paper, screen, 500)
     time.sleep(5)
     check("the glass takes the new wallpaper", colour(shot("demo-new-wall"), hwnd) != old)
-    press(hwnd, -90, 136, 1.1)                               # Clean
+    press(hwnd, 347, 286, 1.1)                               # Clean
     shot("demo-cleaning")
     time.sleep(3.5)
     shot("demo-stored")
-    press(hwnd, 100, 124)                                    # Junk
+    press(hwnd, 100, 208)                                    # Junk
     shot("demo-junk")
-    press(hwnd, -161, 22, 1.5)                               # light glass
+    press(hwnd, -178, 31, 1.8)                               # white
     shot("demo-light")
-    press(hwnd, -69, 22, 1.2)                                # maximise
+    press(hwnd, -69, 31, 1.6)                                # maximise
     big = rect(hwnd)
     shot("demo-maximised")
     check("maximised", big[2] - big[0] >= screen[0] - 20, str(big))
-    press(hwnd, -23, 22, 1)
+    press(hwnd, -24, 31, 1)
     check("the cross closes it", p.poll() is not None)
 
     p, hwnd = start()
@@ -249,28 +275,36 @@ def main() -> None:
     check("junk can be cleaned", can_clean(hwnd), f"after {time.time() - t0:.0f} s")
     shot("real-overview")
     memory(p.pid)
-    for name, y in {"guard": 510, "junk": 124, "drives": 153, "registry": 182, "gone": 210, "builtin": 360, "speed": 568, "system": 597, "startup": 423, "boot": 452, "privacy": 481, "services": 539,
-                    "history": 651, "quarantine": 680, "backups": 709, "settings": 738}.items():
+    press(hwnd, 700, 470, 0.5)                               # the pointer over the map and the shares
+    shot("real-pointed")
+    for name, y in {"guard": 576, "junk": 208, "drives": 244, "registry": 280, "programs-first": 356, "boot": 504, "privacy": 540, "speed": 612,
+                    "system": 648, "history": 698, "quarantine": 734, "settings": 770}.items():
         press(hwnd, 100, y, 1.5)
         shot(f"real-{name}")
+    for name, words in {"gone": "traces", "builtin": "built", "startup": "startup", "services": "windows serv", "backups": "registry b"}.items():
+        find(words)
+        shot(f"real-{name}")
+    press(hwnd, 207, 31, 1)                                  # the menu folds
+    shot("real-folded")
+    press(hwnd, 32, 31, 1)                                   # and unfolds
     if os.environ.get("SWEEP_SYSTEM_TESTS") == "1":
-        press(hwnd, 100, 481, 1.5)
-        press(hwnd, 866, 399, 3)                             # the advertising ID off, and back on
+        press(hwnd, 100, 540, 1.5)
+        press(hwnd, 920, 439, 3)                             # the advertising ID off, and back on
         shot("real-privacy-switched")
-        press(hwnd, 866, 399, 3)
-        press(hwnd, 100, 61, 1)
-        press(hwnd, -90, 136, 0.8)                           # Clean
+        press(hwnd, 920, 439, 3)
+        press(hwnd, 100, 131, 1)
+        press(hwnd, 347, 286, 0.8)                           # Clean
         shot("real-cleaning")
         t0 = time.time()
         while time.time() - t0 < 120 and not can_clean(hwnd):
             time.sleep(1)
         shot("real-stored")
-        press(hwnd, 100, 680, 2)
+        press(hwnd, 100, 734, 2)
         shot("real-quarantine-full")
-        press(hwnd, 100, 61, 1)
-        press(hwnd, -197, 136, 30)                           # Put back
+        press(hwnd, 100, 131, 1)
+        press(hwnd, 455, 286, 30)                            # Put back
         shot("real-returned")
-        press(hwnd, 100, 651, 1.5)
+        press(hwnd, 100, 698, 1.5)
         shot("real-history-full")
         guard(hwnd, log)
         programs(hwnd, log)
@@ -287,22 +321,18 @@ def main() -> None:
 
 
 def accept(hwnd: int) -> bool:
-    """Presses the violet button of the question in the middle of the window."""
-    left, top, _, bottom = rect(hwnd)
-    img = ImageGrab.grab()
-    for y in range(top + 380, bottom - 100, 4):
-        r, g, b = img.getpixel((left + 850, y))[:3]
-        if abs(r - 173) < 12 and abs(g - 145) < 12 and b > 240:
-            press(hwnd, 820, y - top + 12, 1)
-            return ImageGrab.grab().getpixel((left + 850, y))[:3] != (r, g, b)
+    """Presses the bright button of the question in the middle of the window."""
+    _, top, _, bottom = rect(hwnd)
+    for y in range(400, bottom - top - 120, 6):
+        if is_main(hwnd, 800, y):
+            press(hwnd, 840, y + 14, 1)
+            return not is_main(hwnd, 800, y)
     return False
 
 
 def can_clean(hwnd: int) -> bool:
-    """The violet button stands there only when nothing is going on."""
-    _, top, right, _ = rect(hwnd)
-    r, g, b = ImageGrab.grab().getpixel((right - 45, top + 124))[:3]
-    return abs(r - 173) < 12 and abs(g - 145) < 12 and b > 240
+    """The bright button of the overview stands there only when nothing is going on, or junk is known already."""
+    return is_main(hwnd, 284, 288)
 
 
 if __name__ == "__main__":

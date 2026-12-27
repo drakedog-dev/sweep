@@ -414,7 +414,6 @@ pub fn page(app: &App) -> View {
         c
     };
     let mut v = View {
-        title: w.t("Установленные", "Installed"),
         search: Some(Search { text: i.search.clone(), hint: w.t("Найти программу", "Find a program") }),
         number: w.number(all as u64),
         say: noun(
