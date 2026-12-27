@@ -186,6 +186,18 @@ pub fn powershell(script: &str, timeout: Duration) -> io::Result<String> {
     }
 }
 
+/// The text of a file that Windows may have written as UTF-16 or as UTF-8.
+pub fn decode_text(bytes: &[u8]) -> String {
+    match bytes {
+        [0xFF, 0xFE, rest @ ..] => {
+            let units: Vec<u16> = rest.as_chunks().0.iter().copied().map(u16::from_le_bytes).collect();
+            String::from_utf16_lossy(&units)
+        }
+        [0xEF, 0xBB, 0xBF, rest @ ..] => String::from_utf8_lossy(rest).into_owned(),
+        _ => String::from_utf8_lossy(bytes).into_owned(),
+    }
+}
+
 /// UTF-8 that arrives in pieces: a letter cut in half waits for its second half.
 #[derive(Default)]
 pub struct Decoder {
@@ -279,6 +291,15 @@ mod tests {
             command_line(&["", r"a\", r"a b\", "say \"hi\"", r#"x\"y"#]),
             r#""" a\ "a b\\" "say \"hi\"" "x\\\"y""#
         );
+    }
+
+    #[test]
+    fn files_in_both_encodings() {
+        let utf16: Vec<u8> = [0xFEFF].into_iter().chain("Имя".encode_utf16()).flat_map(u16::to_le_bytes).collect();
+        assert_eq!(decode_text(&utf16), "Имя");
+        assert_eq!(decode_text("\u{feff}Имя".as_bytes()), "Имя");
+        assert_eq!(decode_text(b"a\xFFb"), "a\u{fffd}b");
+        assert_eq!(decode_text(&[]), "");
     }
 
     #[test]
