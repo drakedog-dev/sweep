@@ -37,7 +37,7 @@ Everything else is in the [changelog](CHANGELOG.md).
 
 ### Cleans, and keeps a way back
 
-Temporary files, browser caches, applied Windows updates, old logs and crash reports, forgotten files on every drive. Files go to **quarantine for 30 days** first. If something is missed, one button puts it back; if everything works, another one frees the space at once.
+Temporary files, browser caches, applied Windows updates, old logs and crash reports, forgotten files on the drives you choose. Files go to **quarantine for 30 days** first. If something is missed, one button puts it back; if everything works, another one frees the space at once.
 
 ![Cleaning: the eraser goes over the map while files move to quarantine](docs/cleaning.webp)
 
@@ -73,7 +73,7 @@ The last twelve starts as Windows itself has measured them, and the programs, se
 
 ### And the rest
 
-- **Registry**: entries of removed programs, with a backup before every change
+- **Registry**: startup entries, paths, compatibility marks and other traces of programs that are gone, with a backup before every change
 - **Built-in apps** you never asked for, from Candy Crush to Xbox Game Bar
 - **Services** that can be switched off safely, and what each of them is for
 - **Speed**: power plan, animations, free memory, drive optimisation
