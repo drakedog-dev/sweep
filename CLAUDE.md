@@ -70,7 +70,8 @@ designer's mock-up. Details in `rust/README.md`.
 - Everything 1.x does is ported to the core. `rust/app` is the window (Slint, software renderer): one page frame
   (`ui/page.slint`) that `src/pages.rs` fills, glass made on the processor from the user's own wallpaper (`src/glass.rs`,
   `src/wall.rs`; Sweep has no background of its own). Colours and glass curves are the designer's. Pages so far: overview,
-  junk, drives; the others stand pale in the menu. New in 2.0:
+  junk, drives, registry, startup, Windows start, tracking, services, history, quarantine, registry backups, settings; the
+  others (traces, installed, updates, install, built-in, guard, speed, system) stand pale in the menu. New in 2.0:
   `uninstall::leftovers::of_gone` (traces of programs that are long gone), `uninstall::run_all` (several programs at once),
   `quarantine::free_now` (free the space of one cleaning at once). `actions.rs` holds what one click does in several steps.
 - Services, scheduled tasks and built-in apps go through the `Host` trait (`ThisPc` on a real PC, `FakeHost` in tests).

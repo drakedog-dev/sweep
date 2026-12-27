@@ -3,6 +3,7 @@
 
 mod glass;
 mod icons;
+mod lists;
 mod pages;
 mod pc;
 mod shots;
@@ -23,7 +24,7 @@ use std::time::Duration;
 
 use slint::ComponentHandle;
 use slint::winit_030::WinitWindowAccessor;
-use ui::{Act, Ask, Cell, Column, Main, Mark, Nav, Page, Pair, Row, Section, Theme, Tool};
+use ui::{Act, Ask, Cell, Column, Main, Mark, Nav, Page, Pair, Row, Run, Section, Theme, Tool};
 
 use crate::pc::Pc;
 use crate::state::App;
@@ -42,12 +43,23 @@ fn main() -> ExitCode {
         };
     }
     let demo = args.iter().any(|a| a == "--demo");
-    let pc = if demo { Pc::Demo { slow: true } } else { Pc::this().unwrap_or(Pc::Demo { slow: true }) };
+    let pc = if demo { Ok(Pc::Demo { slow: true }) } else { Pc::this() };
+    // Made-up figures must never stand in for the real ones
+    let pc = match pc {
+        Ok(pc) => pc,
+        Err(e) => {
+            win::complain(&format!(
+                "Sweep не может открыть свою папку с данными.\nSweep cannot open its data folder.\n\n{e}"
+            ));
+            return ExitCode::FAILURE;
+        }
+    };
     let log = pc.clone();
     match run(pc) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             log.log(&format!("the window did not open: {e}"));
+            win::complain(&format!("Окно Sweep не открылось.\nSweep's window did not open.\n\n{e}"));
             ExitCode::FAILURE
         }
     }
@@ -71,9 +83,8 @@ fn run(pc: Pc) -> Result<(), slint::PlatformError> {
     let weak = ui.as_weak();
     ui.on_theme(move || {
         if let (Some(ui), Some(light)) = (weak.upgrade(), state::with(App::switch_glass)) {
-            ui.global::<Theme>().set_light(light);
-            ui.window().with_winit_window(|w| win::dress(w, light));
             wall::set_light(&ui, light);
+            state::with(App::show);
         }
     });
 
@@ -132,6 +143,12 @@ fn setup(ui: &Main) {
     });
     page.on_tick(|n| {
         state::with(|a| a.tick(n as usize));
+    });
+    page.on_flip(|n| {
+        state::with(|a| a.flip(n as usize));
+    });
+    page.on_run(|n| {
+        state::with(|a| a.choose_run(n as usize));
     });
     page.on_pick(|n| {
         state::with(|a| a.pick(n as usize));

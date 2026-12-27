@@ -51,3 +51,16 @@ pub fn dress(window: &Window, light: bool) {
     #[cfg(not(windows))]
     let _ = (window, light);
 }
+
+/// Say why the program does not start. There is no window of our own yet.
+pub fn complain(text: &str) {
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
+        use windows::core::{HSTRING, w};
+        // SAFETY: both strings live until the box is closed
+        unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Sweep"), MB_ICONERROR) };
+    }
+    #[cfg(not(windows))]
+    eprintln!("{text}");
+}

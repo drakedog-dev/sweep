@@ -1,16 +1,24 @@
 //! What the window asks the PC for. On a system that is not Windows, and with `--demo`, a made-up PC answers instead.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use sweep_core::boot::{Boot, Culprit, Report};
 use sweep_core::drives::{self, DriveJunk, Pile, ROWS};
 use sweep_core::history::{self, Entry};
+use sweep_core::host::ThisPc;
 use sweep_core::junk::{self, CATEGORIES, Kind, Look};
 use sweep_core::pc::{Load, Memory};
+use sweep_core::privacy::ITEMS;
 use sweep_core::quarantine::{self, Moved, Restored};
+use sweep_core::regclean::{Backup, Found};
+use sweep_core::services::{self, SERVICES};
 use sweep_core::settings::{self, Settings};
 use sweep_core::sys::Volume;
-use sweep_core::{Ctx, Job, Text, boot, privacy, regclean, startup, sys};
+use sweep_core::{Ctx, Job, Text, actions, boot, privacy, regclean, restore_point, startup, sys};
+
+use crate::lists::Read;
+use crate::state::Tab;
 
 #[derive(Clone)]
 pub enum Pc {
@@ -26,6 +34,40 @@ pub enum Pc {
 pub enum Part {
     Junk(usize),
     Drive(char, usize, Pile),
+}
+
+/// A program that starts with Windows.
+#[derive(Clone)]
+pub struct StartItem {
+    pub title: String,
+    pub command: String,
+    pub from: Text,
+    pub on: bool,
+    /// By an administrator's policy.
+    pub locked: bool,
+    entry: Option<startup::Entry>,
+}
+
+impl StartItem {
+    fn new(e: startup::Entry) -> Self {
+        let from = match e.source {
+            startup::Source::User => Text::new("ваша запись Run", "your Run key"),
+            startup::Source::System | startup::Source::System32 => {
+                Text::new("запись Run для всех", "Run key of all users")
+            }
+            startup::Source::Folder => Text::new("папка автозагрузки", "Startup folder"),
+            startup::Source::FolderAll => Text::new("общая папка", "common Startup folder"),
+            startup::Source::Store => Text::same("Microsoft Store"),
+        };
+        Self {
+            title: e.title.clone(),
+            command: e.command.clone(),
+            from,
+            on: e.enabled,
+            locked: e.locked,
+            entry: Some(e),
+        }
+    }
 }
 
 /// Everything the overview says besides junk.
@@ -232,6 +274,123 @@ impl Pc {
         }
     }
 
+    // ---- lists ----
+
+    pub fn restart(&self) -> std::io::Result<()> {
+        if let Self::This(_) = self { boot::restart() } else { Ok(()) }
+    }
+
+    pub fn is_admin(&self) -> bool {
+        matches!(self, Self::Demo { .. }) || sys::is_admin()
+    }
+
+    /// The antivirus that may block changes, if it is not Windows' own.
+    pub fn antivirus(&self) -> Option<&'static str> {
+        if let Self::This(_) = self { actions::other_antivirus() } else { None }
+    }
+
+    /// What a list page shows; `None` for the pages that are looked through instead.
+    pub fn read(&self, tab: Tab) -> Option<Read> {
+        let Self::This(ctx) = self else {
+            self.wait(120);
+            return DEMO.lock().ok()?.read(tab);
+        };
+        let reg = sys::registry();
+        Some(match tab {
+            Tab::Privacy => Read::Privacy(ITEMS.iter().map(|i| privacy::is_protected(i, &reg)).collect()),
+            Tab::Startup => {
+                let entries = startup::entries(ctx, &reg, &sys::store_titles());
+                Read::Startup(entries.into_iter().map(StartItem::new).collect())
+            }
+            Tab::Services => {
+                let host = ThisPc::new(ctx);
+                let state =
+                    SERVICES.iter().enumerate().filter_map(|(n, s)| Some((n, services::is_enabled(&host, s.name)?)));
+                Read::Services(state.collect())
+            }
+            Tab::Boot => Read::Boot(boot::report()),
+            Tab::Registry => Read::Registry(regclean::CATEGORIES.iter().map(|c| regclean::scan(c, &reg)).collect()),
+            Tab::History => Read::History(history::load(ctx)),
+            Tab::Quarantine => Read::Quarantine(quarantine::sessions(ctx)),
+            Tab::Backups => Read::Backups(regclean::backups(ctx)),
+            Tab::Overview | Tab::Junk | Tab::Drives | Tab::Settings => return None,
+        })
+    }
+
+    /// Switch tracking items off or on. Returns those that did not change. Everything at once is a big change, so a
+    /// restore point comes first.
+    pub fn set_privacy(&self, items: &[usize], off: bool) -> Vec<usize> {
+        let Self::This(ctx) = self else {
+            self.wait(150);
+            if let Ok(mut d) = DEMO.lock() {
+                items.iter().for_each(|n| d.privacy[*n] = off);
+            }
+            return Vec::new();
+        };
+        let (reg, mut settings) = (sys::registry(), settings::load(ctx));
+        if items.len() > 1 {
+            restore_point::before(ctx, &mut settings, &reg, "privacy");
+        }
+        let wanted: Vec<_> = items.iter().map(|n| &ITEMS[*n]).collect();
+        let failed = actions::set_privacy(ctx, &reg, &ThisPc::new(ctx), &mut settings, &wanted, off);
+        items.iter().copied().filter(|n| failed.iter().any(|f| f.id == ITEMS[*n].id)).collect()
+    }
+
+    pub fn set_startup(&self, item: &StartItem, on: bool) -> std::io::Result<()> {
+        if let (Self::This(ctx), Some(entry)) = (self, &item.entry) {
+            return actions::set_startup(ctx, &sys::registry(), entry, on);
+        }
+        self.wait(150);
+        if let Ok(mut d) = DEMO.lock() {
+            d.startup.iter_mut().filter(|i| i.title == item.title).for_each(|i| i.on = on);
+        }
+        Ok(())
+    }
+
+    pub fn set_service(&self, n: usize, on: bool) -> std::io::Result<()> {
+        if let Self::This(ctx) = self {
+            return actions::set_service(ctx, &ThisPc::new(ctx), &SERVICES[n], on);
+        }
+        self.wait(300);
+        if let Ok(mut d) = DEMO.lock() {
+            d.services.iter_mut().filter(|s| s.0 == n).for_each(|s| s.1 = on);
+        }
+        Ok(())
+    }
+
+    /// Returns the session with the copy and how many entries went.
+    pub fn clean_registry(&self, found: &[Found]) -> (String, usize) {
+        let Self::This(ctx) = self else {
+            self.wait(400);
+            if let Ok(mut d) = DEMO.lock() {
+                d.registry = [0; 4];
+            }
+            return ("demo".into(), found.len());
+        };
+        let (reg, mut settings) = (sys::registry(), settings::load(ctx));
+        restore_point::before(ctx, &mut settings, &reg, "registry");
+        let session = quarantine::new_session(ctx);
+        let n = regclean::clean(ctx, found, &session, &reg);
+        ctx.log(&format!("registry {session}: {n} of {} entries", found.len()));
+        if n > 0 {
+            history::add(ctx, Entry { n: Some(n as i64), session: session.clone(), ..Entry::new("registry") });
+        }
+        (session, n)
+    }
+
+    pub fn restore_registry(&self, session: &str) -> usize {
+        let Self::This(ctx) = self else {
+            self.wait(300);
+            if let Ok(mut d) = DEMO.lock() {
+                d.registry = DEMO_REGISTRY;
+            }
+            return 5;
+        };
+        let n = regclean::restore(ctx, session, &sys::registry());
+        history::add(ctx, Entry { n: Some(n as i64), what: session.into(), ..Entry::new("regrestored") });
+        n
+    }
+
     pub fn demo_load() -> Load {
         Load { processor: 18.0, memory: Memory { total: 32 << 30, free: 21 << 30 }, disk_mb: 3.0 }
     }
@@ -263,5 +422,124 @@ fn demo_junk(kind: Kind) -> Look {
         Kind::Cache => look(1566.0, 9207, &[(same("Chrome"), 1136.0), (yandex, 318.0), (same("Edge"), 112.0)]),
         Kind::History => look(212.0, 12, &[(same("Chrome"), 180.0), (yandex, 32.0)]),
         Kind::Cookies => look(24.0, 6, &[(same("Chrome"), 17.0), (yandex, 7.0)]),
+    }
+}
+
+/// The made-up PC remembers what was switched, so every page can be tried out.
+struct Demo {
+    privacy: Vec<bool>,
+    startup: Vec<StartItem>,
+    services: Vec<(usize, bool)>,
+    registry: [usize; 4],
+}
+
+const DEMO_REGISTRY: [usize; 4] = [64, 17, 4, 7];
+
+static DEMO: std::sync::LazyLock<Mutex<Demo>> = std::sync::LazyLock::new(|| {
+    let item = |title: &str, command: &str, from, on| StartItem {
+        title: title.into(),
+        command: command.into(),
+        from,
+        on,
+        locked: false,
+        entry: None,
+    };
+    let (user, all) =
+        (Text::new("ваша запись Run", "your Run key"), Text::new("запись Run для всех", "Run key of all users"));
+    let programs = r"C:\Program Files";
+    Mutex::new(Demo {
+        privacy: (0..ITEMS.len()).map(|n| matches!(n, 1 | 3 | 6)).collect(),
+        startup: vec![
+            item("Discord", r"C:\Users\Alex\AppData\Local\Discord\Update.exe --processStart Discord.exe", user, true),
+            item("Steam", &format!(r"{programs} (x86)\Steam\steam.exe -silent"), user, true),
+            item(
+                "Telegram Desktop",
+                r"C:\Users\Alex\AppData\Roaming\Telegram Desktop\Telegram.exe -autostart",
+                user,
+                true,
+            ),
+            item("NVIDIA App", &format!(r"{programs}\NVIDIA Corporation\NVIDIA App\NVIDIA App.exe"), all, true),
+            item("Realtek HD Audio", &format!(r"{programs}\Realtek\Audio\HDA\RtkAudUService64.exe"), all, true),
+            item("Windows Security", r"C:\Windows\System32\SecurityHealthSystray.exe", all, true),
+            item("Spotify", "SpotifyAB.SpotifyMusic", Text::same("Microsoft Store"), true),
+            item(
+                "Microsoft Edge",
+                &format!(r"{programs} (x86)\Microsoft\Edge\Application\msedge.exe --no-startup-window"),
+                user,
+                false,
+            ),
+            item("OneDrive", &format!(r"{programs}\Microsoft OneDrive\OneDrive.exe /background"), user, false),
+        ],
+        services: (0..SERVICES.len()).map(|n| (n, !matches!(n, 7 | 8))).collect(),
+        registry: DEMO_REGISTRY,
+    })
+});
+
+impl Demo {
+    fn read(&self, tab: Tab) -> Option<Read> {
+        let now = chrono::Local::now().timestamp();
+        let entry = |t: &str, kind: &str| Entry { t: t.into(), ..Entry::new(kind) };
+        Some(match tab {
+            Tab::Privacy => Read::Privacy(self.privacy.clone()),
+            Tab::Startup => Read::Startup(self.startup.clone()),
+            Tab::Services => Read::Services(self.services.clone()),
+            Tab::Boot => {
+                let run = |(n, total): (usize, &f64)| {
+                    let main = (total * 7.25).round() / 10.0;
+                    let time = now - 86400 * (n as i64 * 2 + 1);
+                    Boot { time, total: *total, main, post: ((total - main) * 10.0).round() / 10.0 }
+                };
+                let seconds = [29.4, 31.0, 48.2, 52.3, 50.1, 55.4, 51.0, 58.9, 50.2, 54.0, 50.3, 48.9];
+                let culprit = |name: &str, kind, average, times| Culprit {
+                    name: name.into(),
+                    file: format!("{name}.exe"),
+                    kind,
+                    average,
+                    worst: average * 1.4,
+                    times,
+                };
+                use boot::Kind::{App, Driver, Service};
+                Read::Boot(Report {
+                    boots: seconds.iter().enumerate().map(run).collect(),
+                    culprits: vec![
+                        culprit("Discord", App, 6.2, 5),
+                        culprit("Steam Client Bootstrapper", App, 3.8, 4),
+                        culprit("SysMain", Service, 2.3, 3),
+                        culprit("Realtek HD Audio", Driver, 1.7, 5),
+                    ],
+                    window: 5,
+                })
+            }
+            Tab::Registry => {
+                let found = |n: usize| Found {
+                    backup: String::new(),
+                    key: format!(r"HKCU\Software\Example{n}"),
+                    value: Some(format!(r"C:\Program Files\Old Program {n}\program.exe")),
+                };
+                Read::Registry(self.registry.iter().map(|n| (1..=*n).map(found).collect()).collect())
+            }
+            Tab::History => Read::History(vec![
+                Entry { freed: Some(8_375_186_227.0), ..entry("2026-12-27T14:05:09", "found") },
+                Entry { n: Some(3), ..entry("2026-12-20T19:41:00", "updates") },
+                Entry { what: "adid".into(), on: Some(true), ..entry("2026-12-20T19:32:00", "privacy") },
+                Entry { what: "OneDrive".into(), on: Some(false), ..entry("2026-12-14T10:11:00", "startup") },
+                Entry { freed: Some(2_362_232_012.0), ..entry("2026-12-03T14:05:09", "clean") },
+                Entry { n: Some(24), ..entry("2026-12-03T14:01:30", "registry") },
+            ]),
+            Tab::Quarantine => {
+                let s = |days: i64, mb: u64| quarantine::Session {
+                    name: "demo".into(),
+                    path: Default::default(),
+                    time: now - days * 86400,
+                    bytes: mb << 20,
+                };
+                Read::Quarantine(vec![s(0, 7987), s(9, 1240), s(24, 2253)])
+            }
+            Tab::Backups => {
+                let b = |days: i64, files| Backup { session: "demo".into(), time: now - days * 86400, files };
+                Read::Backups(vec![b(0, 5), b(24, 3)])
+            }
+            Tab::Overview | Tab::Junk | Tab::Drives | Tab::Settings => return None,
+        })
     }
 }
