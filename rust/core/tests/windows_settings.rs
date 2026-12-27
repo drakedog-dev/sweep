@@ -144,12 +144,12 @@ fn startup_entries_like_in_task_manager() {
     // a shortcut in the Startup folder of all users
     let folder = PathBuf::from(powershell("[Environment]::GetFolderPath('CommonStartup')"));
     let file = folder.join("SweepRustTest Ярлык.lnk");
-    make_shortcut(&file, r"C:\Windows\notepad.exe", "/startup /б");
+    make_shortcut(&file, r"C:\Windows\notepad.exe", "/startup /x");
     let entries = startup::entries(&c, &r, &titles);
     let entry = entries.iter().find(|e| e.title == "SweepRustTest Ярлык").expect("the shortcut is listed");
     fs::remove_file(&file).unwrap();
     assert_eq!(entry.source, startup::Source::FolderAll);
-    assert_eq!(entry.command.to_lowercase(), r"c:\windows\notepad.exe /startup /б");
+    assert_eq!(entry.command.to_lowercase(), r"c:\windows\notepad.exe /startup /x");
     for e in &entries {
         println!("  {:?} {} | {} | {}", e.source, e.title, if e.enabled { "on" } else { "off" }, e.command);
     }

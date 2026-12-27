@@ -10,6 +10,7 @@
 //! Everything takes a [`Ctx`], which holds the folders to work in. Tests give it a sandbox and run anywhere;
 //! the program gives it the real Windows folders.
 
+pub mod actions;
 pub mod apps;
 pub mod automatic;
 pub mod boot;
