@@ -78,6 +78,13 @@ pub fn take(folder: &Path, wallpaper: Option<&Path>) -> Result<(), Box<dyn std::
             shot(&format!("{tag}-{name}"), full, 1.0)?;
             shot(&format!("{tag}-{name}-small"), (900, 600), 1.0)?;
         }
+        // Every page but the three above, so a new one cannot be forgotten
+        for (tab, _) in state::TABS.into_iter().skip(3) {
+            state::with(|a| a.pc.read(tab).map(|r| a.take(r)));
+            show(tab, usize::from(tab == Tab::Privacy));
+            shot(&format!("{tag}-{tab:?}").to_lowercase(), full, 1.0)?;
+            shot(&format!("{tag}-{tab:?}-small").to_lowercase(), (900, 600), 1.0)?;
+        }
         ui.global::<Theme>().set_light(true);
         for (name, tab, chosen) in [("overview", Tab::Overview, 0), ("junk", Tab::Junk, 6)] {
             show(tab, chosen);

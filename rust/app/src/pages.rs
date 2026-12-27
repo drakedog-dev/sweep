@@ -4,45 +4,52 @@ use slint::{ComponentHandle, Model, ModelRc};
 use sweep_core::drives::ROWS;
 use sweep_core::junk::CATEGORIES;
 
-use crate::state::{App, Busy, Outcome, Tab, list, text};
+use crate::state::{App, Busy, Outcome, TABS, Tab, list};
 use crate::words::{Text, Words, cell_size};
-use crate::{Act, Cell, Column, Main, Mark, Nav, Page, Pair, Row, Section, Tool, icons};
+use crate::{Act, Cell, Column, Main, Mark, Nav, Page, Pair, Row, Run, Section, Tool, icons, lists};
 
 /// The rows of the overview lead to these sections.
 pub const OVERVIEW: [&str; 6] = ["junk", "drives", "registry", "startup", "privacy", "boot"];
 
 /// Everything one page shows.
 #[derive(Default)]
-struct View {
-    title: String,
-    tools: Vec<Tool>,
-    number: String,
-    say: String,
-    say_more: String,
-    acts: Vec<Act>,
-    cells: Vec<i32>,
-    columns_of_cells: usize,
-    marks: Vec<Mark>,
-    columns: Vec<Column>,
-    rows: Vec<Row>,
-    chosen: Option<usize>,
-    empty: String,
-    pane: Option<Pane>,
-    facts: Vec<Pair>,
-    remark: String,
+pub struct View {
+    pub title: String,
+    pub tools: Vec<Tool>,
+    pub number: String,
+    pub number_tail: String,
+    pub say: String,
+    pub say_more: String,
+    pub acts: Vec<Act>,
+    pub cells: Vec<i32>,
+    pub columns_of_cells: usize,
+    pub runs: Vec<Run>,
+    /// Share of the height of the runs.
+    pub average: f32,
+    pub marks: Vec<Mark>,
+    pub columns: Vec<Column>,
+    pub rows: Vec<Row>,
+    /// Rows end with a switch.
+    pub flips: bool,
+    pub chosen: Option<usize>,
+    pub empty: String,
+    pub pane: Option<Pane>,
+    pub facts: Vec<Pair>,
+    pub remark: String,
 }
 
 #[derive(Default)]
-struct Pane {
-    title: String,
-    text: String,
-    pairs: Vec<Pair>,
-    note: String,
+pub struct Pane {
+    pub title: String,
+    pub text: String,
+    pub pairs: Vec<Pair>,
+    pub note: String,
+    pub acts: Vec<Act>,
 }
 
 // Tones of a cell in the list, see `ui/page.slint`
-const DIM: i32 = 0;
-const PLAIN: i32 = 1;
+pub const DIM: i32 = 0;
+pub const PLAIN: i32 = 1;
 const WARN: i32 = 2;
 
 pub fn show(app: &App, ui: &Main) {
@@ -51,15 +58,19 @@ pub fn show(app: &App, ui: &Main) {
         Tab::Overview => overview(app),
         Tab::Junk => junk(app),
         Tab::Drives => drives(app),
+        _ => lists::view(app),
     };
     let page = ui.global::<Page>();
     page.set_title(v.title.into());
     page.set_tools(list(v.tools));
+    page.set_number_tail(v.number_tail.into());
     page.set_say(v.say.into());
     page.set_say_more(v.say_more.into());
     page.set_acts(list(v.acts));
     page.set_marks(list(v.marks));
-    page.set_marks_room(app.tab == Tab::Overview);
+    page.set_runs(list(v.runs));
+    page.set_average(v.average);
+    page.set_marks_room(matches!(app.tab, Tab::Overview | Tab::Privacy | Tab::Boot));
     // While the eraser is on this page, the number and the cells are its own
     let wiping = matches!(&app.busy, Some(Busy::Cleaning { tab, .. }) if *tab == app.tab);
     if let (true, Some(Busy::Cleaning { cells, columns, .. })) = (wiping, &app.busy) {
@@ -74,6 +85,7 @@ pub fn show(app: &App, ui: &Main) {
         app.cells.set_vec(v.cells);
     }
     page.set_columns(list(v.columns));
+    page.set_has_flips(v.flips);
     page.set_rows(list(v.rows));
     page.set_chosen_row(v.chosen.map_or(-1, |n| n as i32));
     page.set_empty(v.empty.into());
@@ -83,6 +95,7 @@ pub fn show(app: &App, ui: &Main) {
     page.set_pane_text(pane.text.into());
     page.set_pane_pairs(list(pane.pairs));
     page.set_pane_note(pane.note.into());
+    page.set_pane_acts(list(pane.acts));
     page.set_facts(list(v.facts));
     page.set_remark(v.remark.into());
 }
@@ -103,7 +116,7 @@ fn menu(app: &App, ui: &Main) {
         icon: icon.into(),
         text: w.t(ru, en).into(),
         count: count.into(),
-        ready: matches!(id, "overview" | "junk" | "drives"),
+        ready: TABS.iter().any(|(_, name)| *name == id),
     };
     let size = |bytes: u64| if bytes > 0 { w.size(bytes) } else { String::new() };
     let number = |n: Option<usize>| n.filter(|n| *n > 0).map(|n| w.number(n as u64)).unwrap_or_default();
@@ -139,11 +152,7 @@ fn menu(app: &App, ui: &Main) {
         item("backups", icons::ARCHIVE_RESTORE, "Копии реестра", "Registry backups", none()),
         item("settings", icons::SETTINGS, "Настройки", "Settings", none()),
     ]));
-    let current = match app.tab {
-        Tab::Overview => "overview",
-        Tab::Junk => "junk",
-        Tab::Drives => "drives",
-    };
+    let current = TABS.iter().find(|(tab, _)| *tab == app.tab).map_or("", |(_, name)| name);
     nav.set_current(current.into());
 }
 
@@ -154,7 +163,7 @@ type Share = (u64, i32);
 
 /// Lays the shares out column after column, so each of them is one block. Returns the cells row after row, the size of
 /// one cell, and the column in which every share begins.
-fn field(shares: &[Share], columns: usize, lines: usize) -> (Vec<i32>, u64, Vec<usize>) {
+pub fn field(shares: &[Share], columns: usize, lines: usize) -> (Vec<i32>, u64, Vec<usize>) {
     let sizes: Vec<u64> = shares.iter().map(|s| s.0).collect();
     let one = cell_size(&sizes, columns * lines);
     let mut cells = vec![0; columns * lines];
@@ -171,11 +180,11 @@ fn field(shares: &[Share], columns: usize, lines: usize) -> (Vec<i32>, u64, Vec<
     (cells, one, starts)
 }
 
-fn act(id: &str, label: String, main: bool) -> Act {
+pub fn act(id: &str, label: String, main: bool) -> Act {
     Act { id: id.into(), text: label.into(), main }
 }
 
-fn tool(id: &str, icon: &str, label: String, enabled: bool) -> Tool {
+pub fn tool(id: &str, icon: &str, label: String, enabled: bool) -> Tool {
     Tool { id: id.into(), icon: icon.into(), text: label.into(), enabled }
 }
 
@@ -345,7 +354,10 @@ fn overview(app: &App) -> View {
             icons::DATABASE,
             w.t("Реестр", "Registry"),
             w.t("записи удалённых программ", "entries of removed programs"),
-            value(o.registry.map(|n| w.number(n as u64))),
+            match o.registry {
+                Some(0) => (w.t("чисто", "clean"), DIM),
+                n => value(n.map(|n| w.number(n as u64))),
+            },
         ),
         (
             icons::POWER,
@@ -368,16 +380,22 @@ fn overview(app: &App) -> View {
             o.boot
                 .map(|(_, usual)| format!("{} {}\u{a0}{}", w.t("обычно", "usually"), usual.round(), w.t("с", "s")))
                 .unwrap_or_else(|| w.t("как быстро включается ПК", "how fast the PC starts")),
-            value(o.boot.map(|(last, _)| format!("{}\u{a0}{}", w.decimal(last, 1), w.t("с", "s")))),
+            match o.boot {
+                // Everything else is known, so Windows has simply not measured a start yet
+                None if o.registry.is_some() => (w.t("нет данных", "no data"), DIM),
+                boot => value(boot.map(|(last, _)| format!("{}\u{a0}{}", w.decimal(last, 1), w.t("с", "s")))),
+            },
         ),
     ];
     v.rows = rows
         .into_iter()
         .map(|(icon, name, note, (value, tone))| Row {
             tick: -1,
+            flip: -1,
             icon: icon.into(),
             name: name.into(),
             cells: list(vec![cell(note, DIM), cell(value, tone)]),
+            ..Row::default()
         })
         .collect();
     v.facts = overview_facts(app).iter().collect();
@@ -461,13 +479,14 @@ fn junk(app: &App) -> View {
             let (note, tone) = short_note(c.id);
             Row {
                 tick: i32::from(app.ticks[n]),
-                icon: text(""),
+                flip: -1,
                 name: w.of(&c.name).into(),
                 cells: list(vec![
                     cell(w.of(&note).to_string(), tone),
                     cell(look.filter(|l| l.files > 0).map(|l| w.number(l.files)).unwrap_or_default(), DIM),
                     look.map(|l| amount(w, l.bytes)).map(|(s, tone)| cell(s, tone)).unwrap_or_default(),
                 ]),
+                ..Default::default()
             }
         })
         .collect();
@@ -483,6 +502,7 @@ fn junk(app: &App) -> View {
                 .and_then(|t| day(w, t))
                 .map(|d| w.t("Последняя очистка ", "Last cleaned on ") + &d)
                 .unwrap_or_default(),
+            ..Default::default()
         });
     }
     v
@@ -566,9 +586,10 @@ fn drives(app: &App) -> View {
             };
             Row {
                 tick: i32::from(drive.ticks[*n]),
-                icon: text(""),
+                flip: -1,
                 name: w.of(&ROWS[*n].name).into(),
                 cells: list(vec![cell(title, DIM), cell(w.number(p.items), DIM), cell(w.size(p.bytes), PLAIN)]),
+                ..Default::default()
             }
         })
         .collect();
@@ -583,6 +604,7 @@ fn drives(app: &App) -> View {
                 pair(w.t("Свободно", "Free"), w.size(volume.free)),
             ],
             note: String::new(),
+            ..Default::default()
         });
     }
     v
@@ -591,24 +613,24 @@ fn drives(app: &App) -> View {
 // ---- small things ----
 
 /// A size for the list; nothing is said to be clean, not "0 B".
-fn amount(w: Words, bytes: u64) -> (String, i32) {
+pub fn amount(w: Words, bytes: u64) -> (String, i32) {
     if bytes == 0 { (w.t("чисто", "clean"), DIM) } else { (w.size(bytes), PLAIN) }
 }
 
-fn column(title: &str, width: f32, right: bool) -> Column {
+pub fn column(title: &str, width: f32, right: bool) -> Column {
     Column { title: title.into(), width, right }
 }
 
-fn cell(s: String, tone: i32) -> Cell {
+pub fn cell(s: String, tone: i32) -> Cell {
     Cell { text: s.into(), tone }
 }
 
-fn pair(name: String, value: String) -> Pair {
+pub fn pair(name: String, value: String) -> Pair {
     Pair { name: name.into(), value: value.into() }
 }
 
 /// `2026-12-03T14:05:09` as `3 декабря`.
-fn day(w: Words, time: &str) -> Option<String> {
+pub fn day(w: Words, time: &str) -> Option<String> {
     use chrono::Datelike;
     let t = chrono::NaiveDateTime::parse_from_str(time, "%Y-%m-%dT%H:%M:%S").ok()?;
     const MONTHS: [Text; 12] = [

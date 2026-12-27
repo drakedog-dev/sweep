@@ -11,8 +11,8 @@ use slint::winit_030::winit::window::Window;
 use slint::winit_030::{EventResult, WinitWindowAccessor};
 use slint::{ComponentHandle, Weak};
 
-use crate::Main;
 use crate::glass::{Fit, Glass, Wall};
+use crate::{Main, Theme};
 
 /// What Windows shows on one screen.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -90,18 +90,14 @@ pub fn follow(ui: &Main, light: bool) {
     });
 }
 
-/// Dark or light glass from now on.
+/// Dark or light glass. The colours of the interface change together with the glass, once it is ready.
 pub fn set_light(ui: &Main, light: bool) {
     VIEW.with(|v| {
         if let Some(v) = v.borrow_mut().as_mut() {
             v.light = light;
-            v.wall = Arc::new(Wall::plain([26, 26, 30], light));
         }
     });
-    ui.window().with_winit_window(|w| {
-        redraw(w, true);
-        check(w);
-    });
+    ui.window().with_winit_window(check);
 }
 
 /// Look whether the desktop has another picture now, or the window is on another screen.
@@ -123,7 +119,7 @@ pub fn check(window: &Window) {
         return;
     }
     std::thread::spawn(move || {
-        let wall = Arc::new(desk.prepare());
+        let (wall, light) = (Arc::new(desk.prepare()), desk.light);
         let _ = slint::invoke_from_event_loop(move || {
             let ui = VIEW.with(|v| {
                 let mut v = v.borrow_mut();
@@ -132,7 +128,11 @@ pub fn check(window: &Window) {
                 v.ui.upgrade()
             });
             if let Some(ui) = ui {
-                ui.window().with_winit_window(|w| redraw(w, true));
+                ui.global::<Theme>().set_light(light);
+                ui.window().with_winit_window(|w| {
+                    crate::win::dress(w, light);
+                    redraw(w, true);
+                });
             }
         });
     });

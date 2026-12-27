@@ -17,6 +17,8 @@ from PIL import Image, ImageDraw, ImageFilter, ImageGrab
 
 user32 = ctypes.windll.user32
 user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, *[ctypes.c_int] * 4, wintypes.UINT]
+TOPMOST = wintypes.HWND(-1)
 failures: list[str] = []
 
 
@@ -63,6 +65,11 @@ def rect(hwnd: int) -> tuple[int, int, int, int]:
     return r.left, r.top, r.right, r.bottom
 
 
+def move(hwnd: int, x: int, y: int) -> None:
+    """Also above everything, so nothing covers it on the picture."""
+    assert user32.SetWindowPos(hwnd, TOPMOST, x, y, 0, 0, 0x41), "the window did not move"
+
+
 def shot(name: str) -> Image.Image:
     img = ImageGrab.grab()
     img.save(OUT / f"{name}.png")
@@ -96,7 +103,7 @@ def start(*args: str) -> tuple[subprocess.Popen, int]:
     if not hwnd:
         shot("no-window")
         raise SystemExit(1)
-    user32.SetWindowPos(hwnd, -1, 180, 90, 0, 0, 0x41)       # above everything, so nothing covers it on the picture
+    move(hwnd, 180, 90)
     user32.SetForegroundWindow(hwnd)
     return p, hwnd
 
@@ -119,13 +126,13 @@ def main() -> None:
     time.sleep(4.5)
     before = shot("demo-overview")
     memory(p.pid)
-    user32.SetWindowPos(hwnd, -1, 640, 200, 0, 0, 0x41)
+    move(hwnd, 640, 200)
     time.sleep(0.4)
     moved = shot("demo-moved")
     check("the glass follows the window", colour(before, hwnd) != colour(moved, hwnd))
     t = time.process_time(), time.time()
     for i in range(60):
-        user32.SetWindowPos(hwnd, -1, 640 - i * 6, 200 - i, 0, 0, 0x41)
+        move(hwnd, 640 - i * 6, 200 - i)
         time.sleep(0.01)
     print(f"      60 steps of moving took {time.time() - t[1]:.2f} s")
     memory(p.pid)
@@ -149,37 +156,48 @@ def main() -> None:
     check("the cross closes it", p.poll() is not None)
 
     p, hwnd = start()
-    for _ in range(90):
+    log = Path(os.environ["ProgramData"]) / "Sweep Beta" / "log.txt"
+    t0 = time.time()
+    while time.time() - t0 < 300 and p.poll() is None and not can_clean(hwnd):
         time.sleep(1)
-        log = Path(os.environ["ProgramData"]) / "Sweep Beta" / "log.txt"
-        if p.poll() is not None:
-            break
-        if colour_of_button(hwnd):
-            break
+    check("the PC was looked through", can_clean(hwnd), f"{time.time() - t0:.0f} s")
     shot("real-overview")
     memory(p.pid)
-    press(hwnd, 100, 124)
-    shot("real-junk")
-    press(hwnd, 100, 153)
-    shot("real-drives")
+    for name, y in {"junk": 124, "drives": 153, "registry": 182, "startup": 423, "boot": 452, "privacy": 481, "services": 539,
+                    "history": 651, "quarantine": 680, "backups": 709, "settings": 738}.items():
+        press(hwnd, 100, y, 1.5)
+        shot(f"real-{name}")
     if os.environ.get("SWEEP_SYSTEM_TESTS") == "1":
-        press(hwnd, 100, 61)
-        press(hwnd, -90, 136, 0.8)
+        press(hwnd, 100, 481, 1.5)
+        press(hwnd, 855, 288, 3)                             # the first switch, and back
+        shot("real-privacy-switched")
+        press(hwnd, 855, 288, 3)
+        press(hwnd, 100, 61, 1)
+        press(hwnd, -90, 136, 0.8)                           # Clean
         shot("real-cleaning")
-        time.sleep(25)
+        t0 = time.time()
+        while time.time() - t0 < 120 and not can_clean(hwnd):
+            time.sleep(1)
         shot("real-stored")
-        press(hwnd, -300, 136, 25)                           # Put back
+        press(hwnd, 100, 680, 2)
+        shot("real-quarantine-full")
+        press(hwnd, 100, 61, 1)
+        press(hwnd, -260, 136, 30)                           # Put back
         shot("real-returned")
-        print(log.read_text("utf-8")[-1500:] if log.exists() else "no log")
+        press(hwnd, 100, 651, 1.5)
+        shot("real-history-full")
+        said = log.read_text("utf-8") if log.exists() else ""
+        print(said[-3000:] or "no log")
+        check("it cleaned and wrote it down", "to quarantine" in said)
     check("it is still alive", p.poll() is None)
     p.kill()
 
 
-def colour_of_button(hwnd: int) -> bool:
-    """The violet button appears when the look through the PC is over."""
+def can_clean(hwnd: int) -> bool:
+    """The violet button stands there only when nothing is going on."""
     _, top, right, _ = rect(hwnd)
-    r, g, b = ImageGrab.grab().getpixel((right - 60, top + 122))[:3]
-    return b > 200 and b > g + 60 and r > 120
+    r, g, b = ImageGrab.grab().getpixel((right - 45, top + 124))[:3]
+    return abs(r - 173) < 12 and abs(g - 145) < 12 and b > 240
 
 
 if __name__ == "__main__":
