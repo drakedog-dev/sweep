@@ -16,6 +16,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use parse::SOURCE;
@@ -211,7 +212,9 @@ impl Winget {
 
     /// Ids and versions of everything winget recognises as installed.
     pub fn installed_ids(&self) -> io::Result<Vec<(String, String)>> {
-        let file = std::env::temp_dir().join(format!("sweep-winget-{}.json", std::process::id()));
+        static NUMBER: AtomicUsize = AtomicUsize::new(0);
+        let number = NUMBER.fetch_add(1, Ordering::Relaxed);
+        let file = std::env::temp_dir().join(format!("sweep-winget-{}-{number}.json", std::process::id()));
         self.ask(&["export", "-o", &file.to_string_lossy(), "--source", SOURCE, "--include-versions"], 5 * MINUTE);
         let text = fs::read_to_string(&file);
         fsx::remove(&file)?;

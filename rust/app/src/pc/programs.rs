@@ -7,6 +7,7 @@ use sweep_core::guard::{self, Drift};
 use sweep_core::history::{self, Entry};
 use sweep_core::host::ThisPc;
 use sweep_core::programs::{self, Program, StoreApp};
+use sweep_core::release::{self, Release};
 use sweep_core::settings::{self, ProgramUpdates};
 use sweep_core::uninstall::leftovers::{self, Kind, Leftover, Traces};
 use sweep_core::uninstall::{self, remove};
@@ -357,6 +358,24 @@ impl Pc {
         }
     }
 
+    // ---- Sweep itself ----
+
+    pub fn latest_release(&self) -> Result<Release, release::Trouble> {
+        let Self::This(ctx) = self else {
+            self.wait(900);
+            return Ok(Release { version: sweep_core::VERSION.into(), ..Release::default() });
+        };
+        release::latest(ctx, &release::Internet).inspect_err(|e| ctx.log(&format!("self update: {e}")))
+    }
+
+    /// Download the installer, check it and start it.
+    pub fn install_release(&self, release: &Release, job: &Job) -> Result<(), release::Trouble> {
+        let Self::This(ctx) = self else { return Ok(()) };
+        let file = release::download(ctx, &release::Internet, release, job)?;
+        ctx.log(&format!("self update: starting {}", file.display()));
+        release::install(&file).map_err(release::Trouble::Download)
+    }
+
     pub fn program_updates(&self) -> ProgramUpdates {
         self.settings().prog_updates
     }
@@ -423,6 +442,21 @@ impl Pc {
         settings::save(ctx, &settings);
         ctx.log(&format!("guard: put back {:?}, failed: {failed:?}", found.drift));
         failed.len()
+    }
+
+    /// The scheduled tasks lead to this program, also after it was moved to another folder.
+    pub fn keep_tasks(&self) {
+        let (Self::This(ctx), Ok(program)) = (self, std::env::current_exe()) else { return };
+        let (host, program) = (ThisPc::new(ctx), program.to_string_lossy().into_owned());
+        let guard = settings::load(ctx).guard.enabled && !guard::starts(&host, &program);
+        let weekly = tuning::weekly(&host).is_some() && !tuning::weekly_starts(&host, &program);
+        let renew = [
+            guard.then(|| guard::schedule(&host, &program, true)),
+            weekly.then(|| tuning::set_weekly(&host, &program, true)),
+        ];
+        for result in renew.into_iter().flatten() {
+            ctx.log(&format!("a scheduled task leads to {program} now: {result:?}"));
+        }
     }
 
     /// Whether the weekly cleaning is on.
@@ -503,7 +537,10 @@ fn demo_updates() -> Vec<Update> {
         installed_name: title.into(),
         package: Package {
             publisher: "Example".into(),
-            notes: "Исправлены ошибки, ускорен запуск.".into(),
+            notes: "Исправлены ошибки, ускорен запуск. "
+                .repeat(if title == "Telegram Desktop" { 18 } else { 1 })
+                .trim()
+                .into(),
             notes_url: format!("https://{host}/"),
             sha256: true,
             ..Package::default()

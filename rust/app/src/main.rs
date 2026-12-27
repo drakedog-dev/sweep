@@ -8,6 +8,7 @@ mod installed;
 mod lists;
 mod market;
 mod more;
+mod own;
 mod pages;
 mod pc;
 mod shots;
@@ -121,6 +122,7 @@ fn run(pc: Pc, page: Option<String>) -> Result<(), slint::PlatformError> {
     ui.global::<Theme>().set_light(light);
     let lang = state::language(&pc.settings().lang, sweep_core::sys::ui_language());
     pages::frame(Words(lang), &ui);
+    let size = App::window_size(&pc.settings());
     let measured = pc.clone();
     App::start(&ui, pc, lang);
     setup(&ui);
@@ -155,6 +157,11 @@ fn run(pc: Pc, page: Option<String>) -> Result<(), slint::PlatformError> {
         slint::CloseRequestResponse::KeepWindowShown
     });
 
+    if let Some((w, h, maximised)) = size {
+        let (w, h) = (w.clamp(900, 7680), h.clamp(600, 4320));
+        ui.window().set_size(slint::LogicalSize::new(w as f32, h as f32));
+        ui.window().set_maximized(maximised);
+    }
     ui.show()?;
     let weak = ui.as_weak();
     slint::Timer::single_shot(Duration::ZERO, move || {
@@ -169,12 +176,16 @@ fn run(pc: Pc, page: Option<String>) -> Result<(), slint::PlatformError> {
                 let pc = a.pc.clone();
                 std::thread::spawn(move || pc.purge_old());
             }
+            if a.needs_terms() {
+                a.ask_for_terms();
+            }
             a.look();
             a.glance_at_guard();
             a.read(state::Tab::Programs);
             if let Some(page) = page {
                 a.go(&page);
             }
+            a.ask_for_new_version();
             let updates = &a.settings.prog_updates;
             if updates.auto && sweep_core::settings::is_older(&updates.last_check, 24) {
                 a.check_updates();

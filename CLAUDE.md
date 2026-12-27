@@ -70,7 +70,7 @@ designer's mock-up. Details in `rust/README.md`.
 - Everything 1.x does is ported to the core. `rust/app` is the window (Slint, software renderer): one page frame
   (`ui/page.slint`) that `src/pages.rs` fills, glass made on the processor from the user's own wallpaper (`src/glass.rs`,
   `src/wall.rs`; Sweep has no background of its own). Colours and glass curves are the designer's. All twenty sections are there. `installed.rs` is the list of
-  programs with the removal in six steps, `market.rs` updates, installs and their queue, `watch.rs` Guard, `pc/` everything the
+  programs with the removal in six steps, `market.rs` updates, installs and their queue, `watch.rs` Guard, `own.rs` Sweep's own new versions, `pc/` everything the
   window asks the PC for, with a made-up PC next to it (`--demo`). New in 2.0:
   `uninstall::leftovers::of_gone` (traces of programs that are long gone), `uninstall::run_all` (several programs at once),
   `quarantine::free_now` (free the space of one cleaning at once). `actions.rs` holds what one click does in several steps.
@@ -80,6 +80,7 @@ designer's mock-up. Details in `rust/README.md`.
 - CI (`rust.yml`, only this branch) runs on real Windows and compares every scan with 1.x (`rust/tools/compare.py`). Reports:
   `git notes --ref=rust-windows show HEAD`, `--ref=rust-linux`, `--ref=rust-window`. The last one opens the real window; the
   program and the pictures (it installs and removes two programs with the mouse): `git fetch origin +refs/builds/window:refs/builds/window`.
+- `rust/installer/Sweep.iss` installs it as "Sweep Beta" next to 1.x; CI builds it, installs, updates and uninstalls it.
 - Nothing is released from this branch. Do not merge it into `main` and do not push anything as `beta`: `release.yml` would act.
 
 ## Good to know

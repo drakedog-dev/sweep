@@ -377,9 +377,9 @@ component ListRow inherits Rectangle {
         spacing: 14px;
         HorizontalLayout {
             spacing: 11px;
-            horizontal-stretch: Page.columns[0].width == 0px ? 1 : 0;
+            horizontal-stretch: root.data.head || Page.columns[0].width == 0px ? 1 : 0;
             min-width: Page.columns[0].width;
-            max-width: Page.columns[0].width == 0px ? 10000px : Page.columns[0].width;
+            max-width: root.data.head || Page.columns[0].width == 0px ? 10000px : Page.columns[0].width;
             if root.data.tick >= 2: Rectangle {
                 width: 16px;
                 if root.data.tick == 2: Icon { size: 15px; commands: "M20 6 9 17l-5-5"; stroke: Theme.dim; }
@@ -548,8 +548,14 @@ component Pane inherits Rectangle {
             }
             Line { y: parent.height - 3px; height: 1px; }
         }
-        Text { text: Page.pane-note; color: Theme.sub; wrap: word-wrap; vertical-stretch: 0; }
-        Rectangle { vertical-stretch: 1; }
+        Text {
+            text: Page.pane-note;
+            color: Theme.sub;
+            wrap: word-wrap;
+            overflow: elide;
+            vertical-stretch: 1;
+            min-height: 0px;
+        }
         for a in Page.pane-acts: Button { text: a.text; main: a.main; size: 32px; clicked => { Page.act(a.id); } }
     }
 }
