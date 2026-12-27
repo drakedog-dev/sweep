@@ -99,7 +99,7 @@ fn answer(ctx: &Ctx, args: &[&str]) -> Option<Value> {
         ["volumes"] => json!(sys::volumes()),
         ["drive", letter] => {
             let letter = letter.chars().next().filter(char::is_ascii_alphabetic)?.to_ascii_uppercase();
-            let junk = drives::scan(letter, &Job::silent());
+            let junk = drives::scan(ctx, letter, &Job::silent());
             json!({ "seconds": took(), "bytes": junk.bytes(), "piles": junk })
         }
         ["sessions"] => json!({ "quarantine": quarantine::sessions(ctx), "registry": regclean::backups(ctx) }),

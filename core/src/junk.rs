@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 
+use crate::keep::Keep;
 use crate::quarantine::{self, Moved};
 use crate::registry::Registry;
 use crate::wild::Pattern;
@@ -217,6 +218,8 @@ pub fn items(ctx: &Ctx, category: &Category, reg: &impl Registry) -> Vec<PathBuf
             ctx.log(&format!("junk: pattern skipped, its folder is unknown: {}\\{}", p.base.display(), p.rest));
         }
     }
+    let keep = Keep::load(ctx);
+    found.retain(|p| !keep.has(p));
     // A link frees nothing, and moving it would break whatever it was made for
     found.retain(|p| std::fs::symlink_metadata(p).is_ok_and(|m| !m.is_symlink()));
     if category.min_age_days > 0 {
@@ -275,6 +278,15 @@ pub struct Look {
     pub parts: Vec<(Text, u64)>,
 }
 
+/// Everything a cleaning of this category would take, history of Firefox included.
+pub fn files(ctx: &Ctx, category: &Category, reg: &impl Registry) -> Vec<PathBuf> {
+    let mut found = items(ctx, category, reg);
+    if category.kind == Kind::History {
+        found.extend(firefox::databases(ctx));
+    }
+    found
+}
+
 /// Look through a category. Changes nothing.
 pub fn look(ctx: &Ctx, category: &Category, reg: &impl Registry) -> Look {
     let mut look = Look::default();
@@ -283,11 +295,7 @@ pub fn look(ctx: &Ctx, category: &Category, reg: &impl Registry) -> Look {
         (look.bytes, look.files) = (bin.bytes, bin.items);
         return look;
     }
-    let mut found = items(ctx, category, reg);
-    if category.kind == Kind::History {
-        found.extend(firefox::databases(ctx));
-    }
-    for path in &found {
+    for path in &files(ctx, category, reg) {
         let (bytes, files) = fsx::measure(path);
         look.bytes += bytes;
         look.files += files;

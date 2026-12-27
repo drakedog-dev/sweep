@@ -11,7 +11,7 @@ use crate::state::{App, Tab, later};
 use crate::words::Words;
 
 /// The row of the settings that tells about the program itself.
-pub const ABOUT: usize = 8;
+pub const ABOUT: usize = 9;
 
 #[derive(Default)]
 pub enum Own {

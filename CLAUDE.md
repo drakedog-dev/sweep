@@ -23,6 +23,8 @@ Repository: `drakedog-dev/sweep`. Version 1.x (Python, PySide6) lives in the bra
 
 ## Where things are
 
+- `core/src/keep.rs`: what the user wants never touched (`keep` in the settings). `quarantine::must_stay` asks it before every
+  move; a new rule that finds files asks it too, so they are not counted and offered.
 - `core/` has no interface; every function takes a `Ctx` with the folders to work in. Decisions are plain code tested on
   any system, calls to Windows live only in `core/src/win/`. Services, scheduled tasks and built-in apps go through the
   `Host` trait (`ThisPc` on a real PC, `FakeHost` in tests).
@@ -32,6 +34,7 @@ Repository: `drakedog-dev/sweep`. Version 1.x (Python, PySide6) lives in the bra
   pages), `model.slint` (what pages show), `theme.slint`. `app/src/pages.rs` fills them; `FAMILIES` are pages with tabs.
 - `app/src/glass.rs`, `wall.rs`: the glass. `relief.rs`: the map of 78 blocks, ray-marched once for the size at hand and
   then put together from sprites; `overview.rs` decides what every block shows.
+- `peek.rs`: the files behind a row, a page on top of the one it was opened from.
 - `installed.rs` removal in six steps (`core/src/uninstall/watch.rs` notices an uninstaller that hangs), `market.rs` updates, installs and their queue, `watch.rs` Guard, `own.rs` Sweep's own updates.
 - `app/fonts/` are cuts of Inter made by `tools/fonts.py`; `app/sweep.ico` and `docs/logo.png` by `tools/app_icon.py`;
   the button and the numbers of the README by `tools/download_button.py` and `tools/readme_strip.py`; icons by `tools/icons.py`; `installer/THIRD-PARTY.txt` by `tools/licences.py` (after every change of `Cargo.lock`).

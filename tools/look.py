@@ -222,6 +222,39 @@ def yours() -> tuple[list[Path], list[Path]]:
     return keep, junk
 
 
+def files(hwnd: int, log: Path) -> None:
+    """The list behind a row: one file is never touched from now on, and then it is an ordinary one again."""
+    kept = lambda: json.loads((log.parent / "settings.json").read_text("utf-8")).get("keep", [])
+    press(hwnd, 100, 218, 1.5)                               # Junk, its first row
+    press(hwnd, 1089, 723, 3)                                # Show the files
+    shot("real-files")
+    press(hwnd, 1089, 723, 2)                                # Never touch
+    shot("real-files-kept")
+    found = kept()
+    check("a file is on the list of what is never touched", len(found) == 1 and Path(found[0]).exists(), str(found))
+    press(hwnd, 309, 88, 1)                                  # Back
+    shot("real-files-back")
+    press(hwnd, 100, 768, 1)                                 # Settings
+    press(hwnd, 700, 391, 1)                                 # Never touch
+    press(hwnd, 1089, 723, 1.5)                              # Open the list
+    shot("real-kept")
+    press(hwnd, 928, 280, 3)                                 # the bin of its row
+    shot("real-kept-none")
+    check("and off it again", kept() == [], str(kept()))
+
+
+def one_back(hwnd: int, log: Path) -> None:
+    """One file out of a cleaning that has just been made."""
+    press(hwnd, 1089, 645, 3)                                # Show the files
+    shot("real-stored-files")
+    press(hwnd, 284, 327, 1)                                 # the first one
+    press(hwnd, -90, 159, 4)                                 # Put the chosen back
+    shot("real-stored-one-back")
+    last = json.loads((log.parent / "history.json").read_text("utf-8"))
+    back = [e for e in last if e["kind"] == "restored"]
+    check("one file goes back, the rest stays", len(back) == 1 and back[0].get("n") == 1, str(back))
+
+
 def drives(hwnd: int, log: Path) -> None:
     """The box in front of drive C: off and on again."""
     chosen = lambda: json.loads((log.parent / "settings.json").read_text("utf-8")).get("searchDrives", {}).get("C")
@@ -379,6 +412,7 @@ def main() -> None:
         press(hwnd, 920, 439, 3)                             # the advertising ID off, and back on
         shot("real-privacy-switched")
         press(hwnd, 920, 439, 3)
+        files(hwnd, log)
         press(hwnd, 100, 133, 1)
         check("the overview offers to clean", can_clean(hwnd))
         press(hwnd, 347, 286, 0.8)                           # Clean
@@ -391,6 +425,7 @@ def main() -> None:
         print("      junk that is still there:", [str(f) for f in junk if f.exists()] or "none")
         press(hwnd, 100, 728, 2)
         shot("real-quarantine-full")
+        one_back(hwnd, log)
         press(hwnd, 100, 133, 1)
         press(hwnd, 455, 286, 30)                            # Put back
         shot("real-returned")

@@ -1,5 +1,6 @@
 //! What the window asks the PC for. On a system that is not Windows, and with `--demo`, a made-up PC answers instead.
 
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -19,10 +20,12 @@ use sweep_core::tuning::{self, Effects, Power};
 use sweep_core::uninstall::leftovers::{self, Gone, Traces};
 use sweep_core::uninstall::remove;
 use sweep_core::{
-    Ctx, Job, Text, actions, apps, boot, pc, privacy, programs as installed, regclean, restore_point, startup, sys,
+    Ctx, Job, Text, actions, apps, boot, fsx, pc, privacy, programs as installed, regclean, release, restore_point,
+    startup, sys,
 };
 
 use crate::lists::Read;
+use crate::peek::{Item, Of};
 use crate::state::Tab;
 
 pub mod programs;
@@ -177,10 +180,72 @@ impl Pc {
         }
     }
 
-    /// What was promised at the cleaning: after 30 days the space becomes free.
-    pub fn purge_old(&self) {
+    /// Installers of Sweep that have done their work go. And with `purge` what was promised at the cleaning: after 30 days
+    /// the space becomes free.
+    pub fn tidy_up(&self, purge: bool) {
         if let Self::This(ctx) = self {
-            quarantine::purge(ctx, Some(quarantine::KEEP));
+            if purge {
+                quarantine::purge(ctx, Some(quarantine::KEEP));
+            }
+            release::tidy(ctx);
+        }
+    }
+
+    /// The files behind a row, the largest first. `paths` are those of a drive, known since the look.
+    pub fn files(&self, of: &Of, paths: Vec<PathBuf>) -> Vec<Item> {
+        let Self::This(ctx) = self else {
+            self.wait(150);
+            return demo_files(of);
+        };
+        let item = |path: &Path| Item { path: path.display().to_string(), bytes: fsx::size(path), ..Item::default() };
+        let mut out: Vec<Item> = match of {
+            Of::Junk(n) => junk::files(ctx, &CATEGORIES[*n], &sys::registry()).iter().map(|p| item(p)).collect(),
+            Of::Drive(..) => paths.iter().map(|p| item(p)).collect(),
+            Of::Session(session) => {
+                let stored = quarantine::files(ctx, session).into_iter();
+                let one = |s: quarantine::Stored| Item {
+                    path: s.original.display().to_string(),
+                    bytes: fsx::size(&s.copy),
+                    copy: s.copy.display().to_string(),
+                };
+                stored.map(one).collect()
+            }
+            Of::Kept => Vec::new(),
+        };
+        // Traces of removed programs say the most about a cleaning, however small they are
+        out.sort_by_key(|i| (!i.copy.contains("uninstall_"), std::cmp::Reverse(i.bytes)));
+        out
+    }
+
+    /// Put some things from a cleaning back, by the places where they lie in quarantine.
+    pub fn restore_some(&self, session: &str, copies: &[String]) -> std::io::Result<Restored> {
+        let Self::This(ctx) = self else {
+            self.wait(300);
+            return Ok(Restored { items: copies.len(), ..Restored::default() });
+        };
+        let copies: Vec<PathBuf> = copies.iter().map(PathBuf::from).collect();
+        let back = quarantine::restore_some(ctx, session, &copies)?;
+        history::add(ctx, Entry { n: Some(back.items as i64), what: session.into(), ..Entry::new("restored") });
+        Ok(back)
+    }
+
+    /// Show a file in its folder.
+    pub fn reveal(&self, path: &str) {
+        match self {
+            Self::This(ctx) => {
+                if let Err(e) = sys::reveal(Path::new(path)) {
+                    ctx.log(&format!("show {path}: {e}"));
+                }
+            }
+            Self::Demo { .. } => eprintln!("show {path}"),
+        }
+    }
+
+    /// Ask for a folder with the dialog of Windows. Waits for the answer.
+    pub fn choose_folder(&self, title: &str) -> Option<String> {
+        match self {
+            Self::This(_) => sys::choose_folder(title).map(|p| p.display().to_string()),
+            Self::Demo { .. } => Some(r"D:\Photos".into()),
         }
     }
 
@@ -212,8 +277,8 @@ impl Pc {
     }
 
     pub fn drive(&self, letter: char, job: &Job) -> DriveJunk {
-        if let Self::This(_) = self {
-            return drives::scan(letter, job);
+        if let Self::This(ctx) = self {
+            return drives::scan(ctx, letter, job);
         }
         self.wait(500);
         let pile = |mb: u64, items| Pile { bytes: mb << 20, items, paths: Vec::new() };
@@ -687,6 +752,47 @@ static DEMO: std::sync::LazyLock<Mutex<Demo>> = std::sync::LazyLock::new(|| {
         ],
     })
 });
+
+fn demo_files(of: &Of) -> Vec<Item> {
+    let there: &[(&str, u64)] = match of {
+        Of::Junk(_) => &[
+            (r"C:\Users\User\AppData\Local\Temp\NVIDIA installer", 912),
+            (r"C:\Users\User\AppData\Local\Temp\chrome_url_fetcher_4120", 344),
+            (r"C:\Users\User\AppData\Local\Temp\7zS4C1F", 208),
+            (r"C:\Users\User\AppData\Local\Temp\Teams update.nupkg", 131),
+            (r"C:\Windows\Temp\MpSigStub.log", 48),
+            (r"C:\Users\User\AppData\Local\Temp\tmp81F2.tmp", 22),
+        ],
+        Of::Session(_) => &[
+            (r"C:\Users\User\Desktop\Zoom.lnk", 0),
+            (r"C:\Users\User\AppData\Local\Zoom", 186),
+            (r"C:\Users\User\AppData\Local\Temp\NVIDIA installer", 912),
+            (r"D:\Downloads\film.mkv.crdownload", 640),
+            (r"D:\Games\Quake\qconsole.log", 96),
+            (r"C:\Users\User\AppData\Local\CrashDumps\Discord.exe.8812.dmp", 61),
+        ],
+        Of::Drive(_, 1) => &[
+            (r"C:\Downloads\film.mkv.crdownload", 640),
+            (r"C:\Downloads\setup.part", 420),
+            (r"C:\Video\render_0412.tmp", 131),
+            (r"C:\Games\Quake\cache.tmp", 74),
+        ],
+        _ => &[
+            (r"C:\Games\Quake\qconsole.log", 96),
+            (r"C:\Tools\Render\render.dmp", 61),
+            (r"C:\Tools\Render\last year.log", 12),
+        ],
+    };
+    let copy = |n: usize| {
+        if matches!(of, Of::Session(_)) { format!(r"C:\ProgramData\Sweep\Quarantine\{n}") } else { String::new() }
+    };
+    let item = |(n, (path, mb)): (usize, &(&str, u64))| Item {
+        path: (*path).into(),
+        copy: copy(n),
+        bytes: (mb << 20).max(1300),
+    };
+    there.iter().enumerate().map(item).collect()
+}
 
 fn trace(name: &str, mb: u64, exact: bool) -> Trace {
     let item = |kind, path: String, bytes| TraceItem { kind, path, bytes, exact, personal: false };

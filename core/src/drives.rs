@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 
+use crate::keep::Keep;
 use crate::quarantine::{self, Moved};
 use crate::{Ctx, Job, Text, fsx, sys, work};
 
@@ -140,20 +141,30 @@ impl DriveJunk {
         }
     }
 
+    /// The user wants something never touched: it leaves the piles without another look at the drive.
+    pub fn leave_out(&mut self, keep: &Keep) {
+        for pile in [&mut self.tmp, &mut self.logs, &mut self.thumbs, &mut self.old_windows] {
+            let (out, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut pile.paths).into_iter().partition(|p| keep.has(p));
+            pile.paths = rest;
+            pile.items = pile.items.saturating_sub(out.len() as u64);
+            pile.bytes = pile.bytes.saturating_sub(out.iter().map(|p| fsx::size(p)).sum());
+        }
+    }
+
     pub fn bytes(&self) -> u64 {
         ROWS.iter().map(|r| self.pile(r.kind).bytes).sum()
     }
 }
 
 /// Look through a drive. Changes nothing. A cancelled scan returns what it has found so far.
-pub fn scan(letter: char, job: &Job) -> DriveJunk {
-    let mut out = scan_folder(Path::new(&format!("{letter}:\\")), job);
+pub fn scan(ctx: &Ctx, letter: char, job: &Job) -> DriveJunk {
+    let mut out = scan_folder(Path::new(&format!("{letter}:\\")), &Keep::load(ctx), job);
     let bin = sys::recycle_bin(Some(letter));
     out.bin = Pile { bytes: bin.bytes, items: bin.items, paths: Vec::new() };
     out
 }
 
-pub(crate) fn scan_folder(root: &Path, job: &Job) -> DriveJunk {
+pub(crate) fn scan_folder(root: &Path, keep: &Keep, job: &Job) -> DriveJunk {
     let mut out = DriveJunk::default();
     let ago = |days: u64| SystemTime::now().checked_sub(Duration::from_secs(days * 86400));
     // A .tmp touched today may still be written
@@ -162,7 +173,7 @@ pub(crate) fn scan_folder(root: &Path, job: &Job) -> DriveJunk {
     let mut folders = 0;
     // Judges one file or folder; `personal` is where it lies. Returns whether to go into it
     let mut judge = |path: &Path, md: &Metadata, personal: bool| {
-        if job.cancelled() || md.is_symlink() {
+        if job.cancelled() || md.is_symlink() || keep.covers(path) {
             return false;
         }
         let name = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
@@ -172,7 +183,7 @@ pub(crate) fn scan_folder(root: &Path, job: &Job) -> DriveJunk {
                 job.step("folders", folders, 0);
             }
             if path.parent() == Some(root) {
-                if OLD_WINDOWS.contains(&name.as_str()) {
+                if OLD_WINDOWS.contains(&name.as_str()) && !keep.has(path) {
                     out.old_windows.add(path, fsx::size(path));
                 }
                 if ROOT_SKIP.contains(&name.as_str()) {
@@ -180,7 +191,9 @@ pub(crate) fn scan_folder(root: &Path, job: &Job) -> DriveJunk {
                 }
             }
             if name.strip_prefix("found.").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
-                out.logs.add(path, fsx::size(path));
+                if !keep.has(path) {
+                    out.logs.add(path, fsx::size(path));
+                }
                 return false;
             }
             return !NEVER.contains(&name.as_str());
@@ -310,6 +323,8 @@ mod tests {
             "Users/a/Documents/Physics/experiment.log",
             "Users/a/Documents/Physics/raw data.tmp",
             "Users/a/Desktop/wing.part",
+            "Kept/old.tmp",
+            "Kept/deeper/old.log",
         ] {
             let days = if keep.ends_with(".part") {
                 3
@@ -320,7 +335,7 @@ mod tests {
             };
             put(r.join(keep), days);
         }
-        let got = scan_folder(r, &Job::silent());
+        let got = scan_folder(r, &Keep::of(&[r.join("Kept").to_string_lossy().into_owned()]), &Job::silent());
         let mut names = got.tmp.paths.clone();
         names.sort();
         assert_eq!(names, [office, film, tmp, home]);
@@ -333,10 +348,21 @@ mod tests {
     }
 
     #[test]
+    fn what_is_kept_leaves_the_piles() {
+        let t = tempfile::tempdir().unwrap();
+        let kept = put(t.path().join("Game/old.tmp"), 5);
+        let other = put(t.path().join("Other/old.tmp"), 5);
+        let mut got = scan_folder(t.path(), &Keep::default(), &Job::silent());
+        assert_eq!((got.tmp.items, got.tmp.bytes), (2, 10));
+        got.leave_out(&Keep::of(&[kept.parent().unwrap().to_string_lossy().into_owned()]));
+        assert_eq!((got.tmp.items, got.tmp.bytes, got.tmp.paths), (1, 5, vec![other]));
+    }
+
+    #[test]
     fn a_deeper_folder_named_windows_is_an_ordinary_one() {
         let t = tempfile::tempdir().unwrap();
         let f = put(t.path().join("Backup/Windows/x.tmp"), 5);
-        assert_eq!(scan_folder(t.path(), &Job::silent()).tmp.paths, [f]);
+        assert_eq!(scan_folder(t.path(), &Keep::default(), &Job::silent()).tmp.paths, [f]);
     }
 
     #[test]
@@ -345,6 +371,6 @@ mod tests {
         put(t.path().join("a/b/x.tmp"), 5);
         let job = Job::silent();
         job.cancel();
-        assert_eq!(scan_folder(t.path(), &job).bytes(), 0);
+        assert_eq!(scan_folder(t.path(), &Keep::default(), &job).bytes(), 0);
     }
 }

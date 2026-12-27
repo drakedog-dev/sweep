@@ -23,6 +23,7 @@ use crate::overview::Map;
 use crate::own::Own;
 use crate::pc::programs::Watch;
 use crate::pc::{Done, Overall, Part, Pc};
+use crate::peek::Peek;
 use crate::wipe::Wipe;
 use crate::words::Words;
 use crate::{
@@ -164,6 +165,8 @@ pub struct App {
     pub lists: Lists,
     pub more: More,
     pub installed: Installed,
+    /// The page with the files behind a row, on top of this one.
+    pub peek: Option<Peek>,
     pub market: Market,
     pub watch: Option<Watch>,
     pub own: Own,
@@ -239,6 +242,7 @@ impl App {
             lists: Lists::default(),
             more: More::default(),
             installed: Installed::default(),
+            peek: None,
             market: Market::default(),
             watch: None,
             own: Own::default(),
@@ -322,8 +326,11 @@ impl App {
             return self.show_new_version();
         }
         let Some((to, _)) = TABS.iter().find(|(_, name)| *name == id) else { return };
+        if *to == self.tab {
+            self.peek_close(); // the menu leads to the page itself
+        }
         if *to != self.tab {
-            (self.tab, self.chosen) = (*to, 0);
+            (self.tab, self.chosen, self.peek) = (*to, 0, None);
             self.show();
             self.read(*to);
             if let Some(ui) = self.ui.upgrade() {
@@ -338,6 +345,9 @@ impl App {
 
     /// Look through everything the current page shows. Nothing is changed on the PC.
     pub fn look(&mut self) {
+        if self.peek.is_some() {
+            return self.peek_read();
+        }
         if self.busy.is_some() {
             return;
         }
@@ -441,6 +451,23 @@ impl App {
             }));
         });
         self.show();
+    }
+
+    /// The list of what is never touched has changed: junk is counted anew, that takes a second.
+    pub fn look_at_junk_again(&mut self) {
+        let pc = self.pc.clone();
+        std::thread::spawn(move || {
+            for n in 0..CATEGORIES.len() {
+                let look = pc.junk(n);
+                later(move |a| {
+                    // Nothing was found there yet, or it has just been cleaned
+                    if a.junk[n].is_some() && !matches!(a.busy, Some(Busy::Cleaning { .. })) {
+                        a.junk[n] = Some(look);
+                        a.show();
+                    }
+                });
+            }
+        });
     }
 
     /// A drive was switched on: only that one is looked through, what is known about the others stays.
@@ -587,6 +614,9 @@ impl App {
         if matches!(self.busy, Some(Busy::Cleaning { .. })) {
             return;
         }
+        if self.peek.is_some() {
+            return self.peek_tick(row);
+        }
         match self.tab {
             Tab::Registry => return self.tick_registry(row),
             Tab::Gone => return self.tick_more(|m| &mut m.gone_ticks, row),
@@ -677,7 +707,8 @@ impl App {
             "free" => self.ask_to_free(),
             "all" => self.tick_all(),
             other => {
-                let _ = self.installed_act(other)
+                let _ = self.peek_act(other)
+                    || self.installed_act(other)
                     || self.own_act(other)
                     || self.market_act(other)
                     || self.watch_act(other)
@@ -698,6 +729,10 @@ impl App {
     }
 
     pub fn searched(&mut self, text: String) {
+        if let Some(peek) = &mut self.peek {
+            (peek.search, self.chosen) = (text, 0);
+            return self.show();
+        }
         match self.tab {
             Tab::Programs => (self.installed.search, self.chosen) = (text, 0),
             Tab::Install => (self.market.search, self.chosen) = (text, 0),
@@ -1077,6 +1112,9 @@ impl App {
         }
         if key == "find" {
             return self.find_open();
+        }
+        if key == "back" {
+            return self.peek_close();
         }
         if self.tab == Tab::Overview {
             return self.overview_key(key);

@@ -37,7 +37,18 @@ pub fn remove(
     let mut out = Removed::default();
     let bucket: String = label.chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).take(40).collect();
     let bucket = format!("uninstall_{bucket}");
-    for (n, item) in items.iter().enumerate() {
+    // First what could start the program again, its files last
+    let turn = |l: &&Leftover| match l.kind {
+        Kind::Service => 0,
+        Kind::Task => 1,
+        Kind::Startup => 2,
+        Kind::Key => 3,
+        Kind::Shortcut => 4,
+        Kind::Folder => 5,
+    };
+    let mut ordered: Vec<&Leftover> = items.iter().collect();
+    ordered.sort_by_key(turn);
+    for (n, item) in ordered.into_iter().enumerate() {
         if job.cancelled() {
             break;
         }

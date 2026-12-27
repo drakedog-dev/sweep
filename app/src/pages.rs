@@ -1,7 +1,7 @@
 //! Turns what the window knows into what each page shows.
 
 use slint::{ComponentHandle, Model};
-use sweep_core::drives::ROWS;
+use sweep_core::drives::{Kind, ROWS};
 use sweep_core::junk::CATEGORIES;
 use sweep_core::quarantine::Moved;
 
@@ -143,6 +143,7 @@ pub fn show(app: &mut App, ui: &Main) {
     page.set_stamp(Default::default());
     let app = &*app;
     let v = match app.tab {
+        _ if app.peek.is_some() => app.peek.as_ref().map(|p| crate::peek::page(app, p)).unwrap_or_default(),
         Tab::Junk => junk(app),
         Tab::Drives => drives(app),
         _ => lists::view(app),
@@ -663,6 +664,11 @@ fn junk(app: &App) -> View {
                 .and_then(|t| day(w, t))
                 .map(|d| w.t("Последняя очистка ", "Last cleaned on ") + &d)
                 .unwrap_or_default(),
+            acts: if free && app.junk[app.chosen].as_ref().is_some_and(|l| l.files > 0) {
+                vec![look_inside(app, c.for_good)]
+            } else {
+                Vec::new()
+            },
             ..Default::default()
         });
     }
@@ -782,10 +788,21 @@ fn drives(app: &App) -> View {
                 pair(w.t("Свободно", "Free"), w.size(volume.free)),
             ],
             note: String::new(),
+            acts: if free { vec![look_inside(app, ROWS[*n].kind == Kind::Bin)] } else { Vec::new() },
             ..Default::default()
         });
     }
     v
+}
+
+/// The way to the files themselves; those in the Recycle Bin are shown by Windows.
+fn look_inside(app: &App, bin: bool) -> Act {
+    let w = app.words;
+    if bin {
+        act("open-bin", w.t("Открыть корзину", "Open the Recycle Bin"), false)
+    } else {
+        act("peek", w.t("Показать файлы", "Show the files"), false)
+    }
 }
 
 // ---- small things ----

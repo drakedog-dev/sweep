@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags};
 
+use crate::keep::Keep;
 use crate::wild::Pattern;
 use crate::{Ctx, fsx, quarantine, sys};
 
@@ -15,11 +16,13 @@ pub const PROCESSES: [&str; 3] = ["firefox.exe", "librewolf.exe", "waterfox.exe"
 
 /// Every history database on this PC.
 pub fn databases(ctx: &Ctx) -> Vec<PathBuf> {
+    let keep = Keep::load(ctx);
     [r"Mozilla\Firefox", "LibreWolf", "Waterfox"]
         .iter()
         .map(|b| Pattern::new(&ctx.env.app_data, format!(r"{b}\Profiles\*\places.sqlite")))
         .filter(Pattern::is_safe)
         .flat_map(|p| p.expand())
+        .filter(|db| !keep.has(db))
         .collect()
 }
 

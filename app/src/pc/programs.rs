@@ -96,6 +96,7 @@ impl Pc {
     pub fn uninstall(&self, list: &[Program], job: &Job, watch: &Control) -> Removal {
         let mut out = Removal::default();
         let Self::This(ctx) = self else {
+            self.wait(1200);
             for (n, p) in list.iter().enumerate() {
                 if job.cancelled() {
                     break;
@@ -120,6 +121,10 @@ impl Pc {
         };
         let (reg, mut settings) = (sys::registry(), settings::load(ctx));
         restore_point::before(ctx, &mut settings, &reg, "uninstall");
+        if job.cancelled() {
+            out.stayed = list.to_vec();
+            return out;
+        }
         if let [one] = list {
             job.step(&one.name, 0, 1);
             uninstall::close(&ctx.env, one);

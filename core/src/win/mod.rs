@@ -1,6 +1,7 @@
 //! Calls to Windows itself. The only place in the core with `unsafe`.
 
 pub mod conpty;
+pub mod dialog;
 pub mod disk;
 pub mod events;
 pub mod hardware;

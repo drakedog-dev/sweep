@@ -21,6 +21,9 @@ pub struct Settings {
     /// Drives the user switched on or off for the search for forgotten files, by letter. The others are looked at.
     #[serde(deserialize_with = "lenient")]
     pub search_drives: BTreeMap<String, bool>,
+    /// Files and folders that are never touched.
+    #[serde(deserialize_with = "lenient")]
+    pub keep: Vec<String>,
     /// Empty copies in quarantine after 30 days.
     #[serde(deserialize_with = "lenient_yes")]
     pub auto_purge: bool,
@@ -58,6 +61,7 @@ impl Default for Settings {
             lang: String::new(),
             junk: BTreeMap::new(),
             search_drives: BTreeMap::new(),
+            keep: Vec::new(),
             auto_purge: true,
             restore_point: true,
             last_restore_point: String::new(),

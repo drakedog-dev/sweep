@@ -21,7 +21,7 @@ sha2.workspace = true
 # The Windows calls. The second entry only exists for `wincheck` on other systems
 [target.'cfg(windows)'.dependencies]
 # Only for the list of Store apps, which has no other official way
-windows = { workspace = true, features = ["ApplicationModel", "ApplicationModel_Core", "Management_Deployment", "Storage_Search"] }
+windows = { workspace = true, features = ["ApplicationModel", "ApplicationModel_Core", "Management_Deployment", "Storage_Search", "Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Globalization",

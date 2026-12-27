@@ -28,7 +28,7 @@ The wallpaper behind the menu is read from your disk to draw the glass. It is ke
 
 Everything stays in `C:\ProgramData\Sweep`:
 
-- `settings.json`: your choices, such as the language, the look, ticked kinds of junk, Guard, hidden updates;
+- `settings.json`: your choices, such as the language, the look, ticked kinds of junk, folders never to be touched, Guard, hidden updates;
 - `log.txt`: a technical log of actions and errors. You can open its folder from Settings → About and share the file yourself when you report a problem;
 - `history.json`: what Sweep did and when, shown on the Quarantine page under History, where it can be cleared;
 - `Quarantine` and `RegBackup`: removed files and registry backups, so changes can be undone.

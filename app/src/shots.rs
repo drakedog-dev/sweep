@@ -140,6 +140,7 @@ pub fn take(
                 (|a| [0, 2, 5].map(|n| a.tick_program(n)).into_iter().collect()) as fn(&mut App),
             ),
             ("removal-ask", Tab::Programs, |a| a.removal_now(&["Steam", "Discord", "Zoom Workplace"], 0)),
+            ("removal-ready", Tab::Programs, |a| a.removal_now(&["Steam", "Discord", "Zoom Workplace"], 2)),
             ("removal-going", Tab::Programs, |a| a.removal_now(&["Steam", "Discord", "Zoom Workplace"], 1)),
             ("removal-stuck", Tab::Programs, |a| a.removal_now(&["Discord"], 1)),
             ("removal-choice", Tab::Programs, |a| a.removal_now(&["Steam", "Discord", "Zoom Workplace"], 3)),
@@ -155,6 +156,24 @@ pub fn take(
             shot(&format!("{tag}-{name}"), full, 1.0)?;
             shot(&format!("{tag}-{name}-small"), (900, 600), 1.0)?;
         }
+        // The files behind a row
+        for (name, tab, chosen, ticks) in [
+            ("files-junk", Tab::Junk, 0, &[][..]),
+            ("files-drive", Tab::Drives, 1, &[]),
+            ("files-session", Tab::Quarantine, 0, &[0, 1]),
+            ("files-kept", Tab::Settings, 8, &[]),
+        ] {
+            show(tab, chosen);
+            state::with(|a| {
+                a.settings.keep = vec![r"D:\Projects".into(), r"D:\Photos".into()];
+                a.peek_now(ticks);
+            });
+            shot(&format!("{tag}-{name}"), full, 1.0)?;
+            shot(&format!("{tag}-{name}-small"), (900, 600), 1.0)?;
+            state::with(App::peek_close);
+        }
+        shot(&format!("{tag}-settings-kept"), full, 1.0)?;
+        state::with(|a| a.settings.keep.clear());
         ui.global::<Nav>().set_folded(true);
         show(Tab::Overview, 0);
         shot(&format!("{tag}-folded"), full, 1.0)?;

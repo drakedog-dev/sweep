@@ -422,7 +422,7 @@ fn junk_on_the_drive_for_real() {
         age(f, 60);
     }
     let start = std::time::Instant::now();
-    let junk = drives::scan('C', &Job::silent());
+    let junk = drives::scan(&real(&std::env::temp_dir().join("sweep-scan")), 'C', &Job::silent());
     println!("C: {} bytes in {:?}: {} tmp, {} logs", junk.bytes(), start.elapsed(), junk.tmp.items, junk.logs.items);
     assert!(junk.tmp.paths.contains(&old) && junk.logs.paths.contains(&log));
     assert!(!junk.tmp.paths.contains(&part), "a download from today");

@@ -469,6 +469,7 @@ export component PageView inherits Rectangle {
             if (e.text == " ") { Page.key("space"); return accept; }
             if (e.text == Key.Return) { Page.key("enter"); return accept; }
             if (e.text == Key.F5) { Page.key("refresh"); return accept; }
+            if (e.text == Key.Escape) { Page.key("back"); return accept; }
             if (e.modifiers.control && (e.text == "f" || e.text == "а")) { Page.search-now += 1; return accept; }
             if (e.modifiers.control && (e.text == "k" || e.text == "л")) { Page.key("find"); return accept; }
             reject

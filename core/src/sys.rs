@@ -157,6 +157,8 @@ per_system! {
     pub fn path_of_items(list: &[u8]) -> Option<String> = crate::win::shell::path_of_items, else { let _ = list; None };
     /// The desktop, Documents, Downloads, Pictures, Music, Videos and OneDrive, wherever the user has moved them.
     pub fn personal_folders() -> Vec<PathBuf> = crate::win::shell::personal_folders, else Vec::new();
+    /// The dialog of Windows for choosing a folder. It needs a thread of its own. `None` when it was closed.
+    pub fn choose_folder(title: &str) -> Option<PathBuf> = crate::win::dialog::choose_folder, else { let _ = title; None };
     /// `%SystemRoot%\x` with the variables filled in.
     pub fn expand_vars(text: &str) -> String = crate::win::expand_vars, else text.to_string();
 }
@@ -271,9 +273,24 @@ pub fn hidden(program: &str) -> Command {
     c
 }
 
+/// What Explorer calls it.
+pub const RECYCLE_BIN: &str = "shell:RecycleBinFolder";
+
+/// Show a file in the folder where it lies.
+pub fn reveal(path: &Path) -> io::Result<()> {
+    if !path.exists() {
+        return Err(io::ErrorKind::NotFound.into());
+    }
+    // Explorer reads its command line in its own way: the quotes stand around the path alone
+    start(&format!("explorer.exe /select,\"{}\"", path.display())).map(drop)
+}
+
 /// Open a web page, a page of Microsoft Store or a folder. Explorer does it, so the browser does not get the
 /// administrator rights Sweep has.
 pub fn open(what: &str) -> io::Result<()> {
+    if what == RECYCLE_BIN {
+        return hidden("explorer.exe").arg(what).spawn().map(drop);
+    }
     let link = ["https://", "http://", "ms-windows-store://"].iter().any(|s| what.starts_with(s));
     if !link && !Path::new(what).is_dir() {
         return Err(io::ErrorKind::InvalidInput.into());

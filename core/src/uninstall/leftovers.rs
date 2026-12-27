@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use super::names;
 use crate::host::{self, Host};
+use crate::keep::Keep;
 use crate::programs::{self, Program};
 use crate::regclean::{is_dead_command, is_gone, program_of};
 use crate::registry::Registry;
@@ -241,7 +242,7 @@ fn of_with(
     others: &[Program],
     gone: &dyn Fn(&str) -> bool,
 ) -> Vec<Leftover> {
-    let env = &ctx.env;
+    let (env, keep) = (&ctx.env, Keep::load(ctx));
     let others: Vec<&Program> = others.iter().filter(|p| p.key != program.key).collect();
     let taken: BTreeSet<String> = others.iter().flat_map(|p| names::of(p)).collect();
     let is_home = |folder: &str| {
@@ -256,7 +257,7 @@ fn of_with(
     let mut out = Pile::default();
 
     let mut folder = |path: &Path, exact: bool| {
-        if is_home(&text(path)) {
+        if is_home(&text(path)) || keep.has(path) {
             return;
         }
         if !may_go(env, path) {
@@ -343,7 +344,7 @@ fn of_with(
     }
     for path in &traces.menus {
         let name = names::plain(names::last_part(&text(path)));
-        if long.contains(&&name) && only_shortcuts(path) {
+        if long.contains(&&name) && only_shortcuts(path) && !keep.has(path) {
             out.add(Kind::Folder, text(path), !taken.contains(&name));
         }
     }
@@ -479,7 +480,9 @@ fn is_dead(p: &Program, gone: &dyn Fn(&str) -> bool) -> bool {
 
 /// The product behind a path: `C:\Program Files\Foo\bin\foo.exe` is Foo, `C:\Games\Foo\foo.exe` too.
 fn product(ctx: &Ctx, path: &str) -> String {
-    let places = ctx.env.program_places();
+    // The home folder of the user is nobody's product
+    let places = ctx.env.program_places().into_iter().chain([ctx.env.user.clone()]);
+    let places: Vec<PathBuf> = places.filter(|p| !p.as_os_str().is_empty()).collect();
     let deepest = places.iter().map(|p| text(p)).filter(|p| names::is_inside(path, p)).max_by_key(String::len);
     let rest = deepest.as_ref().map_or(path, |p| &path[p.len()..]);
     let mut parts: Vec<&str> = rest.split(['\\', '/']).filter(|p| !p.is_empty()).collect();
@@ -489,6 +492,8 @@ fn product(ctx: &Ctx, path: &str) -> String {
         (_, []) => None,
         // Publisher\Product, when the publisher's folder still holds something else
         (Some(place), [publisher, product, ..]) if Path::new(place).join(publisher).is_dir() => Some(*product),
+        // Among the user's folders the nearest one says the most
+        (Some(place), [.., last]) if Path::new(place) == ctx.env.user => Some(*last),
         (Some(_), [first, ..]) => Some(*first),
         (None, [.., last]) => Some(*last),
     };
@@ -774,6 +779,8 @@ pub(crate) mod tests {
             ("Program Files/Vendor/Thing/x.exe", "Vendor"),
             ("Users/Test/AppData/Local/Programs/Tool/x.exe", "Tool"),
             ("Games/Quake/q.exe", "Quake"),
+            ("Users/Test/Downloads/rufus-4.exe", "rufus-4"),
+            ("Users/Test/Desktop/Tools/Rufus/rufus.exe", "Rufus"),
         ] {
             assert_eq!(product(&pc.ctx, &format!("{root}/{path}")), name, "{path}");
         }

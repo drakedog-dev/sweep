@@ -35,10 +35,20 @@ const SORTS: [Sort; 4] = [Sort::Name, Sort::Publisher, Sort::Date, Sort::Size];
 
 /// How far the removal is.
 enum Step {
-    Asking { open: Vec<String> },
-    Removing { at: usize, job: Arc<Job>, watch: Arc<Control> },
+    Asking {
+        open: Vec<String>,
+    },
+    /// `at` is empty until the first uninstaller starts: Windows may be making its restore point.
+    Removing {
+        at: Option<usize>,
+        job: Arc<Job>,
+        watch: Arc<Control>,
+    },
     Looking,
-    Choosing { items: Vec<Left>, ticks: Vec<bool> },
+    Choosing {
+        items: Vec<Left>,
+        ticks: Vec<bool>,
+    },
     Clearing,
     Over(Cleared),
 }
@@ -206,6 +216,9 @@ impl App {
     }
 
     pub fn bin(&mut self, n: usize) {
+        if self.peek.is_some() {
+            return self.peek_bin(n);
+        }
         self.chosen = n;
         self.ask_to_uninstall(self.installed.at(n).into_iter().collect());
     }
@@ -319,15 +332,15 @@ impl App {
                 if let Some(Flow { step: Step::Removing { at: n, .. }, .. }) = &mut a.installed.flow
                     && at < all
                 {
-                    *n = at as usize;
-                    a.chosen = *n;
+                    *n = Some(at as usize);
+                    a.chosen = at as usize;
                     a.show();
                 }
             });
         }));
         let Some(flow) = &mut self.installed.flow else { return };
         let watch = Arc::new(Control::default());
-        flow.step = Step::Removing { at: 0, job: Arc::clone(&job), watch: Arc::clone(&watch) };
+        flow.step = Step::Removing { at: None, job: Arc::clone(&job), watch: Arc::clone(&watch) };
         let (pc, wanted) = (self.pc.clone(), flow.programs.clone());
         std::thread::spawn(move || {
             let Removal { gone, stayed } = pc.uninstall(&wanted, &job, &watch);
@@ -403,13 +416,14 @@ impl App {
     pub fn removal_now(&mut self, names: &[&str], step: usize) {
         let programs: Vec<Program> =
             self.installed.list.iter().flatten().filter(|p| names.contains(&p.name.as_str())).cloned().collect();
-        let gone: HashSet<String> = programs.iter().map(|p| p.name.clone()).filter(|_| step > 1).collect();
+        let gone: HashSet<String> = programs.iter().map(|p| p.name.clone()).filter(|_| step > 2).collect();
         self.chosen = usize::from(step == 3);
         let watch = Arc::new(Control::default());
         watch.set_stuck(step == 1 && programs.len() == 1);
         let step = match step {
             0 => Step::Asking { open: vec!["Discord".into()] },
-            1 => Step::Removing { at: usize::from(programs.len() > 1), job: Arc::new(Job::silent()), watch },
+            1 => Step::Removing { at: Some(usize::from(programs.len() > 1)), job: Arc::new(Job::silent()), watch },
+            2 => Step::Removing { at: None, job: Arc::new(Job::silent()), watch },
             3 => {
                 let items = self.pc.left_by(&programs);
                 Step::Choosing { ticks: items.iter().map(|l| l.what.exact).collect(), items }
@@ -713,7 +727,23 @@ fn flow_page(app: &App, flow: &Flow) -> View {
             pane.acts = vec![act("force", w.t("Удалить принудительно", "Remove by force"), false)];
             v.remark = w.t("Перед началом Windows сделает точку восстановления", "Windows makes a restore point first");
         }
-        Step::Removing { at, job, watch } => {
+        Step::Removing { at: None, job, .. } => {
+            (step, share) = (1, 0.0);
+            v.number = programs_number(flow);
+            v.say = w.t("Готовлю удаление", "Getting ready");
+            v.say_more = w.t("Windows делает точку восстановления", "Windows is making a restore point");
+            pane.title = w.t("Точка восстановления", "Restore point");
+            pane.text = w.t(
+                "Раз в день, перед первым удалением, Windows запоминает своё состояние. Обычно это занимает меньше минуты, потом начнётся удаление.",
+                "Once a day, before the first removal, Windows remembers its state. It usually takes less than a minute, then the removal begins.",
+            );
+            if job.cancelled() {
+                v.say_more = w.t("останавливаюсь, ничего не удалено", "stopping, nothing is removed");
+            } else {
+                v.acts = vec![act("uninstall-stop", w.t("Отмена", "Cancel"), false)];
+            }
+        }
+        Step::Removing { at: Some(at), job, watch } => {
             step = 1;
             share = (*at as f32 + 0.5) / all as f32;
             for (n, s) in state.iter_mut().enumerate() {
@@ -977,7 +1007,7 @@ fn capital(s: &str) -> String {
 }
 
 /// The end of a path says more than its beginning.
-fn short_path(path: &str) -> String {
+pub fn short_path(path: &str) -> String {
     let lower = path.to_lowercase();
     for start in
         [r"\appdata\", r"\programdata\", r"\desktop\", r"\documents\", r"\program files\", r"\program files (x86)\"]

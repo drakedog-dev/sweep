@@ -12,6 +12,7 @@ mod overview;
 mod own;
 mod pages;
 mod pc;
+mod peek;
 mod relief;
 mod shots;
 mod state;
@@ -188,10 +189,8 @@ fn run(pc: Pc, page: Option<String>) -> Result<(), slint::PlatformError> {
             });
         }
         state::with(|a| {
-            if a.settings.auto_purge {
-                let pc = a.pc.clone();
-                std::thread::spawn(move || pc.purge_old());
-            }
+            let (pc, purge) = (a.pc.clone(), a.settings.auto_purge);
+            std::thread::spawn(move || pc.tidy_up(purge));
             if a.needs_terms() {
                 a.ask_for_terms();
             }

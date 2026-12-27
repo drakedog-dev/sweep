@@ -241,6 +241,7 @@ pub fn run_all(ctx: &Ctx, reg: &impl Registry, programs: &[Program], job: &Job, 
         }
         job.step(&program.name, n as u64, programs.len() as u64);
         close(&ctx.env, program);
+        watch.is_ending(); // a press that came a moment too late was meant for the one before
         // its own job: "stop" means "after this one", never in the middle of an uninstaller
         let again = || job.step(&program.name, n as u64, programs.len() as u64);
         let ended = run(ctx, reg, program, true, &Job::silent(), watch, &again);

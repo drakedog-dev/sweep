@@ -18,6 +18,8 @@ pub fn before(ctx: &Ctx, settings: &mut Settings, reg: &impl Registry, what: &st
     }
     match create(reg, &format!("Sweep: {what}")) {
         Ok(()) => {
+            // That took a while: what the user has changed in the settings meanwhile stays
+            *settings = settings::load(ctx);
             settings.last_restore_point = settings::now();
             settings::save(ctx, settings);
         }

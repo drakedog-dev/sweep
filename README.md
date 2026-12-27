@@ -33,7 +33,7 @@ And puts everything back if you change your mind.</p>
 
 ### Cleans, and keeps a way back
 
-Temporary files, browser caches, applied Windows updates, old logs and crash reports, forgotten files on the drives you choose. Everything goes to **quarantine for 30 days** first: one button puts it back, another frees the space at once.
+Temporary files, browser caches, applied Windows updates, old logs and crash reports, forgotten files on the drives you choose. Everything goes to **quarantine for 30 days** first: one button puts it back, another frees the space at once. Every row opens into a list of its files, a single file can come back alone, and a folder you name is **never touched**.
 
 **Your work is never junk.** Folders with a project in them and your documents are left alone, wherever they lie.
 

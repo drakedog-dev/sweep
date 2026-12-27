@@ -203,6 +203,17 @@ fn checksum_near(name: &str, text: &str) -> Option<String> {
         .map(|(_, m)| m.as_str().to_lowercase())
 }
 
+/// A cleaner leaves nothing of its own behind: installers of this version and older ones have done their work.
+pub fn tidy(ctx: &Ctx) {
+    let folder = ctx.dirs.root.join("Update");
+    for file in fs::read_dir(&folder).into_iter().flatten().flatten().map(|e| e.path()) {
+        let name = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        if name.strip_prefix("Sweep-Setup-").is_some_and(|version| !is_newer(version, crate::VERSION)) {
+            let _ = fsx::remove(&file); // the one that has just started Sweep is still open: next time
+        }
+    }
+}
+
 /// Download the installer and check it. Returns the file, ready to be started.
 pub fn download(ctx: &Ctx, web: &impl Web, release: &Release, job: &Job) -> Result<PathBuf, Trouble> {
     download_with(ctx, web, release, job, &TRANSFERS)
@@ -376,6 +387,22 @@ mod tests {
     }
 
     const ALL: usize = usize::MAX;
+
+    #[test]
+    fn old_installers_do_not_stay() {
+        let t = tempfile::tempdir().unwrap();
+        let c = Ctx::at(Env::sandbox(t.path()), t.path().join("data")).unwrap();
+        let folder = c.dirs.root.join("Update");
+        fs::create_dir(&folder).unwrap();
+        let now = format!("Sweep-Setup-{}.exe", crate::VERSION);
+        for name in ["Sweep-Setup-2.0.1.exe", &now, "Sweep-Setup-2.0.0.part", "Sweep-Setup-99.0.0.exe", "notes.txt"] {
+            fs::write(folder.join(name), "x").unwrap();
+        }
+        tidy(&c);
+        let mut left: Vec<_> = fs::read_dir(&folder).unwrap().flatten().map(|e| e.file_name()).collect();
+        left.sort();
+        assert_eq!(left, ["Sweep-Setup-99.0.0.exe", "notes.txt"]);
+    }
 
     #[test]
     fn versions_in_order() {

@@ -7,6 +7,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::job::Job;
 use crate::junk::{self, CATEGORIES};
+use crate::keep::Keep;
 use crate::uninstall::leftovers::tests::Pc;
 use crate::uninstall::{leftovers, remove};
 use crate::{Ctx, drives, quarantine};
@@ -95,7 +96,7 @@ fn nothing_of_the_user_goes() {
         let category = junk::Category { min_age_days: category.min_age_days.min(days), ..*category };
         junk::clean(c, &category, &session, &pc.reg, &job).unwrap();
     }
-    let found = drives::scan_folder(&root, &job);
+    let found = drives::scan_folder(&root, &Keep::default(), &job);
     for row in drives::ROWS.iter().filter(|r| r.kind != drives::Kind::Bin) {
         drives::clean(c, 'C', row, found.pile(row.kind), &session, &job).unwrap();
     }
@@ -113,7 +114,7 @@ fn nothing_of_the_user_goes() {
         ["", "Users", "Users/Test", "Users/Test/Documents", "Users/Test/Documents/Physics", "Program Files", "Windows"]
     {
         let place = place.split('/').fold(root.clone(), |p, part| p.join(part));
-        assert!(quarantine::must_stay(c, &place).is_some(), "{}", place.display());
+        assert!(quarantine::must_stay(c, &Keep::default(), &place).is_some(), "{}", place.display());
         assert_eq!(quarantine::stash(c, &session, "x", &[place], &job).unwrap().items, 0);
     }
 

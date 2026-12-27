@@ -3,6 +3,7 @@
 //! Each cleaning is a session, a folder named by its time (`20261227_140509`). `manifest.txt` inside it has a line
 //! `where it lies now|where it was` for every item; the format is the one Sweep 1.x uses.
 
+use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
@@ -10,6 +11,7 @@ use std::time::{Duration, SystemTime};
 
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone};
 
+use crate::keep::Keep;
 use crate::uninstall::names::is_inside;
 use crate::{Ctx, Job, fsx, work};
 
@@ -57,7 +59,10 @@ pub fn session_time(name: &str) -> Option<DateTime<Local>> {
 
 /// The last look before something is moved or deleted, whoever has chosen it and why: the places where Windows, programs
 /// and the user keep everything never go, no folder goes from among the user's own files, and no document goes at all.
-pub(crate) fn must_stay(ctx: &Ctx, item: &Path) -> Option<&'static str> {
+pub(crate) fn must_stay(ctx: &Ctx, keep: &Keep, item: &Path) -> Option<&'static str> {
+    if keep.has(item) {
+        return Some("on the list of what is never touched");
+    }
     let text = |p: &Path| p.to_string_lossy().into_owned();
     let (env, path) = (&ctx.env, text(item));
     let holds = |place: &Path| !place.as_os_str().is_empty() && is_inside(&text(place), &path);
@@ -90,6 +95,7 @@ pub fn stash(ctx: &Ctx, session: &str, bucket: &str, items: &[PathBuf], job: &Jo
     let folder = home.join(bucket);
     fs::create_dir_all(&folder)?;
     let first = fs::read_dir(&folder)?.count();
+    let keep = Keep::load(ctx);
     for (n, item) in items.iter().enumerate() {
         if job.cancelled() {
             break;
@@ -98,7 +104,7 @@ pub fn stash(ctx: &Ctx, session: &str, bucket: &str, items: &[PathBuf], job: &Jo
         if fs::symlink_metadata(item).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
             continue; // somebody has cleaned it meanwhile
         }
-        if let Some(why) = must_stay(ctx, item) {
+        if let Some(why) = must_stay(ctx, &keep, item) {
             ctx.log(&format!("quarantine: {} stays, it is {why}", item.display()));
             done.skipped += 1;
             continue;
@@ -125,7 +131,7 @@ pub fn stash(ctx: &Ctx, session: &str, bucket: &str, items: &[PathBuf], job: &Jo
 /// Copy a folder or a file that cannot be moved now because it is open. Fails, and leaves nothing behind, when not
 /// everything can be read.
 pub fn stash_copy(ctx: &Ctx, session: &str, bucket: &str, item: &Path) -> io::Result<()> {
-    if let Some(why) = must_stay(ctx, item) {
+    if let Some(why) = must_stay(ctx, &Keep::load(ctx), item) {
         return Err(io::Error::other(why));
     }
     let home = ctx.dirs.quarantine.join(session);
@@ -158,18 +164,40 @@ pub struct Session {
 /// How many names a session tells.
 const TELLS: usize = 6;
 
-/// How many things the manifest lists that are still there, and the ends of some of their paths.
-fn contents(home: &Path) -> (usize, Vec<String>) {
+/// One thing in quarantine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stored {
+    pub copy: PathBuf,
+    pub original: PathBuf,
+}
+
+/// What lies in a session, traces of programs first. The manifest also knows what was open and never moved: that is
+/// left out.
+fn contents(home: &Path) -> Vec<Stored> {
+    let entries = |folder: &Path| fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path());
+    // One look into every folder instead of a question about each of ten thousand files
+    let here: HashSet<PathBuf> = entries(home).flat_map(|bucket| entries(&bucket).collect::<Vec<_>>()).collect();
     let text = fs::read_to_string(home.join("manifest.txt")).unwrap_or_default();
-    let mut seen = std::collections::HashSet::new();
-    let lines: Vec<(&str, &str)> = text.lines().filter(|l| seen.insert(*l)).filter_map(|l| l.split_once('|')).collect();
-    let is_left = |(copy, _): &&(&str, &str)| copy.contains("uninstall_");
-    let (left, rest): (Vec<_>, Vec<_>) = lines.iter().partition(is_left);
-    let end = |path: &str| {
-        let parts: Vec<&str> = path.split(['\\', '/']).collect();
-        parts[parts.len().saturating_sub(2)..].join("\\")
-    };
-    (lines.len(), left.iter().chain(&rest).take(TELLS).map(|(_, original)| end(original)).collect())
+    let mut seen = HashSet::new();
+    let lines = text.lines().filter(|l| seen.insert(*l)).filter_map(|l| l.split_once('|'));
+    let mut out: Vec<Stored> = lines
+        .map(|(copy, original)| Stored { copy: copy.into(), original: original.into() })
+        .filter(|s| here.contains(&s.copy) || s.copy.starts_with(home) && fs::symlink_metadata(&s.copy).is_ok())
+        .collect();
+    out.sort_by_key(|s| !s.copy.to_string_lossy().contains("uninstall_"));
+    out
+}
+
+/// What lies in a session, for the page that shows it.
+pub fn files(ctx: &Ctx, session: &str) -> Vec<Stored> {
+    own_session(ctx, session).map(|home| contents(&home)).unwrap_or_default()
+}
+
+/// The last two parts of a path say what it is and where it was.
+fn end(path: &Path) -> String {
+    let path = path.to_string_lossy();
+    let parts: Vec<&str> = path.split(['\\', '/']).collect();
+    parts[parts.len().saturating_sub(2)..].join("\\")
 }
 
 /// Newest first.
@@ -182,8 +210,9 @@ pub fn sessions(ctx: &Ctx) -> Vec<Session> {
             let name = e.file_name().to_string_lossy().into_owned();
             let changed = || e.metadata().and_then(|m| m.modified()).map(DateTime::<Local>::from).ok();
             let time = session_time(&name).or_else(changed).map_or(0, |t| t.timestamp());
-            let (items, what) = contents(&e.path());
-            Session { bytes: fsx::size(&e.path()), path: e.path(), name, time, items, what }
+            let stored = contents(&e.path());
+            let what = stored.iter().take(TELLS).map(|s| end(&s.original)).collect();
+            Session { bytes: fsx::size(&e.path()), path: e.path(), name, time, items: stored.len(), what }
         })
         .collect();
     out.sort_by(|a, b| b.name.cmp(&a.name));
@@ -199,17 +228,31 @@ pub struct Restored {
 
 /// Put everything from a session back where it was.
 pub fn restore(ctx: &Ctx, session: &str) -> io::Result<Restored> {
+    restore_those(ctx, session, &|_| true)
+}
+
+/// Put some things from a session back, by the place where they lie now. The rest stays in quarantine.
+pub fn restore_some(ctx: &Ctx, session: &str, copies: &[PathBuf]) -> io::Result<Restored> {
+    restore_those(ctx, session, &|copy| copies.iter().any(|c| c == copy))
+}
+
+fn restore_those(ctx: &Ctx, session: &str, wanted: &dyn Fn(&Path) -> bool) -> io::Result<Restored> {
     let home = own_session(ctx, session)?;
     let manifest = home.join("manifest.txt");
     let text = fs::read_to_string(&manifest)?;
     let mut out = Restored::default();
     let mut left = String::new();
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     for line in text.lines().filter(|l| seen.insert(*l)) {
         let Some((copy, original)) = line.split_once('|') else { continue };
         let (copy, original) = (Path::new(copy), Path::new(original));
         if fs::symlink_metadata(copy).is_err() {
             continue; // never moved, or already back
+        }
+        if !wanted(copy) {
+            left.push_str(line);
+            left.push('\n');
+            continue;
         }
         if let Err(e) = put_back(&home, copy, original) {
             ctx.log(&format!("restore {}: {e}, kept in quarantine", original.display()));
@@ -441,6 +484,36 @@ mod tests {
         assert_eq!(fs::read_to_string(t.path().join("x/файл (Sweep).tmp")).unwrap(), "9", "nothing is overwritten");
         assert_eq!(fs::read_to_string(dir.join("in")).unwrap(), "123");
         assert!(sessions(&c).is_empty(), "an empty session disappears");
+    }
+
+    #[test]
+    fn one_file_out_of_many() {
+        let (t, c) = setup();
+        let files: Vec<PathBuf> = ["a", "b", "c"].iter().map(|n| put(&t.path().join("x").join(n), n)).collect();
+        let s = new_session(&c);
+        stash(&c, &s, "temp", &files, &Job::silent()).unwrap();
+        // The manifest also has a line for a file that was open and stayed
+        let home = c.dirs.quarantine.join(&s);
+        note(&home, &home.join("temp").join("00009_open"), &t.path().join("open")).unwrap();
+        let stored = super::files(&c, &s);
+        assert_eq!(stored.iter().map(|x| x.original.clone()).collect::<Vec<_>>(), files);
+        assert_eq!(restore_some(&c, &s, &[stored[1].copy.clone()]).unwrap().items, 1);
+        assert!(!files[0].exists() && files[1].exists() && !files[2].exists());
+        assert_eq!((sessions(&c)[0].items, super::files(&c, &s).len()), (2, 2));
+        assert_eq!(restore(&c, &s).unwrap().items, 2);
+        assert!(files.iter().all(|f| f.exists()) && sessions(&c).is_empty());
+    }
+
+    #[test]
+    fn what_the_user_keeps_stays() {
+        let (t, c) = setup();
+        let (kept, other) = (put(&t.path().join("x/kept/a.tmp"), "1"), put(&t.path().join("x/b.tmp"), "2"));
+        let keep = vec![t.path().join("x").join("kept").to_string_lossy().into_owned()];
+        crate::settings::save(&c, &crate::settings::Settings { keep, ..Default::default() });
+        let s = new_session(&c);
+        let moved = stash(&c, &s, "temp", &[kept.clone(), other.clone(), t.path().join("x")], &Job::silent()).unwrap();
+        assert_eq!((moved.items, moved.skipped), (1, 2));
+        assert!(kept.exists() && !other.exists());
     }
 
     #[test]

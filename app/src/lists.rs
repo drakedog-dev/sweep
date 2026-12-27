@@ -78,6 +78,10 @@ impl Lists {
     pub fn idle(&self) -> bool {
         self.working.is_none()
     }
+
+    pub fn session_at(&self, n: usize) -> Option<&Session> {
+        self.sessions.as_ref()?.get(n)
+    }
 }
 
 /// The rows of the tracking page: the name of a group, then its items.
@@ -282,6 +286,7 @@ impl App {
                 let off = self.settings.update_mode == UpdateMode::Off;
                 self.settings.update_mode = if off { UpdateMode::Ask } else { UpdateMode::Off };
             }
+            KEPT => return self.peek_open(),
             _ => return,
         }
         self.pc.save(&self.settings);
@@ -376,6 +381,7 @@ impl App {
             "black" | "white" => {}
             "gone-clean" => self.remove_traces(),
             "optimize" => self.optimize_drives(),
+            "open-bin" => self.pc.open(sys::RECYCLE_BIN),
             "gone-back" => self.return_traces(),
             "apps-remove" => self.ask_to_remove_apps(),
             "copy" => {
@@ -576,7 +582,7 @@ pub fn view(app: &App) -> View {
 }
 
 /// With what has just happened in the line below, and without a bright button while something is going on.
-fn noted(app: &App, mut v: View) -> View {
+pub fn noted(app: &App, mut v: View) -> View {
     if !app.lists.idle() {
         v.acts.iter_mut().for_each(|a| a.main = false);
     }
@@ -1037,7 +1043,7 @@ fn lists_of(w: Words, c: &regclean::Category, found: &[Found]) -> Vec<crate::Pai
 }
 
 /// `27 декабря, 14:05`
-fn when(app: &App, time: i64) -> String {
+pub fn when(app: &App, time: i64) -> String {
     let t = DateTime::from_timestamp(time, 0).unwrap_or_default().with_timezone(&Local);
     let text = t.format("%Y-%m-%dT%H:%M:%S").to_string();
     format!("{}, {}", day(app.words, &text).unwrap_or_default(), t.format("%H:%M"))
@@ -1094,7 +1100,8 @@ fn quarantine_page(app: &App) -> View {
             pair(w.t("Освободится через", "Free in"), days(left(s))),
         ],
         acts: vec![
-            act("session-back", w.t("Вернуть файлы", "Put the files back"), false),
+            act("peek", w.t("Показать файлы", "Show the files"), false),
+            act("session-back", w.t("Вернуть всё", "Put everything back"), false),
             act("session-delete", w.t("Удалить навсегда", "Delete for good"), false),
         ],
         ..Default::default()
@@ -1134,6 +1141,9 @@ fn backups_page(app: &App) -> View {
     v
 }
 
+/// The row of the settings with what is never touched.
+const KEPT: usize = 8;
+
 fn settings_page(app: &App) -> View {
     let w = app.words;
     let s = &app.settings;
@@ -1163,6 +1173,7 @@ fn settings_page(app: &App) -> View {
             w.t("Сообщать о новых версиях Sweep", "Tell about new versions of Sweep"),
             Some(s.update_mode != UpdateMode::Off),
         ),
+        (w.t("Никогда не трогать", "Never touch"), None),
         (w.t("О программе", "About"), None),
     ];
     let hints = [
@@ -1181,6 +1192,8 @@ fn settings_page(app: &App) -> View {
             "While Sweep is open, it asks the winget catalogue once a day. You decide what to update."),
         w.t("Раз в день Sweep спрашивает у GitHub, нет ли новой версии. Скачивает и ставит только когда вы нажмёте.",
             "Once a day Sweep asks GitHub for a new version. It downloads and installs one only when you press the button."),
+        w.t("Папки и файлы, в которые Sweep не заглядывает и из которых ничего не берёт, что бы ни говорили правила. Добавить можно здесь и прямо из списка найденных файлов.",
+            "Folders and files that Sweep does not look into and takes nothing from, whatever the rules say. Add them here, or right from the list of files that were found."),
         String::new(),
     ];
     let mark = |s: String, tone| list(vec![cell(s, tone)]);
@@ -1192,6 +1205,8 @@ fn settings_page(app: &App) -> View {
                 (0, _) => mark(w.t("Русский", "English"), LINK),
                 (1, _) => mark(if App::is_light(s) { w.t("Белое", "White") } else { w.t("Чёрное", "Black") }, LINK),
                 (_, Some(on)) => list(vec![state(w, on)]),
+                (KEPT, _) if s.keep.is_empty() => mark(w.t("Добавить", "Add"), LINK),
+                (KEPT, _) => mark(s.keep.len().to_string(), LINK),
                 _ => mark(sweep_core::VERSION.into(), DIM),
             };
             Row { cells, ..row(name, on.map_or(-1, i32::from)) }
@@ -1212,6 +1227,7 @@ fn settings_page(app: &App) -> View {
                 },
                 false,
             )],
+            KEPT => vec![act("peek", w.t("Открыть список", "Open the list"), false)],
             _ => Vec::new(),
         },
         ..Pane::default()

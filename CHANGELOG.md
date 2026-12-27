@@ -2,6 +2,26 @@
 
 All notable changes to Sweep. The newest version is at the top; the release notes on GitHub and the ones inside Sweep are made from this file. Versions up to 1.0.31 were written in Python, their code is in the branch [`1.x`](https://github.com/drakedog-dev/sweep/tree/1.x).
 
+## 2.2.0
+See every file before it goes, take back a single one, and tell Sweep what it must never touch.
+
+### New
+- **Show the files.** Every kind of junk, on the Junk page and on the drives, opens into a list: what would go, where it lies and how much it takes. A search finds a file by its name or folder, and a button shows it in Explorer
+- **Never touch.** A file or a folder from that list, or any folder you choose in Settings, is left alone for good: Sweep does not look into it and takes nothing from it, whatever the rules say. That goes for junk, drives, leftovers of programs and the weekly cleaning alike
+- **One file out of quarantine.** A cleaning in quarantine opens into the same list: tick what should go back, the rest stays where it is
+
+### Better
+- While Windows makes a restore point before a removal, the page says so, and the removal can still be cancelled
+- Leftovers go in the right order: services and tasks first, their folders after them, so nothing holds the files
+- Quarantine counts only what really lies in it, not the files that were open and stayed in their places
+- The Recycle Bin opens from its row, to look into it before it is emptied
+
+### Fixed
+- "Skip this one", pressed at the last moment, could skip the next program as well
+- A shortcut to a program in Downloads could be named after the folder of the user in the list of leftovers
+- The installer of an update stayed on the drive after its work was done
+- Settings changed while Windows makes a restore point are kept
+
 ## 2.1.0
 A program that hangs is no longer a dead end, your own files are guarded twice, and the menu is shorter.
 
