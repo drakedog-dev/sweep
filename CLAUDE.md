@@ -58,6 +58,23 @@ git notes --ref=build show HEAD        # release build: version, release notes, 
 git notes --ref=lint show HEAD         # Linux: ruff, unit tests, demo UI test
 ```
 
+## The Rust version (branch `rust-core`, folder `rust/`)
+
+Sweep 2.0 is written anew in Rust next to 1.x; 1.0.x on `main` stays as it is and gets only fixes. Interface: Slint, by the
+designer's mock-up. Details in `rust/README.md`.
+
+- `rust/core` has no interface; every function takes a `Ctx` with the folders to work in. Decisions are plain code tested on
+  any system, calls to Windows live only in `rust/core/src/win/`.
+- Data folder `%ProgramData%\Sweep Beta`, never `Sweep`. The formats of the quarantine manifest, `.reg` backup names and
+  `history.json` are those of 1.x, so 2.0 can take them over.
+- Ported: junk, quarantine, registry, drives, history, installed programs, winget updates and installs. Still in Python only:
+  privacy, services, startup, boot, Guard, uninstaller, built-in apps, system info, Sweep's own update, the interface texts.
+- Checks: `cargo test`, `cargo clippy --all-targets -- -D warnings`, and for the Windows code on Linux
+  `cargo clippy -p sweep-core --all-targets --features wincheck -- -D warnings`.
+- CI (`rust.yml`, only this branch) runs on real Windows and compares every scan with 1.x (`rust/tools/compare.py`). Reports:
+  `git notes --ref=rust-windows show HEAD`, `--ref=rust-linux`.
+- Nothing is released from this branch. Do not merge it into `main` and do not push anything as `beta`: `release.yml` would act.
+
 ## Good to know
 
 - The repository was renamed from `pabloescobarbl-ops/sweep`. Versions up to 1.0.16 check for updates at the old address and rely on GitHub's redirect, so that name must never be used again.

@@ -131,7 +131,7 @@ pub fn store_apps(reg: &impl Registry) -> Vec<StoreApp> {
         }
         let folder = reg.value(&format!(r"{PACKAGES}\{full}"), "PackageRootFolder");
         let Some(folder) = folder.as_ref().and_then(Value::text).map(PathBuf::from) else { continue };
-        let Ok(manifest) = fs::read_to_string(folder.join("AppxManifest.xml")) else { continue };
+        let Ok(manifest) = fs::read(folder.join("AppxManifest.xml")).map(|b| sys::decode_text(&b)) else { continue };
         if manifest.contains("<Framework>true</Framework>") {
             continue;
         }
