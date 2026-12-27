@@ -2,9 +2,12 @@
 //! elsewhere there is nothing to ask, so tests of everything above this layer run on any machine.
 
 use std::collections::HashSet;
-use std::io;
+use std::io::{self, Read};
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use crate::registry::Registry;
 
@@ -26,6 +29,13 @@ impl Volume {
     pub fn used_percent(&self) -> u32 {
         if self.total == 0 { 0 } else { ((self.total - self.free) as f64 * 100.0 / self.total as f64).round() as u32 }
     }
+}
+
+/// How a program in a hidden console ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Drawn {
+    Exit(u32),
+    TimedOut,
 }
 
 macro_rules! per_system {
@@ -58,6 +68,12 @@ per_system! {
     /// Stop a service and wait for it. Returns whether it was running before.
     pub fn stop_service(name: &str) -> io::Result<bool> = crate::win::service::stop, else Ok(false);
     pub fn start_service(name: &str) -> io::Result<()> = crate::win::service::start, else Ok(());
+    /// Run a command line in a hidden console window and hand over what it draws, see [`Drawn`].
+    pub fn console(
+        command: &str, size: (i16, i16), timeout: Duration, on_text: &mut (dyn FnMut(&str) + Send)
+    ) -> io::Result<Drawn> = crate::win::conpty::run, else Err(io::ErrorKind::Unsupported.into());
+    /// Who is signed in at this screen, `PC\\Name`. Not the administrator whose password Sweep was started with.
+    pub fn signed_in_user() -> Option<String> = crate::win::signed_in_user, else None;
     /// `%SystemRoot%\x` with the variables filled in.
     pub fn expand_vars(text: &str) -> String = crate::win::expand_vars, else text.to_string();
 }
@@ -80,32 +96,122 @@ pub fn hidden(program: &str) -> Command {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         c.creation_flags(CREATE_NO_WINDOW);
     }
-    c.stdin(std::process::Stdio::null());
     c
 }
 
 /// Run a hidden program to its end; an exit code other than 0 is an error with what the program printed.
 pub fn run_hidden(program: &str, args: &[&str]) -> io::Result<()> {
-    let out = hidden(program).args(args).output()?;
-    if out.status.success() {
-        return Ok(());
+    let mut said = String::new();
+    let mut command = hidden(program);
+    command.args(args);
+    match capture(command, Duration::from_secs(120), &mut |t| said.push_str(t))? {
+        Some(0) => Ok(()),
+        Some(code) => Err(io::Error::other(format!("{program}: exit code {code} {}", said.trim()))),
+        None => Err(io::Error::new(io::ErrorKind::TimedOut, format!("{program} did not finish"))),
     }
-    let said = [out.stderr, out.stdout].concat();
-    Err(io::Error::other(format!("{program}: {} {}", out.status, String::from_utf8_lossy(&said).trim())))
 }
 
-/// Leave writing to administrators and Windows itself; everyone may read. Needs administrator rights,
-/// so without them (the program can run limited) nothing changes.
-pub fn admins_only(folder: &Path) -> io::Result<()> {
-    if !cfg!(windows) || !is_admin() {
-        return Ok(());
+/// Run a program and hand over everything it prints as it arrives. Returns its exit code, `None` after a timeout
+/// (the program is ended then).
+pub fn capture(
+    mut command: Command,
+    timeout: Duration,
+    on_text: &mut (dyn FnMut(&str) + Send),
+) -> io::Result<Option<i32>> {
+    let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let (send, pieces) = mpsc::channel::<Vec<u8>>();
+    let out = child.stdout.take().map(|s| Box::new(s) as Box<dyn Read + Send>);
+    let err = child.stderr.take().map(|s| Box::new(s) as Box<dyn Read + Send>);
+    for mut stream in [out, err].into_iter().flatten() {
+        let send = send.clone();
+        thread::spawn(move || {
+            let mut buf = vec![0u8; 8192];
+            while let Ok(n) = stream.read(&mut buf) {
+                if n == 0 || send.send(buf[..n].to_vec()).is_err() {
+                    break;
+                }
+            }
+        });
     }
-    let folder = folder.to_string_lossy();
-    // By number, because the names of the groups are translated: Administrators, SYSTEM, Users
-    let rights = ["*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX"];
-    let mut args = vec![folder.as_ref(), "/inheritance:r", "/grant:r"];
-    args.extend(rights);
-    run_hidden("icacls.exe", &args)
+    drop(send);
+    let end = Instant::now() + timeout;
+    let mut decoder = Decoder::default();
+    let mut code = None;
+    let mut last_words = None;
+    loop {
+        match pieces.recv_timeout(Duration::from_millis(100)) {
+            Ok(piece) => on_text(&decoder.push(&piece)),
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                // everything is read; the exit code may come a moment later
+                thread::sleep(Duration::from_millis(20));
+                last_words = Some(Instant::now());
+            }
+        }
+        if code.is_none() {
+            code = child.try_wait()?.map(|s| s.code().unwrap_or(-1));
+        }
+        match (code, last_words) {
+            // a helper the program left running may keep its output open: do not wait for that one
+            (Some(code), Some(since)) if since <= Instant::now() => return Ok(Some(code)),
+            (Some(_), None) => last_words = Some(Instant::now() + Duration::from_secs(2)),
+            (None, _) if Instant::now() > end => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Ok(None);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Windows PowerShell, for the few things Windows offers no other way to. Returns what the script printed.
+pub fn powershell(script: &str, timeout: Duration) -> io::Result<String> {
+    // Its own modules only: a path inherited from PowerShell 7 points at modules it cannot load.
+    // Its output goes through the console code page unless told otherwise, which garbles Cyrillic
+    let script = format!("try {{ [Console]::OutputEncoding = [Text.Encoding]::UTF8 }} catch {{}}; {script}");
+    let mut command = hidden("powershell.exe");
+    command.env_remove("PSModulePath").args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        &script,
+    ]);
+    let mut said = String::new();
+    match capture(command, timeout, &mut |t| said.push_str(t))? {
+        Some(_) => Ok(said.trim().to_string()),
+        None => Err(io::Error::new(io::ErrorKind::TimedOut, "PowerShell did not finish")),
+    }
+}
+
+/// UTF-8 that arrives in pieces: a letter cut in half waits for its second half.
+#[derive(Default)]
+pub struct Decoder {
+    rest: Vec<u8>,
+}
+
+impl Decoder {
+    pub fn push(&mut self, piece: &[u8]) -> String {
+        self.rest.extend_from_slice(piece);
+        let whole = match std::str::from_utf8(&self.rest) {
+            Err(e) if e.error_len().is_none() => e.valid_up_to(),
+            _ => self.rest.len(),
+        };
+        let tail = self.rest.split_off(whole);
+        String::from_utf8_lossy(&std::mem::replace(&mut self.rest, tail)).into_owned()
+    }
+}
+
+/// Create a folder that only administrators can add to; everyone may read. Without administrator rights (the program
+/// can run limited) it is an ordinary folder.
+pub fn create_admins_folder(folder: &Path) -> io::Result<()> {
+    #[cfg(any(windows, feature = "wincheck"))]
+    if is_admin() {
+        return crate::win::disk::create_admins_folder(folder);
+    }
+    std::fs::create_dir(folder)
 }
 
 /// Files Windows will replace or delete at the next restart: an update or an installer finishing its work.
@@ -121,8 +227,87 @@ pub fn pending_renames(reg: &impl Registry) -> HashSet<String> {
         .collect()
 }
 
+/// Everything that waits for a restart right now. Compared before and after an installer, it tells whether the
+/// installer left work for the restart.
+pub fn waiting_for_restart(reg: &impl Registry) -> HashSet<String> {
+    let mut out = pending_renames(reg);
+    if update_waits_for_restart(reg) {
+        out.insert("windows update".into());
+    }
+    out
+}
+
 /// Windows waits for a restart to finish installing an update.
 pub fn update_waits_for_restart(reg: &impl Registry) -> bool {
     reg.key_exists(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired")
         || reg.key_exists(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending")
+}
+
+/// A command line that Windows programs take apart into exactly these arguments.
+pub fn command_line(args: &[&str]) -> String {
+    args.iter().map(|a| quoted(a)).collect::<Vec<_>>().join(" ")
+}
+
+fn quoted(arg: &str) -> String {
+    if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
+        return arg.to_string();
+    }
+    let mut out = String::from("\"");
+    let mut slashes = 0;
+    for c in arg.chars() {
+        match c {
+            '\\' => slashes += 1,
+            '"' => {
+                out.push_str(&"\\".repeat(slashes + 1)); // slashes before a quote count double
+                slashes = 0;
+            }
+            _ => slashes = 0,
+        }
+        out.push(c);
+    }
+    out + &"\\".repeat(slashes) + "\""
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_lines() {
+        assert_eq!(command_line(&[r"C:\a b\w.exe", "--id", "7zip.7zip"]), r#""C:\a b\w.exe" --id 7zip.7zip"#);
+        assert_eq!(
+            command_line(&["", r"a\", r"a b\", "say \"hi\"", r#"x\"y"#]),
+            r#""" a\ "a b\\" "say \"hi\"" "x\\\"y""#
+        );
+    }
+
+    #[test]
+    fn letters_cut_in_half() {
+        let bytes = "Загрузка █ 5%".as_bytes();
+        for size in 1..7 {
+            let mut d = Decoder::default();
+            let text: String = bytes.chunks(size).map(|c| d.push(c)).collect();
+            assert_eq!(text, "Загрузка █ 5%");
+        }
+        assert_eq!(Decoder::default().push(&[b'a', 0xFF, b'b']), "a\u{fffd}b");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn output_and_time_limits() {
+        let sh = |script: &str| {
+            let mut c = Command::new("sh");
+            c.args(["-c", script]);
+            c
+        };
+        let mut said = String::new();
+        let code = capture(sh("echo one; echo two >&2; exit 3"), Duration::from_secs(5), &mut |t| said.push_str(t));
+        assert_eq!(code.unwrap(), Some(3));
+        assert!(said.contains("one") && said.contains("two"));
+        let start = Instant::now();
+        assert_eq!(capture(sh("sleep 30"), Duration::from_millis(300), &mut |_| {}).unwrap(), None);
+        // a helper left behind holds the output open
+        assert_eq!(capture(sh("sleep 30 & exit 0"), Duration::from_secs(20), &mut |_| {}).unwrap(), Some(0));
+        assert!(start.elapsed() < Duration::from_secs(6));
+    }
 }

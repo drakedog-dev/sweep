@@ -1,11 +1,14 @@
 //! Sweep's core from the command line. It only looks: every command prints JSON and changes nothing on the PC.
+//! (`--winget-for-user` is how the core calls itself for installers that refuse administrator rights.)
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
 use serde_json::{Value, json};
-use sweep_core::{Ctx, Env, Job, drives, junk, quarantine, regclean, sys};
+use sweep_core::winget::updates::Around;
+use sweep_core::winget::{self, Winget};
+use sweep_core::{Ctx, Env, Job, drives, junk, programs, quarantine, regclean, sys};
 
 const HELP: &str = "sweep-cli [--data FOLDER] COMMAND
 
@@ -15,10 +18,19 @@ const HELP: &str = "sweep-cli [--data FOLDER] COMMAND
   volumes          drives of this PC
   drive LETTER     junk on one drive, with the files
   sessions         quarantine and registry backups
+  programs         installed programs and Store apps
+  updates          programs with a newer version
+  search WORDS     programs in the winget catalogue
+  show ID          one package of the catalogue
 ";
 
 fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    if let [word, folder] = args.as_slice()
+        && word == winget::user::HELPER
+    {
+        return if winget::user::helper(folder.as_ref()).is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
     let mut data = None;
     if args.first().is_some_and(|a| a == "--data") && args.len() > 1 {
         data = Some(PathBuf::from(args.remove(1)));
@@ -78,6 +90,25 @@ fn answer(ctx: &Ctx, args: &[&str]) -> Option<Value> {
             json!({ "seconds": took(), "bytes": junk.bytes(), "piles": junk })
         }
         ["sessions"] => json!({ "quarantine": quarantine::sessions(ctx), "registry": regclean::backups(ctx) }),
+        ["programs"] => {
+            let reg = sys::registry();
+            json!({ "programs": programs::installed(&reg), "store": programs::store_apps(&reg), "seconds": took() })
+        }
+        ["updates"] => {
+            let Some(w) = Winget::find(ctx) else { return Some(json!({ "error": "no winget" })) };
+            match w.updates(&Around::this_pc(&sys::registry()), &Job::silent()) {
+                Ok(list) => json!({ "winget": w.version, "updates": list, "seconds": took() }),
+                Err(e) => json!({ "winget": w.version, "error": e, "seconds": took() }),
+            }
+        }
+        ["search", words @ ..] => {
+            let Some(w) = Winget::find(ctx) else { return Some(json!({ "error": "no winget" })) };
+            json!(w.search(&words.join(" ")))
+        }
+        ["show", id] => {
+            let Some(w) = Winget::find(ctx) else { return Some(json!({ "error": "no winget" })) };
+            json!(w.show(id))
+        }
         _ => return None,
     })
 }

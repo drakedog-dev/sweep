@@ -1,12 +1,18 @@
+use std::io;
 use std::path::Path;
 use std::ptr::null_mut;
 
+use windows_sys::Win32::Foundation::LocalFree;
+use windows_sys::Win32::Security::Authorization::{
+    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+};
+use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
 use windows_sys::Win32::Storage::FileSystem::{
-    GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
+    CreateDirectoryW, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
 };
 use windows_sys::Win32::System::WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABLE};
 
-use super::{narrow, wide};
+use super::{narrow, ok, wide};
 use crate::sys::Volume;
 
 fn space(folder: &Path) -> Option<(u64, u64)> {
@@ -54,4 +60,32 @@ pub fn volumes() -> Vec<Volume> {
         out.push(Volume { letter, label: narrow(&label), total, free });
     }
     out
+}
+
+/// A folder that administrators and Windows own and write to; everyone may read. The rights are there from the first
+/// moment, and the owner matters: the owner of a folder can always change its rights.
+pub fn create_admins_folder(folder: &Path) -> io::Result<()> {
+    // Owner and group Administrators; nothing inherited; SYSTEM and Administrators everything, Users read
+    let rights = wide("O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)");
+    let mut descriptor = null_mut();
+    // SAFETY: the text ends with a zero; Windows allocates the descriptor
+    ok(unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            rights.as_ptr(),
+            SDDL_REVISION_1,
+            &mut descriptor,
+            null_mut(),
+        )
+    })?;
+    let attributes = SECURITY_ATTRIBUTES {
+        nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: descriptor,
+        bInheritHandle: 0,
+    };
+    let path = wide(folder);
+    // SAFETY: the path ends with a zero, the descriptor lives until it is freed below
+    let made = ok(unsafe { CreateDirectoryW(path.as_ptr(), &attributes) });
+    // SAFETY: allocated by the first call, freed once
+    unsafe { LocalFree(descriptor) };
+    made
 }
