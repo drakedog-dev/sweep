@@ -77,12 +77,9 @@ impl Ctx {
         let ctx = Self { env, dirs };
         for dir in [&ctx.dirs.quarantine, &ctx.dirs.reg_backup] {
             if !dir.exists() {
-                fs::create_dir_all(dir)?;
                 // What lies here is later moved back into Windows folders with administrator rights,
                 // so other accounts on the PC may read it but not add to it
-                if let Err(e) = crate::sys::admins_only(dir) {
-                    ctx.log(&format!("{}: rights not narrowed: {e}", dir.display()));
-                }
+                crate::sys::create_admins_folder(dir)?;
             }
         }
         Ok(ctx)

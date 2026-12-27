@@ -111,7 +111,7 @@ fn the_system_answers() {
     println!("admin: {}", sys::is_admin());
     assert!(sys::process_names().len() > 5);
     let me = std::env::current_exe().unwrap().to_string_lossy().to_lowercase();
-    assert!(sys::process_paths().iter().any(|p| *p == me), "{me}");
+    assert!(sys::process_paths().contains(&me), "{me}");
     let volumes = sys::volumes();
     println!("volumes: {volumes:?}");
     assert!(volumes.iter().any(|v| v.letter == 'C' && v.total > v.free && v.used_percent() <= 100));
@@ -201,7 +201,7 @@ fn only_administrators_can_add_to_the_quarantine() {
     let rights = run("icacls.exe", &[c.dirs.quarantine.to_str().unwrap()]);
     println!("{rights}");
     if sys::is_admin() {
-        assert!(rights.contains("(RX)") && !rights.contains("(I)"), "own rights, not inherited ones");
+        assert!(rights.contains(r"BUILTIN\Users:(OI)(CI)(RX)") && !rights.contains("(I)"), "own rights, not inherited");
         assert_eq!(rights.matches("(F)").count(), 2, "full control for Administrators and SYSTEM only");
     }
 }

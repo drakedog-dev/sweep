@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "app"))
-from sweep import cleaner, extras  # noqa: E402
+from sweep import cleaner, extras, uninstall, updates  # noqa: E402
 from sweep import platform as P  # noqa: E402
 
 CLI, DATA = sys.argv[1], tempfile.mkdtemp(prefix="sweep-compare-")
@@ -34,7 +34,7 @@ def low(paths) -> set[str]:
 
 def report(what: str, py: set[str], rs: set[str], extra: str = ""):
     global bad
-    only_py, only_rs = sorted(x for x in py - rs if os.path.lexists(x) or "\\" not in x or x.startswith("hk")), sorted(rs - py)
+    only_py, only_rs = sorted(x for x in py - rs if os.path.lexists(x) or x[1:3] != ":\\"), sorted(rs - py)
     same = not only_py and not only_rs
     bad += not same
     print(f"{'OK  ' if same else 'DIFF'} {what}: {len(py)} and {len(rs)} items {extra}")
@@ -88,6 +88,54 @@ print(f"     C: 1.x {py_secs:.1f} s, Rust {rs['seconds']:.1f} s")
 for k in ("tmp", "logs", "thumbs", "oldwin"):
     report(f"drive C {k}", low(py_c[k]["paths"]), low(rs["piles"][k]["paths"]),
            f"({py_c[k]['size'] / 2**20:.1f} and {rs['piles'][k]['bytes'] / 2**20:.1f} MB)")
+
+print("== programs")
+t = time.time()
+progs, apps = uninstall.list_programs(), updates.store_apps()
+py_secs = time.time() - t
+rs = rust("programs")
+print(f"     1.x {py_secs:.1f} s, Rust {rs['seconds']:.2f} s")
+line = "{} {} quiet={} msi={} at {} icon {}".format
+report("installed programs", {line(p["name"], p["version"], p["quiet"], p["msi"], p["location"], p["icon"]).lower() for p in progs},
+       {line(p["name"], p["version"], p["quiet"], p["msi"], p["location"], p["icon"]).lower() for p in rs["programs"]})
+report("Store apps", {a["name"].lower() for a in apps}, {a["name"].lower() for a in rs["store"]})
+icons = {a["name"]: a["icon"].lower() for a in apps}
+report("Store icons", {f"{n} {i}" for n, i in icons.items()}, {f"{a['name']} {(a['icon'] or '').lower()}" for a in rs["store"] if a["name"] in icons})
+
+print("== updates (winget)")
+t = time.time()
+res = updates.scan(programs=progs)
+py_secs = time.time() - t
+rs = rust("updates")
+if "error" in rs or res.get("error"):
+    print(f"DIFF no list: {res.get('error')}, {rs.get('error')}")
+    bad += 1
+else:
+    print(f"     1.x {py_secs:.0f} s, Rust {rs['seconds']:.0f} s, winget {rs['winget']}")
+    a = {r["id"]: r for r in res["items"]}
+    b = {r["id"]: r for r in rs["updates"]}
+    report("programs to update", set(a), set(b))
+    fields = {
+        "title": (lambda r: r["title"], lambda r: r["title"]),
+        "versions": (lambda r: (r["version"], r["current"], r["available"]), lambda r: (r["version"], r["current"], r["available"])),
+        "host": (lambda r: r["host"], lambda r: r["host"]),
+        "checksum": (lambda r: r["sha256"], lambda r: r["package"]["sha256"]),
+        "publisher": (lambda r: r["publisher"], lambda r: r["package"]["publisher"]),
+        "notes": (lambda r: (r["notes"], r["notesUrl"]), lambda r: (r["package"]["notes"], r["package"]["notes_url"])),
+        "Windows entry": (lambda r: (r.get("_arp") or {}).get("name"), lambda r: (r["program"] or {}).get("name")),
+        "Store app": (lambda r: (r.get("_store") or {}).get("name"), lambda r: (r["store"] or {}).get("name")),
+        "look-alike": (lambda r: r["why"] or None, lambda r: r["suspect"]),
+        "Store only": (lambda r: r["storeOnly"], lambda r: r["store_only"]),
+    }
+    for name, (old, new) in fields.items():
+        off = [(i, old(a[i]), new(b[i])) for i in a if i in b and old(a[i]) != new(b[i])]
+        bad += bool(off)
+        print(f"{'DIFF' if off else 'OK  '} {name}")
+        for i, x, y in off[:6]:
+            print(f"       {i}: {x!r} and {y!r}")
+found_py = {(r["name"], r["id"], r["version"]) for r in updates.search("vlc")}
+found_rs = {(r["name"], r["id"], r["version"]) for r in rust("search", "vlc")}
+report("search vlc", {" | ".join(x) for x in found_py}, {" | ".join(x) for x in found_rs})
 
 print("differences:", bad)
 sys.exit(1 if bad else 0)

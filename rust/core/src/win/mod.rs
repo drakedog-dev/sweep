@@ -1,5 +1,6 @@
 //! Calls to Windows itself. The only place in the core with `unsafe`.
 
+pub mod conpty;
 pub mod disk;
 pub mod process;
 pub mod registry;
@@ -8,9 +9,13 @@ pub mod shell;
 
 use std::ffi::OsStr;
 use std::io;
+use std::ptr::null_mut;
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::System::Environment::ExpandEnvironmentStringsW;
+use windows_sys::Win32::System::RemoteDesktop::{
+    WTS_CURRENT_SESSION, WTSDomainName, WTSFreeMemory, WTSQuerySessionInformationW, WTSUserName,
+};
 use windows_sys::Win32::UI::Shell::IsUserAnAdmin;
 
 /// Text for Windows: UTF-16 with a zero at the end.
@@ -57,6 +62,23 @@ impl Drop for Handle {
 pub fn is_admin() -> bool {
     // SAFETY: takes nothing, returns a BOOL
     unsafe { IsUserAnAdmin() != 0 }
+}
+
+pub fn signed_in_user() -> Option<String> {
+    let ask = |what| {
+        let (mut text, mut len) = (null_mut(), 0);
+        // SAFETY: null is this PC; Windows allocates the text and says how long it is
+        let ok = unsafe { WTSQuerySessionInformationW(null_mut(), WTS_CURRENT_SESSION, what, &mut text, &mut len) };
+        if ok == 0 || text.is_null() {
+            return None;
+        }
+        // SAFETY: `len` is in bytes and covers the text with its zero
+        let out = narrow(unsafe { std::slice::from_raw_parts(text, len as usize / 2) });
+        // SAFETY: allocated by the call above, freed once
+        unsafe { WTSFreeMemory(text.cast()) };
+        Some(out).filter(|t| !t.is_empty())
+    };
+    Some(format!("{}\\{}", ask(WTSDomainName)?, ask(WTSUserName)?))
 }
 
 pub fn expand_vars(text: &str) -> String {

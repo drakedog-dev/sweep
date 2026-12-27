@@ -227,11 +227,11 @@ mod tests {
         assert!(older_than(&a, SystemTime::now() + Duration::from_secs(60)));
         let hour_ago = SystemTime::now() - Duration::from_secs(3600);
         assert!(!older_than(&a, hour_ago));
-        let old = SystemTime::now() - Duration::from_secs(86400 * 3);
-        fs::File::open(a.join("b")).unwrap().set_modified(old).ok();
-        fs::File::options().write(true).open(a.join("one")).unwrap().set_modified(old).unwrap();
-        #[cfg(unix)]
+        #[cfg(unix)] // Windows does not open folders this way
         {
+            let old = SystemTime::now() - Duration::from_secs(86400 * 3);
+            fs::File::open(a.join("b")).unwrap().set_modified(old).unwrap();
+            fs::File::options().write(true).open(a.join("one")).unwrap().set_modified(old).unwrap();
             fs::File::open(&a).unwrap().set_modified(old).unwrap();
             assert!(older_than(&a, hour_ago));
             fs::write(a.join("one"), "new").unwrap();
