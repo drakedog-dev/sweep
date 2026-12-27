@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
+use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
 use sweep_core::drives::{self, DriveJunk, ROWS};
 use sweep_core::junk::{CATEGORIES, Look};
 use sweep_core::pc::{Load, Monitor};
@@ -14,6 +14,7 @@ use sweep_core::settings::Settings;
 use sweep_core::sys::Volume;
 use sweep_core::{Job, Lang};
 
+use crate::lists::Lists;
 use crate::pc::{Done, Overall, Part, Pc};
 use crate::wipe::Wipe;
 use crate::words::Words;
@@ -24,7 +25,32 @@ pub enum Tab {
     Overview,
     Junk,
     Drives,
+    Registry,
+    Startup,
+    Boot,
+    Privacy,
+    Services,
+    History,
+    Quarantine,
+    Backups,
+    Settings,
 }
+
+/// The names the menu knows them by.
+pub const TABS: [(Tab, &str); 12] = [
+    (Tab::Overview, "overview"),
+    (Tab::Junk, "junk"),
+    (Tab::Drives, "drives"),
+    (Tab::Registry, "registry"),
+    (Tab::Startup, "startup"),
+    (Tab::Boot, "boot"),
+    (Tab::Privacy, "privacy"),
+    (Tab::Services, "services"),
+    (Tab::History, "history"),
+    (Tab::Quarantine, "quarantine"),
+    (Tab::Backups, "backups"),
+    (Tab::Settings, "settings"),
+];
 
 pub struct Drive {
     pub volume: Volume,
@@ -63,10 +89,13 @@ pub enum Outcome {
 }
 
 /// What a "yes" in the question starts.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub enum Wish {
     Clean,
     FreeNow,
+    /// Delete a session from quarantine.
+    Delete(String),
+    Restart,
 }
 
 pub struct App {
@@ -86,6 +115,7 @@ pub struct App {
     pub busy: Option<Busy>,
     pub outcome: Option<(Tab, Outcome)>,
     pub wish: Option<Wish>,
+    pub lists: Lists,
     /// Width of the field of cells in logical pixels.
     pub field: f32,
     pub cells: Rc<VecModel<i32>>,
@@ -142,6 +172,7 @@ impl App {
             busy: None,
             outcome: None,
             wish: None,
+            lists: Lists::default(),
             field: 880.0,
             cells: Rc::new(VecModel::default()),
             timer: slint::Timer::default(),
@@ -159,15 +190,11 @@ impl App {
     }
 
     pub fn go(&mut self, id: &str) {
-        let to = match id {
-            "overview" => Tab::Overview,
-            "junk" => Tab::Junk,
-            "drives" => Tab::Drives,
-            _ => return,
-        };
-        if to != self.tab {
-            (self.tab, self.chosen) = (to, 0);
+        let Some((to, _)) = TABS.iter().find(|(_, name)| *name == id) else { return };
+        if *to != self.tab {
+            (self.tab, self.chosen) = (*to, 0);
             self.show();
+            self.read(*to);
         }
     }
 
@@ -176,6 +203,10 @@ impl App {
     /// Look through everything the current page shows. Nothing is changed on the PC.
     pub fn look(&mut self) {
         if self.busy.is_some() {
+            return;
+        }
+        if !matches!(self.tab, Tab::Overview | Tab::Junk | Tab::Drives) {
+            self.read(self.tab);
             return;
         }
         self.outcome = None;
@@ -320,7 +351,7 @@ impl App {
             return;
         }
         match self.tab {
-            Tab::Overview => return,
+            Tab::Registry => return self.tick_registry(row),
             Tab::Junk => {
                 let Some(t) = self.ticks.get_mut(row) else { return };
                 *t = !*t;
@@ -332,6 +363,7 @@ impl App {
                 let t = &mut self.drives[d].ticks[n];
                 *t = !*t;
             }
+            _ => return,
         }
         self.chosen = row;
         if !matches!(self.outcome, Some((_, Outcome::Stored { .. }))) {
@@ -345,7 +377,6 @@ impl App {
             return;
         }
         match self.tab {
-            Tab::Overview => {}
             Tab::Junk => {
                 let all = self.ticks.iter().all(|t| *t);
                 for (t, c) in self.ticks.iter_mut().zip(&CATEGORIES) {
@@ -358,6 +389,7 @@ impl App {
                 let all = self.drives.iter().all(|d| d.ticks.iter().all(|t| *t));
                 self.drives.iter_mut().for_each(|d| d.ticks = [!all; ROWS.len()]);
             }
+            _ => {}
         }
         self.show();
     }
@@ -390,7 +422,7 @@ impl App {
             "back" => self.give_back(),
             "free" => self.ask_to_free(),
             "all" => self.tick_all(),
-            _ => {}
+            other => self.list_act(other),
         }
     }
 
@@ -450,7 +482,7 @@ impl App {
         );
     }
 
-    fn ask(&mut self, wish: Wish, title: String, text: String, yes: String) {
+    pub fn ask(&mut self, wish: Wish, title: String, text: String, yes: String) {
         self.wish = Some(wish);
         if let Some(ui) = self.ui.upgrade() {
             let ask = ui.global::<Ask>();
@@ -470,6 +502,8 @@ impl App {
         match wish.filter(|_| yes) {
             Some(Wish::Clean) if self.busy.is_none() => self.clean(self.parts()),
             Some(Wish::FreeNow) => self.free_now(),
+            Some(Wish::Delete(session)) => self.delete_session(session),
+            Some(Wish::Restart) => self.restart(),
             _ => {}
         }
     }
@@ -500,7 +534,7 @@ impl App {
         let what = match self.tab {
             Tab::Overview => "found",
             Tab::Junk => "clean",
-            Tab::Drives => "drives",
+            _ => "drives",
         };
         let pc = self.pc.clone();
         std::thread::spawn(move || {
@@ -666,8 +700,11 @@ impl App {
             }
             return;
         }
-        self.chosen = row;
-        self.show();
+        // The name of a group is not a row to choose
+        if self.tab != Tab::Privacy || crate::lists::privacy_rows().get(row).is_some_and(Option::is_some) {
+            self.chosen = row;
+            self.show();
+        }
     }
 
     pub fn field_width(&mut self, width: f32) {
@@ -691,8 +728,4 @@ impl App {
 /// A list for the interface.
 pub fn list<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(items))
-}
-
-pub fn text(s: impl Into<SharedString>) -> SharedString {
-    s.into()
 }
