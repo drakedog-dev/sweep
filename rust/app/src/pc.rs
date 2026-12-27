@@ -15,7 +15,9 @@ use sweep_core::regclean::{Backup, Found};
 use sweep_core::services::{self, SERVICES};
 use sweep_core::settings::{self, Settings};
 use sweep_core::sys::Volume;
-use sweep_core::{Ctx, Job, Text, actions, boot, privacy, regclean, restore_point, startup, sys};
+use sweep_core::uninstall::leftovers::{self, Gone, Traces};
+use sweep_core::uninstall::remove;
+use sweep_core::{Ctx, Job, Text, actions, apps, boot, pc, privacy, programs, regclean, restore_point, startup, sys};
 
 use crate::lists::Read;
 use crate::state::Tab;
@@ -67,6 +69,35 @@ impl StartItem {
             locked: e.locked,
             entry: Some(e),
         }
+    }
+}
+
+/// What is left of a program that is gone.
+#[derive(Clone)]
+pub struct Trace {
+    pub name: String,
+    pub items: Vec<TraceItem>,
+    source: Option<Gone>,
+}
+
+#[derive(Clone)]
+pub struct TraceItem {
+    pub kind: leftovers::Kind,
+    pub path: String,
+    pub bytes: u64,
+    /// Surely the program's own: only this is ever removed.
+    pub exact: bool,
+}
+
+impl Trace {
+    fn new(g: Gone) -> Self {
+        let item = |l: &leftovers::Leftover| TraceItem {
+            kind: l.kind,
+            path: l.path.clone(),
+            bytes: l.bytes,
+            exact: l.is_exact(),
+        };
+        Self { name: g.name.clone(), items: g.items.iter().map(item).collect(), source: Some(g) }
     }
 }
 
@@ -313,6 +344,15 @@ impl Pc {
             Tab::History => Read::History(history::load(ctx)),
             Tab::Quarantine => Read::Quarantine(quarantine::sessions(ctx)),
             Tab::Backups => Read::Backups(regclean::backups(ctx)),
+            Tab::Gone => {
+                let traces = Traces::read(&reg, &ThisPc::new(ctx));
+                let gone = leftovers::of_gone(ctx, &reg, &traces, &programs::installed(&reg));
+                Read::Gone(gone.into_iter().map(Trace::new).collect())
+            }
+            Tab::Builtin => {
+                Read::Builtin(apps::present(&reg, &ThisPc::new(ctx)).into_iter().map(|a| (a.id, a.opens)).collect())
+            }
+            Tab::System => Read::System(Box::new(pc::info(&reg))),
             Tab::Overview | Tab::Junk | Tab::Drives | Tab::Settings => return None,
         })
     }
@@ -378,6 +418,54 @@ impl Pc {
         (session, n)
     }
 
+    /// Returns the session, the bytes in quarantine, how many traces went and how many stayed.
+    pub fn remove_traces(&self, traces: &[Trace]) -> (String, u64, usize, usize) {
+        let Self::This(ctx) = self else {
+            self.wait(600);
+            let exact = || traces.iter().flat_map(|t| &t.items).filter(|i| i.exact);
+            if let Ok(mut d) = DEMO.lock() {
+                d.gone.retain(|g| !traces.iter().any(|t| t.name == g.name));
+            }
+            return ("demo".into(), exact().map(|i| i.bytes).sum(), exact().count(), 0);
+        };
+        let (reg, host, session) = (sys::registry(), ThisPc::new(ctx), quarantine::new_session(ctx));
+        let (mut bytes, mut items, mut failed) = (0, 0, 0);
+        for gone in traces.iter().filter_map(|t| t.source.as_ref()) {
+            let exact: Vec<_> = gone.items.iter().filter(|i| i.is_exact()).cloned().collect();
+            let done = remove::remove(ctx, &reg, &host, &exact, &gone.name, &session, &Job::silent());
+            (bytes, items, failed) = (bytes + done.bytes, items + done.items, failed + done.failed.len());
+            if done.items > 0 {
+                let (what, freed, session) = (gone.name.clone(), Some(done.bytes as f64), session.clone());
+                history::add(
+                    ctx,
+                    Entry { what, freed, n: Some(done.items as i64), session, ..Entry::new("uninstall") },
+                );
+            }
+        }
+        (session, bytes, items, failed)
+    }
+
+    /// Returns the names of those that stayed.
+    pub fn remove_apps(&self, ids: &[&'static str]) -> Vec<String> {
+        let known: Vec<&apps::App> = ids.iter().filter_map(|id| apps::app(id)).collect();
+        let Self::This(ctx) = self else {
+            self.wait(800);
+            if let Ok(mut d) = DEMO.lock() {
+                d.builtin.retain(|(id, _)| !ids.contains(id));
+            }
+            return Vec::new();
+        };
+        let (reg, host, mut settings) = (sys::registry(), ThisPc::new(ctx), settings::load(ctx));
+        let mut failed = Vec::new();
+        for app in known {
+            if let Err(e) = actions::remove_app(ctx, &reg, &host, &mut settings, app) {
+                ctx.log(&format!("built-in app {}: {e}", app.id));
+                failed.push(app.name.to_string());
+            }
+        }
+        failed
+    }
+
     pub fn restore_registry(&self, session: &str) -> usize {
         let Self::This(ctx) = self else {
             self.wait(300);
@@ -431,6 +519,8 @@ struct Demo {
     startup: Vec<StartItem>,
     services: Vec<(usize, bool)>,
     registry: [usize; 4],
+    gone: Vec<Trace>,
+    builtin: Vec<(&'static str, Vec<String>)>,
 }
 
 const DEMO_REGISTRY: [usize; 4] = [64, 17, 4, 7];
@@ -472,8 +562,65 @@ static DEMO: std::sync::LazyLock<Mutex<Demo>> = std::sync::LazyLock::new(|| {
         ],
         services: (0..SERVICES.len()).map(|n| (n, !matches!(n, 7 | 8))).collect(),
         registry: DEMO_REGISTRY,
+        gone: vec![
+            trace("Opera GX", 412, true),
+            trace("Zoom Workplace", 186, true),
+            trace("Epic Games Launcher", 91, true),
+            trace("CCleaner", 4, true),
+            trace("Old Player", 0, false),
+        ],
+        builtin: vec![
+            ("Microsoft.BingNews", vec![]),
+            ("Microsoft.549981C3F5F10", vec![]),
+            ("Clipchamp.Clipchamp", vec![]),
+            ("Microsoft.OutlookForWindows", vec!["mailto:".into()]),
+            ("Microsoft.WindowsFeedbackHub", vec![]),
+            ("MSTeams", vec![]),
+            ("Microsoft.WindowsMaps", vec![]),
+            ("king.com.CandyCrushSaga", vec![]),
+        ],
     })
 });
+
+fn trace(name: &str, mb: u64, exact: bool) -> Trace {
+    let item = |kind, path: String, bytes| TraceItem { kind, path, bytes, exact };
+    let items = vec![
+        item(leftovers::Kind::Folder, format!(r"C:\Users\Alex\AppData\Local\{name}"), mb << 20),
+        item(leftovers::Kind::Shortcut, format!(r"C:\Users\Alex\Desktop\{name}.lnk"), 1300),
+        item(leftovers::Kind::Key, format!(r"HKCU\Software\{name}"), 0),
+    ];
+    Trace { name: name.into(), items, source: None }
+}
+
+fn demo_info() -> pc::Info {
+    let stick = |slot: &str| pc::Module {
+        slot: slot.into(),
+        maker: "Kingston".into(),
+        bytes: 16 << 30,
+        speed: 3200,
+        runs_at: 3200,
+    };
+    let disk = |name: &str, bytes, ssd, bus| pc::Disk { name: name.into(), bytes, ssd: Some(ssd), bus };
+    pc::Info {
+        windows: "Windows 11 Pro 24H2".into(),
+        build: "26100.4061".into(),
+        board: "ASUS TUF GAMING B550-PLUS".into(),
+        bios: "American Megatrends 3405".into(),
+        processor: "AMD Ryzen 5 5600X 6-Core Processor".into(),
+        mhz: 3700,
+        cores: 6,
+        threads: 12,
+        memory: Memory { total: 32 << 30, free: 21 << 30 },
+        modules: vec![stick("DIMM_A2"), stick("DIMM_B2")],
+        graphics: vec![pc::Graphics { name: "NVIDIA GeForce RTX 3060".into(), bytes: 12 << 30, ..Default::default() }],
+        disks: vec![
+            disk("Samsung SSD 980 PRO", 1_000_204_886_016, true, "NVMe"),
+            disk("WDC WD20EZBX", 2_000_398_934_016, false, "SATA"),
+        ],
+        uptime: 3 * 86400 + 5 * 3600,
+        ..Default::default()
+    }
+}
 
 impl Demo {
     fn read(&self, tab: Tab) -> Option<Read> {
@@ -539,6 +686,9 @@ impl Demo {
                 let b = |days: i64, files| Backup { session: "demo".into(), time: now - days * 86400, files };
                 Read::Backups(vec![b(0, 5), b(24, 3)])
             }
+            Tab::Gone => Read::Gone(self.gone.clone()),
+            Tab::Builtin => Read::Builtin(self.builtin.clone()),
+            Tab::System => Read::System(Box::new(demo_info())),
             Tab::Overview | Tab::Junk | Tab::Drives | Tab::Settings => return None,
         })
     }

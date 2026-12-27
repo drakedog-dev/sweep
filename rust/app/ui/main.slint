@@ -67,6 +67,8 @@ export component Main inherits Window {
     callback minimise();
     callback maximise();
     callback leave();
+    public function copy(text: string) { clipboard.text = text; clipboard.select-all(); clipboard.copy(); }
+    clipboard := TextInput { visible: false; width: 0px; height: 0px; }
 
     title: "Sweep";
     no-frame: true;

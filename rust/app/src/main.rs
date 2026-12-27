@@ -4,6 +4,7 @@
 mod glass;
 mod icons;
 mod lists;
+mod more;
 mod pages;
 mod pc;
 mod shots;

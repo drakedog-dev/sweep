@@ -4,6 +4,7 @@
 use chrono::{DateTime, Local};
 use sweep_core::boot::{self, Report, Verdict};
 use sweep_core::history::Entry;
+use sweep_core::pc::Info;
 use sweep_core::privacy::{self, Group, ITEMS};
 use sweep_core::quarantine::{KEEP, Session};
 use sweep_core::regclean::{self, Backup, Found};
@@ -11,10 +12,10 @@ use sweep_core::services::SERVICES;
 use sweep_core::sys;
 
 use crate::pages::{DIM, PLAIN, Pane, View, act, amount, cell, column, day, field, pair, tool};
-use crate::pc::StartItem;
+use crate::pc::{StartItem, Trace};
 use crate::state::{App, Tab, Wish, later, list};
 use crate::words::{Lang, Text, Words};
-use crate::{Cell, Mark, Row, Run, icons};
+use crate::{Cell, Mark, Row, Run, icons, more};
 
 /// What one page has read.
 pub enum Read {
@@ -29,6 +30,10 @@ pub enum Read {
     History(Vec<Entry>),
     Quarantine(Vec<Session>),
     Backups(Vec<Backup>),
+    Gone(Vec<Trace>),
+    /// Built-in apps and what each of them opens.
+    Builtin(Vec<(&'static str, Vec<String>)>),
+    System(Box<Info>),
 }
 
 /// Everything these pages know.
@@ -49,9 +54,9 @@ pub struct Lists {
     /// Work in progress: the page and the row, or the whole page.
     working: Option<(Tab, Option<usize>)>,
     /// What to say in the line below, on one page.
-    note: Option<(Tab, String)>,
+    pub note: Option<(Tab, String)>,
     /// The registry was cleaned: the session with the copy, and how many entries went.
-    cleaned: Option<(String, usize)>,
+    pub cleaned: Option<(String, usize)>,
 }
 
 /// The rows of the tracking page: the name of a group, then its items.
@@ -115,11 +120,14 @@ impl App {
             Read::History(v) => l.history = Some(v),
             Read::Quarantine(v) => l.sessions = Some(v),
             Read::Backups(v) => l.backups = Some(v),
+            Read::Gone(v) => self.more.take_gone(v),
+            Read::Builtin(v) => self.more.take_builtin(v),
+            Read::System(v) => self.more.info = Some(*v),
         }
     }
 
     /// Do something slow for this page, then read it again. `work` returns what to say about it, if anything.
-    fn work(&mut self, row: Option<usize>, work: impl FnOnce(&crate::pc::Pc) -> Option<String> + Send + 'static) {
+    pub fn work(&mut self, row: Option<usize>, work: impl FnOnce(&crate::pc::Pc) -> Option<String> + Send + 'static) {
         if self.lists.working.is_some() || self.busy.is_some() {
             return;
         }
@@ -252,6 +260,17 @@ impl App {
                 self.ask(Wish::Restart, title, text, w.t("Перезагрузить", "Restart"));
             }
             "language" => self.set(0),
+            "gone-clean" => self.remove_traces(),
+            "gone-back" => self.return_traces(),
+            "apps-remove" => self.ask_to_remove_apps(),
+            "copy" => {
+                let text = more::system_page(self).copy;
+                if let Some(ui) = self.ui.upgrade() {
+                    ui.invoke_copy(text.into());
+                }
+                self.lists.note = Some((Tab::System, w.t("Скопировано", "Copied")));
+                self.show();
+            }
             "to-startup" => self.go("startup"),
             "to-services" => self.go("services"),
             "registry-back" => {
@@ -380,6 +399,9 @@ pub fn view(app: &App) -> View {
         Tab::Services => services_page(app),
         Tab::Boot => boot_page(app),
         Tab::Settings => return settings_page(app),
+        Tab::Gone => more::gone_page(app),
+        Tab::Builtin => more::builtin_page(app),
+        Tab::System => more::system_page(app),
         Tab::Registry => registry_page(app),
         Tab::History => history_page(app),
         Tab::Quarantine => quarantine_page(app),
@@ -397,7 +419,7 @@ pub fn view(app: &App) -> View {
     v
 }
 
-fn row(name: String, flip: i32) -> Row {
+pub fn row(name: String, flip: i32) -> Row {
     Row { tick: -1, flip, name: name.into(), ..Row::default() }
 }
 
