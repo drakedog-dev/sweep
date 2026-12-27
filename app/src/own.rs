@@ -158,10 +158,18 @@ pub fn pane(app: &App) -> Pane {
             Pane { acts: Vec::new(), ..about(free, w.t("Спрашиваю GitHub.", "Asking GitHub.")) }
         }
         Own::New(r) | Own::Loading(r, _) | Own::Failed(_, Some(r)) => {
+            let waits = app.market.is_working() || app.installed.is_working();
             let (note, acts) = match &app.own {
                 Own::Loading(_, share) => {
                     (format!("{} {:.0} %", w.t("Скачиваю:", "Downloading:"), share * 100.0), Vec::new())
                 }
+                _ if waits => (
+                    w.t(
+                        "Обновить Sweep можно, когда закончится работа с программами.",
+                        "Sweep can be updated when the work on programs is over.",
+                    ),
+                    Vec::new(),
+                ),
                 other => (
                     if let Own::Failed(why, _) = other { why_not(w, why) } else { plain(&r.notes) },
                     vec![
