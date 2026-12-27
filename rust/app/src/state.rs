@@ -15,6 +15,7 @@ use sweep_core::sys::Volume;
 use sweep_core::{Job, Lang};
 
 use crate::lists::Lists;
+use crate::more::More;
 use crate::pc::{Done, Overall, Part, Pc};
 use crate::wipe::Wipe;
 use crate::words::Words;
@@ -34,10 +35,13 @@ pub enum Tab {
     Quarantine,
     Backups,
     Settings,
+    Gone,
+    Builtin,
+    System,
 }
 
 /// The names the menu knows them by.
-pub const TABS: [(Tab, &str); 12] = [
+pub const TABS: [(Tab, &str); 15] = [
     (Tab::Overview, "overview"),
     (Tab::Junk, "junk"),
     (Tab::Drives, "drives"),
@@ -50,6 +54,9 @@ pub const TABS: [(Tab, &str); 12] = [
     (Tab::Quarantine, "quarantine"),
     (Tab::Backups, "backups"),
     (Tab::Settings, "settings"),
+    (Tab::Gone, "gone"),
+    (Tab::Builtin, "builtin"),
+    (Tab::System, "system"),
 ];
 
 pub struct Drive {
@@ -96,6 +103,7 @@ pub enum Wish {
     /// Delete a session from quarantine.
     Delete(String),
     Restart,
+    RemoveApps,
 }
 
 pub struct App {
@@ -116,6 +124,7 @@ pub struct App {
     pub outcome: Option<(Tab, Outcome)>,
     pub wish: Option<Wish>,
     pub lists: Lists,
+    pub more: More,
     /// Width of the field of cells in logical pixels.
     pub field: f32,
     pub cells: Rc<VecModel<i32>>,
@@ -173,6 +182,7 @@ impl App {
             outcome: None,
             wish: None,
             lists: Lists::default(),
+            more: More::default(),
             field: 880.0,
             cells: Rc::new(VecModel::default()),
             timer: slint::Timer::default(),
@@ -206,6 +216,8 @@ impl App {
             return;
         }
         if !matches!(self.tab, Tab::Overview | Tab::Junk | Tab::Drives) {
+            // "Refresh" shows the page as it is now, without what was done last
+            (self.lists.cleaned, self.lists.note, self.more.removed) = (None, None, None);
             self.read(self.tab);
             return;
         }
@@ -352,6 +364,8 @@ impl App {
         }
         match self.tab {
             Tab::Registry => return self.tick_registry(row),
+            Tab::Gone => return self.tick_more(|m| &mut m.gone_ticks, row),
+            Tab::Builtin => return self.tick_more(|m| &mut m.builtin_ticks, row),
             Tab::Junk => {
                 let Some(t) = self.ticks.get_mut(row) else { return };
                 *t = !*t;
@@ -504,6 +518,7 @@ impl App {
             Some(Wish::FreeNow) => self.free_now(),
             Some(Wish::Delete(session)) => self.delete_session(session),
             Some(Wish::Restart) => self.restart(),
+            Some(Wish::RemoveApps) => self.remove_apps(),
             _ => {}
         }
     }

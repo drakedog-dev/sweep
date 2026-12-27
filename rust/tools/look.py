@@ -163,7 +163,7 @@ def main() -> None:
     check("the PC was looked through", can_clean(hwnd), f"{time.time() - t0:.0f} s")
     shot("real-overview")
     memory(p.pid)
-    for name, y in {"junk": 124, "drives": 153, "registry": 182, "startup": 423, "boot": 452, "privacy": 481, "services": 539,
+    for name, y in {"junk": 124, "drives": 153, "registry": 182, "gone": 210, "builtin": 360, "system": 597, "startup": 423, "boot": 452, "privacy": 481, "services": 539,
                     "history": 651, "quarantine": 680, "backups": 709, "settings": 738}.items():
         press(hwnd, 100, y, 1.5)
         shot(f"real-{name}")
