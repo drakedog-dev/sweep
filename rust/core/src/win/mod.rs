@@ -2,6 +2,7 @@
 
 pub mod conpty;
 pub mod disk;
+pub mod packages;
 pub mod process;
 pub mod registry;
 pub mod service;
