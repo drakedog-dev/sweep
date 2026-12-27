@@ -33,7 +33,7 @@ Maintainer: Alex (Drakedog), GitHub `drakedog-dev`. Version 1.x (Python, PySide6
   then put together from sprites; `overview.rs` decides what every block shows.
 - `installed.rs` removal in six steps, `market.rs` updates, installs and their queue, `watch.rs` Guard, `own.rs` Sweep's own updates.
 - `app/fonts/` are cuts of Inter made by `tools/fonts.py`; `app/sweep.ico` and `docs/logo.png` by `tools/app_icon.py`;
-  icons by `tools/icons.py`; `installer/THIRD-PARTY.txt` by `tools/licences.py` (after every change of `Cargo.lock`).
+  the button of the README by `tools/download_button.py`; icons by `tools/icons.py`; `installer/THIRD-PARTY.txt` by `tools/licences.py` (after every change of `Cargo.lock`).
 - The Slint badge in `README.md` is a condition of its licence. Do not remove it.
 
 ## Run and check
