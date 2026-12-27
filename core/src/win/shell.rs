@@ -1,10 +1,15 @@
 use std::io;
+use std::path::PathBuf;
 use std::ptr::{null, null_mut};
 
+use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::UI::Shell::{
-    SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND, SHEmptyRecycleBinW, SHGetPathFromIDListW, SHQUERYRBINFO,
+    FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures,
+    FOLDERID_PublicDesktop, FOLDERID_PublicDocuments, FOLDERID_SkyDrive, FOLDERID_Videos, SHERB_NOCONFIRMATION,
+    SHERB_NOPROGRESSUI, SHERB_NOSOUND, SHEmptyRecycleBinW, SHGetKnownFolderPath, SHGetPathFromIDListW, SHQUERYRBINFO,
     SHQueryRecycleBinW,
 };
+use windows_sys::core::GUID;
 
 use super::{narrow, wide};
 use crate::sys::{BinInfo, run_hidden};
@@ -40,6 +45,38 @@ pub fn empty_recycle_bin(drive: Option<char>) -> io::Result<()> {
 pub fn refresh_desktop() {
     // Not an official call, but the one every tool uses; without it the change comes with the next sign-in
     let _ = run_hidden("rundll32.exe", &["user32.dll,UpdatePerUserSystemParameters", "1", "True"]);
+}
+
+/// Folders with the user's own files. Those that Windows does not know are left out.
+pub fn personal_folders() -> Vec<PathBuf> {
+    let known = [
+        FOLDERID_Desktop,
+        FOLDERID_Documents,
+        FOLDERID_Downloads,
+        FOLDERID_Pictures,
+        FOLDERID_Music,
+        FOLDERID_Videos,
+        FOLDERID_SkyDrive,
+        FOLDERID_PublicDesktop,
+        FOLDERID_PublicDocuments,
+    ];
+    let path = |id: &GUID| {
+        let mut text = null_mut();
+        // SAFETY: the identifier is a constant of Windows, no token means the user who runs the program
+        let hr = unsafe { SHGetKnownFolderPath(id, 0, null_mut(), &mut text) };
+        let mut path = String::new();
+        if hr >= 0 && !text.is_null() {
+            // SAFETY: on success this is text with a zero at the end
+            path = unsafe {
+                let len = (0..).take_while(|&n| *text.add(n) != 0).count();
+                String::from_utf16_lossy(std::slice::from_raw_parts(text, len))
+            };
+        }
+        // SAFETY: the memory is given back in either case, as Windows asks; null is allowed
+        unsafe { CoTaskMemFree(text.cast()) };
+        (!path.is_empty()).then(|| PathBuf::from(path))
+    };
+    known.iter().filter_map(path).collect()
 }
 
 /// `None` when the list is damaged or names something that is not a file.

@@ -20,6 +20,8 @@ pub struct Env {
     pub user: PathBuf,
     /// Where programs are installed: the 64-bit and the 32-bit folder.
     pub program_files: Vec<PathBuf>,
+    /// Where the user keeps files: the desktop, Documents, Downloads, Pictures and so on. Nothing in them is a program's.
+    pub personal: Vec<PathBuf>,
 }
 
 impl Env {
@@ -39,6 +41,7 @@ impl Env {
                 folders.retain(|f| !f.as_os_str().is_empty());
                 folders
             },
+            personal: crate::sys::personal_folders(),
         }
     }
 
@@ -56,6 +59,7 @@ impl Env {
     pub fn sandbox(root: &Path) -> Self {
         let user = root.join("Users").join("Test");
         let data = user.join("AppData");
+        let personal = ["Desktop", "Documents", "Downloads", "Pictures"].map(|name| user.join(name));
         Self {
             local_app_data: data.join("Local"),
             app_data: data.join("Roaming"),
@@ -64,6 +68,7 @@ impl Env {
             temp: data.join("Local").join("Temp"),
             user,
             program_files: vec![root.join("Program Files"), root.join("Program Files (x86)")],
+            personal: personal.into(),
         }
     }
 }

@@ -140,7 +140,9 @@ pub struct Found {
 pub fn is_gone(path: &str) -> bool {
     let drive = path.get(..3).filter(|p| p.as_bytes()[0].is_ascii_alphabetic() && p.ends_with(r":\"));
     let Some(root) = drive else { return false };
-    if path.to_lowercase().contains(r"\windowsapps\") || fs::metadata(root).is_err() {
+    // Letters that no file name has: the path came through an encoding that does not know them, nobody can say what it was
+    let unreadable = path.contains(['?', '*', '\u{FFFD}']);
+    if unreadable || path.to_lowercase().contains(r"\windowsapps\") || fs::metadata(root).is_err() {
         return false;
     }
     fs::symlink_metadata(path).is_err_and(|e| matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory))

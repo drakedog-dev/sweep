@@ -144,7 +144,7 @@ impl Pc {
                     [
                         item(p, Kind::Folder, format!(r"C:\Users\Alex\AppData\Roaming\{name}"), 214, true),
                         item(p, Kind::Folder, format!(r"C:\ProgramData\{name}"), 12, true),
-                        item(p, Kind::Folder, format!(r"C:\Users\Alex\Documents\{name}"), 640, false),
+                        item(p, Kind::Folder, format!(r"C:\Users\Alex\AppData\Local\{name} Backup"), 640, false),
                         item(p, Kind::Shortcut, format!(r"C:\Users\Alex\Desktop\{name}.lnk"), 0, true),
                         item(p, Kind::Key, format!(r"HKCU\Software\{name}"), 0, true),
                         item(p, Kind::Task, format!(r"\{name} Updater"), 0, true),

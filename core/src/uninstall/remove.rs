@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use super::leftovers::{Kind, Leftover, with_name};
+use super::leftovers::{self, Kind, Leftover, with_name};
 use super::names;
 use crate::host::{Host, write_utf16};
 use crate::quarantine;
@@ -81,6 +81,10 @@ impl<R: Registry, H: Host> Work<'_, R, H> {
     fn take(&self, item: &Leftover) -> io::Result<Taken> {
         let path = item.path.as_str();
         match item.kind {
+            // Looked at when the list was made; much may have happened since
+            Kind::Folder if !leftovers::may_go(&self.ctx.env, Path::new(path)) => {
+                Err(io::Error::other("holds somebody's work, left alone"))
+            }
             Kind::Folder | Kind::Shortcut => self.files(Path::new(path)),
             Kind::Key => self.key(path).map(|()| Taken::Now(0)),
             Kind::Startup => {
@@ -175,7 +179,7 @@ fn may_be_unlocked(key: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::leftovers::{self, tests::*};
+    use super::super::leftovers::tests::*;
     use super::*;
     use crate::host::StartType;
     use crate::host::fake::FakeHost;

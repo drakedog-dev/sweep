@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::quarantine::{self, Moved};
 use crate::registry::Registry;
 use crate::wild::Pattern;
-use crate::{Ctx, Env, Job, Text, firefox, fsx, sys};
+use crate::{Ctx, Env, Job, Text, firefox, fsx, sys, work};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -51,8 +51,8 @@ pub const CATEGORIES: [Category; 9] = [
         1,
         Text::new("Временные файлы", "Temporary files"),
         Text::new(
-            "Папки Temp пользователя и Windows, файлы старше суток",
-            "User and Windows Temp folders, files older than a day",
+            "Папки Temp пользователя и Windows, файлы старше суток. Проекты и документы остаются",
+            "User and Windows Temp folders, files older than a day. Projects and documents stay",
         ),
     ),
     cat(
@@ -223,6 +223,10 @@ pub fn items(ctx: &Ctx, category: &Category, reg: &impl Registry) -> Vec<PathBuf
         let age = Duration::from_secs(u64::from(category.min_age_days) * 86400);
         let limit = SystemTime::now().checked_sub(age).unwrap_or(SystemTime::UNIX_EPOCH);
         found.retain(|p| fsx::older_than(p, limit));
+    }
+    if category.kind == Kind::Temp {
+        // Some people unpack an archive there and go on working in it
+        found.retain(|p| work::inside(p) == work::Inside::Nothing);
     }
     let pending = sys::pending_renames(reg);
     found.retain(|p| !waits_for_restart(p, &pending));
@@ -454,6 +458,19 @@ mod tests {
         assert!(!old.exists() && fresh.exists() && waits.exists());
         assert_eq!(restore(&c, &s).unwrap().items, 2);
         assert!(old.exists() && win.exists());
+    }
+
+    #[test]
+    fn projects_and_documents_in_temp_stay() {
+        let (_t, c) = setup();
+        put(c.env.temp.join("installer/deep/setup.dll"), "12345");
+        put(c.env.temp.join("loose.tmp"), "x");
+        for kept in ["site/.git/HEAD", "unpacked/lesson/Plan.docx", "Report.xlsx"] {
+            put(c.env.temp.join(kept), "x");
+        }
+        let temp = Category { ..cat(Kind::Temp, "temp", true, 0, Text::new("", ""), Text::new("", "")) };
+        let got = items(&c, &temp, &MemoryRegistry::default());
+        assert_eq!(got, [c.env.temp.join("installer"), c.env.temp.join("loose.tmp")]);
     }
 
     #[test]

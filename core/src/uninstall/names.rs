@@ -111,6 +111,12 @@ pub fn may_be_own_folder(env: &Env, path: &str) -> bool {
     if system.iter().any(|s| path == format!("{drive}\\{s}")) || is_shared(parts[parts.len() - 1]) {
         return false;
     }
+    let user = normal(&env.user.to_string_lossy());
+    let mut personal = env.personal.iter().map(|p| normal(&p.to_string_lossy()));
+    // What lies there belongs to the user, whoever has made it
+    if personal.any(|p| !p.is_empty() && !is_inside(&user, &p) && (is_inside(&path, &p) || is_inside(&p, &path))) {
+        return false;
+    }
     let windows = normal(&env.windows.to_string_lossy());
     let places = env.program_places().into_iter().chain([env.user.clone(), env.temp.clone()]);
     !is_inside(&path, &windows) && !places.map(|p| normal(&p.to_string_lossy())).any(|p| is_inside(&p, &path))
@@ -172,6 +178,8 @@ mod tests {
             temp: r"C:\Users\Ann\AppData\Local\Temp".into(),
             user: r"C:\Users\Ann".into(),
             program_files: vec![r"C:\Program Files".into(), r"D:\Programs".into()],
+            // Somebody has made the home folder itself the desktop: that must not make all programs personal
+            personal: vec![r"C:\Users\Ann\Documents".into(), r"E:\Ann\Photos\".into(), r"C:\Users\Ann".into()],
         };
         for no in [
             r"C:\",
@@ -193,6 +201,10 @@ mod tests {
             r"D:\Programs",
             r"D:\Games",
             r"C:\App\..\Windows",
+            r"C:\Users\Ann\Documents\Codex",
+            r"C:\Users\Ann\Documents\Codex\Site",
+            r"E:\Ann\Photos",
+            r"E:\Ann",
         ] {
             assert!(!may_be_own_folder(&windows_pc, no), "{no}");
         }
