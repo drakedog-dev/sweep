@@ -1,0 +1,69 @@
+release: success
+run: https://github.com/drakedog-dev/sweep/actions/runs/52314154084
+commit: 3ae9efd4230498b077d03d4bb963075a2ebf9428
+
+--- build.txt (last 31 of 31 lines)
+version 2.3.0, nothing to release: False
+![Sweep 2.3.0](https://raw.githubusercontent.com/drakedog-dev/sweep/v2.3.0/docs/news.webp)
+
+Sweep tells about a new version by itself, and its window can wait next to the clock.
+
+### New
+- **Notifications about new versions.** You open Sweep, a newer one is out, and a notification of Windows says so. Press it to read what is new and to update with one button. A version can be skipped, and the notifications can be switched off in Settings
+- **An icon next to the clock.** The cross asks once: close Sweep, or keep it in the tray. From there the window opens at once, and the icon has a short menu. The choice is in Settings under "When the window is closed". If you kept Sweep 1.x in the tray, this version does the same
+- **A word when the work is over.** Hide the window while programs are cleaned, updated or removed, and a notification tells when it is done
+- **What is new, in your language.** After an update the About page tells in Russian or English what has changed
+
+### Better
+- Started once more, Sweep opens the window that is there already, on the page it was meant for. A press on a notification of Guard could leave you on another page
+- The daily look for updates of programs also works while Sweep waits next to the clock
+- Next to the clock Sweep draws and measures nothing until you open it
+
+### Fixed
+- A new version that was found was forgotten when Sweep was closed, and came back only the next day
+- GitHub that cannot be reached when Sweep opens, for example because a VPN is still connecting, is asked again in an hour
+- An update of Sweep could be started during a cleaning. The installer then waited for the window and gave up. Now the button comes when the work is over
+- Closing the window could get stuck in rare cases, and an installer waited for it in vain
+
+### Download
+
+| File | Size | SHA-256 |
+|---|---|---|
+| [Sweep-Setup-2.3.0.exe](https://github.com/drakedog-dev/sweep/releases/download/v2.3.0/Sweep-Setup-2.3.0.exe) | 8.2 MB | `834166283f5ec16e1ebc50a7f7a08b1649ebbb3479ed847ce8616f972dd9d171` |
+
+Windows 10 and 11, 64-bit. Installer not signed yet. Check the file in PowerShell: `Get-FileHash .\Sweep-Setup-2.3.0.exe`
+
+Sweep tells about this update by itself when it starts, and your settings, quarantine and history stay. Earlier versions: [changelog](https://github.com/drakedog-dev/sweep/blob/main/CHANGELOG.md)
+
+--- installer.txt (last 31 of 31 lines)
+ok    it installs
+ok    it is in the Start menu
+ok    Windows lists it once  (['2.3.0'])
+ok    the installed program opens
+ok    the first start asks about the terms
+ok    an update closes it
+ok    and opens it again
+ok    an installer closes it at any moment
+ok    and next to the clock too  (hidden: True, answer 0 after 0.0 s)
+ok    it uninstalls
+ok    Sweep 1.0.31 is downloaded
+ok    Sweep 1.0.31 installs
+ok    Sweep 1.0.31 took the file to quarantine
+ok    the new version installs over it
+ok    the old window is closed
+ok    the files of Python and Qt are gone  (['LICENSE.txt', 'Sweep.exe', 'THIRD-PARTY.txt', 'unins000.dat', 'unins000.exe'])
+ok    Windows lists one Sweep, the new one  (['2.3.0'])
+ok    one shortcut in the Start menu  (['Sweep.lnk'])
+ok    the tasks of Guard and the weekly cleaning stay
+ok    it opens by itself  ([2692])
+ok    its window is there
+ok    no terms to accept again, junk is counted
+ok    the light theme is the white look
+ok    the file that 1.x cleaned goes back
+ok    the settings are kept  ([])
+ok    Guard looks without a window
+ok    it uninstalls
+ok    its tasks are gone
+ok    its folder is gone
+ok    quarantine and settings stay
+failed: nothing
