@@ -290,7 +290,11 @@ def files(hwnd: int, log: Path) -> None:
     folder.mkdir(exist_ok=True)
     press(hwnd, -90, 159, 4)                                 # Add a folder: the dialog of Windows
     shot("real-dialog")
-    write(str(folder))
+    # Pasted: while a path is typed, the dialog completes it and loses letters
+    subprocess.run(["powershell", "-NoProfile", "-Command", f"Set-Clipboard '{folder}'"], timeout=60)
+    keys(0x11, 0x56)
+    time.sleep(1)
+    shot("real-dialog-path")
     keys(0x0D)                                               # goes there
     time.sleep(1.5)
     keys(0x0D)                                               # and chooses it
