@@ -42,6 +42,8 @@ Sweep tells about a new version by itself, and its window can wait next to the c
 - **A word when the work is over.** Hide the window while programs are cleaned, updated or removed, and a notification tells when it is done.
 - **What is new, in your language.** After an update the About page tells in Russian or English what has changed.
 
+![Sweep 2.3.0: Sweep tells about a new version by itself, and its window can wait next to the clock.](docs/news.webp)
+
 | Before that | |
 |---|---|
 | **2.2.0** | See every file before it goes, take back a single one, and tell Sweep what it must never touch. |

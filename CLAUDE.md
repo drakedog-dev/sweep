@@ -71,7 +71,7 @@ git fetch origin +refs/builds/window:refs/builds/window && git archive refs/buil
 - A release is built when `version` in `Cargo.toml` becomes a plain number on `main`. Notes come from `CHANGELOG.md`.
 - `CHANGELOG.md`: `## 2.3.0 - 2026-12-28`, one line about what matters most, then `### New`, `### Better`, `### Fixed`,
   `### Removed`. Points under New begin with a bold name. Then `python3 tools/readme_news.py` brings README.md up to date (CI
-  checks it), and `NEWS` in `app/src/own.rs` tells the same in both languages inside Sweep.
+  checks it), `docs/news.webp` is a picture of the main novelty (README and release notes), and `NEWS` in `app/src/own.rs` tells the same in both languages inside Sweep.
 - Push changes first (branch `next` runs the same checks), wait for green, then change the version in a commit of its own.
 - Code signing through SignPath Foundation is prepared in `release.yml` and switches on once `SIGNPATH_API_TOKEN` and
   `SIGNPATH_ORGANIZATION_ID` exist. The application has not been sent yet.

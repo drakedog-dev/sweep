@@ -51,6 +51,25 @@ def wallpaper(file: Path, size: tuple[int, int], shift: int) -> None:
     time.sleep(2)
 
 
+def let_windows_speak() -> None:
+    """The PC of CI keeps notifications back: "Do not disturb" is on. It is switched off in the Settings of Windows."""
+    said = subprocess.run(["powershell", "-NoProfile", "-Command", r'''
+        Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+        Start-Process ms-settings:notifications
+        Start-Sleep 8
+        $of = [Windows.Automation.AutomationElement]
+        $name = New-Object Windows.Automation.PropertyCondition($of::NameProperty, 'Do not disturb')
+        foreach ($e in $of::RootElement.FindAll('Descendants', $name)) {
+            $switch = $null
+            if ($e.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$switch)) {
+                if ($switch.Current.ToggleState -eq 'On') { $switch.Toggle(); Start-Sleep 1 }
+                "do not disturb: $($switch.Current.ToggleState)"
+            }
+        }
+        Stop-Process -Name SystemSettings -Force -ErrorAction Ignore'''], capture_output=True, text=True).stdout.strip()
+    print("     ", said or "no switch for notifications")
+
+
 def window_of(pid: int, seconds: float = 20) -> int:
     found: list[int] = []
 
@@ -400,8 +419,18 @@ def main() -> None:
     print("screen", screen)
     paper = OUT.resolve() / "wall.jpg"
     wallpaper(paper, screen, 0)
+    let_windows_speak()
 
     p, hwnd = start("--demo")
+    time.sleep(3)
+    shot("demo-notice")
+    user32.SetCursorPos(screen[0] - 200, screen[1] - 120)    # the notification
+    user32.mouse_event(2, 0, 0, 0, 0)
+    user32.mouse_event(4, 0, 0, 0, 0)
+    time.sleep(2)
+    shot("demo-notice-pressed")
+    check("a press on the notification opens the new version", is_main(hwnd, 1020, 724))
+    press(hwnd, 100, 133, 1)                                 # Overview
     left, top, right, bottom = rect(hwnd)
     print("window", (right - left, bottom - top), "dpi", user32.GetDpiForWindow(hwnd))
     time.sleep(4.5)

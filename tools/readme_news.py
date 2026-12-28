@@ -1,7 +1,9 @@
 """Puts what is new into README.md, taken from the top of CHANGELOG.md.
 
     python3 tools/readme_news.py            writes it
-    python3 tools/readme_news.py --check    only says whether README.md is up to date; CI asks this"""
+    python3 tools/readme_news.py --check    only says whether README.md is up to date; CI asks this
+
+The picture docs/news.webp shows the most important novelty; it also opens the release notes."""
 import re
 import sys
 from pathlib import Path
@@ -31,6 +33,7 @@ def news() -> str:
     points = re.findall(r"(?m)^- (\*\*.+?\*\*) (.+)$", text.split("### Better")[0])
     lines = [f"## What is new in {number.removesuffix('.0')}", "", text.split("\n", 1)[0], ""]
     lines += [f"- {title} {first_sentences(rest)}" for title, rest in points]
+    lines += ["", f"![Sweep {number}: {text.split(chr(10), 1)[0]}](docs/news.webp)"]
     lines += ["", "| Before that | |", "|---|---|"]
     lines += [f"| **{v}** | {t.split(chr(10), 1)[0]} |" for v, _, t in all_[1:5]]
     lines += ["", "Everything that was added, improved and fixed in every version stands in the [changelog](CHANGELOG.md)."]

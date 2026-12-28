@@ -149,6 +149,7 @@ jobs:
           $text = Get-Content CHANGELOG.md -Raw
           $m = [regex]::Match($text, "(?ms)^## v?$([regex]::Escape($v))\b[^\r\n]*\r?\n(.*?)(?=^## |\z)")
           $body = if ($m.Success) { $m.Groups[1].Value.Trim() } else { "Sweep $v" }
+          if (Test-Path docs/news.webp) { $body = "![Sweep $v](https://raw.githubusercontent.com/${{ github.repository }}/v$v/docs/news.webp)`n`n" + $body }
           $setup = "target/installer/Sweep-Setup-$v.exe"
           $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
           $size = '{0:N1} MB' -f ((Get-Item $setup).Length / 1MB)
