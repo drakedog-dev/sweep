@@ -14,6 +14,7 @@ pub mod registry;
 pub mod security;
 pub mod service;
 pub mod shell;
+pub mod tray;
 
 use std::ffi::OsStr;
 use std::io;

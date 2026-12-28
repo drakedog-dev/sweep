@@ -42,6 +42,17 @@ pub struct Settings {
     pub skip_version: String,
     #[serde(deserialize_with = "lenient")]
     pub last_self_check: String,
+    /// The new version a notification has told about, and when.
+    #[serde(deserialize_with = "lenient")]
+    pub told_version: String,
+    #[serde(deserialize_with = "lenient")]
+    pub told_at: String,
+    /// The version that was open last: a newer one tells what is new.
+    #[serde(deserialize_with = "lenient")]
+    pub ran_version: String,
+    /// What the cross of the window does.
+    #[serde(deserialize_with = "lenient")]
+    pub close_action: CloseAction,
     /// Startup entries that were there last time; `None` before the first look.
     #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
     pub startup_seen: Option<Vec<String>>,
@@ -69,6 +80,10 @@ impl Default for Settings {
             update_mode: UpdateMode::default(),
             skip_version: String::new(),
             last_self_check: String::new(),
+            told_version: String::new(),
+            told_at: String::new(),
+            ran_version: String::new(),
+            close_action: CloseAction::default(),
             startup_seen: None,
             terms_accepted: 0,
             guard: guard::State::default(),
@@ -94,6 +109,17 @@ pub enum UpdateMode {
     #[default]
     Ask,
     Off,
+}
+
+/// The names are those of Sweep 1.x.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CloseAction {
+    #[default]
+    Ask,
+    /// The window goes to the icon next to the clock.
+    Tray,
+    Quit,
 }
 
 fn read<'de, D: Deserializer<'de>, T: DeserializeOwned>(from: D) -> Result<Option<T>, D::Error> {
@@ -161,13 +187,13 @@ mod tests {
         let c = ctx(t.path());
         assert_eq!(load(&c), Settings::default());
         let old = r#"{"lang": "ru", "theme": "dark", "accent": "violet", "window": {"max": true}, "junk": {"temp": false},
-            "restorePoint": false, "progUpdates": {"auto": true, "skip": ["Git.Git"], "lastCheck": ""}, "updateMode": "off",
+            "restorePoint": false, "closeAction": "tray", "progUpdates": {"auto": true, "skip": ["Git.Git"], "lastCheck": ""}, "updateMode": "off",
             "guard": {"enabled": true, "auto": false, "privacy": ["adid"], "apps": [], "lastRun": "2026-12-01T12:00", "lastBuild": "26100.1",
                       "events": [{"t": "2026-11-01T12:00", "build": "26100.1", "buildChanged": true, "privacy": ["adid"], "apps": [], "fixed": true}], "pending": {}}}"#;
         std::fs::write(file(&c), old).unwrap();
         let s = load(&c);
         assert_eq!((s.lang.as_str(), s.junk["temp"], s.restore_point, s.auto_purge), ("ru", false, false, true));
-        assert_eq!((s.prog_updates.auto, s.update_mode), (true, UpdateMode::Off));
+        assert_eq!((s.prog_updates.auto, s.update_mode, s.close_action), (true, UpdateMode::Off, CloseAction::Tray));
         assert_eq!((s.guard.enabled, s.guard.events.len(), s.guard.pending.is_some()), (true, 1, false));
         assert_eq!(s.other["theme"], "dark");
         save(&c, &s);

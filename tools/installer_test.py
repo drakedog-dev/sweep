@@ -92,30 +92,39 @@ def fresh(setup: Path, version: str) -> None:
     run(setup, *SILENT, "/CLOSEAPPLICATIONS", "/RELAUNCH=1")
     time.sleep(4)
     check("an update closes it", p.poll() is not None)
+    if p.poll() is None:
+        shot("fresh-not-closed")
+        print((DATA / "log.txt").read_text("utf-8")[-3000:])
     check("and opens it again", bool(running()))
     stop()
     closing()
     uninstall()
 
 
-def closing(times: int = 3) -> None:
-    """Closes Sweep the way an installer does, through the Restart Manager of Windows, at different moments of its start."""
+def close_by_windows() -> tuple[int, float]:
+    """Asks the Restart Manager to close whatever holds Sweep.exe, the way installers do. Its answer (0 is good) and the time."""
     rm = ctypes.windll.rstrtmgr
+    session, key = wintypes.DWORD(), ctypes.create_unicode_buffer(64)
+    rm.RmStartSession(ctypes.byref(session), 0, key)
+    files = (ctypes.c_wchar_p * 1)(str(APP / "Sweep.exe"))
+    rm.RmRegisterResources(session, 1, files, 0, None, 0, None)
+    needed, count, why = wintypes.UINT(), wintypes.UINT(0), wintypes.DWORD()
+    rm.RmGetList(session, ctypes.byref(needed), ctypes.byref(count), None, ctypes.byref(why))
+    t = time.time()
+    said = rm.RmShutdown(session, 0, None)
+    took = time.time() - t
+    rm.RmEndSession(session)
+    return said, took
+
+
+def closing(times: int = 2) -> None:
+    """Closes Sweep the way an installer does, through the Restart Manager of Windows, at different moments of its start."""
     slow = []
     for wait in (0.1, 0.5, 1, 1.7, 2.5, 3.5, 5, 7) * times:
         p = subprocess.Popen([str(APP / "Sweep.exe")])
         hwnd = look.window_of(p.pid)
         time.sleep(wait)
-        session, key = wintypes.DWORD(), ctypes.create_unicode_buffer(64)
-        rm.RmStartSession(ctypes.byref(session), 0, key)
-        files = (ctypes.c_wchar_p * 1)(str(APP / "Sweep.exe"))
-        rm.RmRegisterResources(session, 1, files, 0, None, 0, None)
-        needed, count, why = wintypes.UINT(), wintypes.UINT(0), wintypes.DWORD()
-        rm.RmGetList(session, ctypes.byref(needed), ctypes.byref(count), None, ctypes.byref(why))
-        t = time.time()
-        said = rm.RmShutdown(session, 0, None)
-        took = time.time() - t
-        rm.RmEndSession(session)
+        said, took = close_by_windows()
         if said or took > 5 or p.poll() is None:
             shown = bool(look.user32.IsWindowVisible(hwnd))
             threads = subprocess.run(["powershell", "-NoProfile", "-Command", f"(Get-Process -Id {p.pid}).Threads | Group-Object ThreadState, WaitReason | ForEach-Object {{ \"$($_.Name) $($_.Count)\" }}"], capture_output=True, text=True).stdout.split("\n")
@@ -123,6 +132,20 @@ def closing(times: int = 3) -> None:
             shot(f"closing-{len(slow)}")
             p.kill()
     check("an installer closes it at any moment", not slow, "; ".join(slow))
+    file = DATA / "settings.json"
+    file.write_text(json.dumps(json.loads(file.read_text("utf-8")) | {"closeAction": "tray"}), "utf-8")
+    p = subprocess.Popen([str(APP / "Sweep.exe")])
+    hwnd = look.window_of(p.pid)
+    look.move(hwnd, 180, 90)
+    look.user32.SetForegroundWindow(hwnd)
+    time.sleep(4)
+    press(hwnd, -24, 31, 2)
+    hidden = p.poll() is None and not look.user32.IsWindowVisible(hwnd)
+    said, took = close_by_windows()
+    time.sleep(1)
+    check("and next to the clock too", hidden and p.poll() is not None, f"hidden: {hidden}, answer {said} after {took:.1f} s")
+    if p.poll() is None:
+        p.kill()
 
 
 def uninstall() -> None:

@@ -50,6 +50,8 @@ export global Ask {
     in property <string> other;
     callback switch();
     callback answer(bool);
+    // Escape
+    callback none();
 }
 
 
@@ -59,7 +61,7 @@ component Question inherits Rectangle {
     keys := FocusScope {
         init => { self.focus(); }
         key-pressed(e) => {
-            if (e.text == Key.Escape) { Ask.answer(false); return accept; }
+            if (e.text == Key.Escape) { Ask.none(); return accept; }
             reject
         }
     }

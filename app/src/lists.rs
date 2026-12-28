@@ -9,7 +9,7 @@ use sweep_core::privacy::{self, Group, ITEMS};
 use sweep_core::quarantine::{KEEP, Session};
 use sweep_core::regclean::{self, Backup, Found};
 use sweep_core::services::SERVICES;
-use sweep_core::settings::{Settings, UpdateMode};
+use sweep_core::settings::{CloseAction, Settings, UpdateMode};
 use sweep_core::sys;
 
 use crate::pages::{DIM, LINK, PLAIN, Pane, View, act, amount, cell, column, day, field, pair, tone, tool};
@@ -286,6 +286,16 @@ impl App {
                 let off = self.settings.update_mode == UpdateMode::Off;
                 self.settings.update_mode = if off { UpdateMode::Ask } else { UpdateMode::Off };
             }
+            CLOSE => {
+                let next = match self.settings.close_action {
+                    CloseAction::Ask => CloseAction::Tray,
+                    CloseAction::Tray => CloseAction::Quit,
+                    CloseAction::Quit => CloseAction::Ask,
+                };
+                self.set_close_action(next);
+                self.show();
+                return;
+            }
             KEPT => return self.peek_open(),
             _ => return,
         }
@@ -312,6 +322,7 @@ impl App {
         if let Some(ui) = self.ui.upgrade() {
             crate::pages::frame(self.words, &ui);
         }
+        self.tell_corner();
         self.show();
     }
 
@@ -381,6 +392,9 @@ impl App {
             "black" | "white" => {}
             "gone-clean" => self.remove_traces(),
             "optimize" => self.optimize_drives(),
+            "close-tray" => self.set_close_action(CloseAction::Tray),
+            "close-quit" => self.set_close_action(CloseAction::Quit),
+            "close-ask" => self.set_close_action(CloseAction::Ask),
             "open-bin" => self.pc.open(sys::RECYCLE_BIN),
             "gone-back" => self.return_traces(),
             "apps-remove" => self.ask_to_remove_apps(),
@@ -1142,7 +1156,9 @@ fn backups_page(app: &App) -> View {
 }
 
 /// The row of the settings with what is never touched.
-const KEPT: usize = 8;
+const KEPT: usize = 9;
+/// What the cross of the window does.
+const CLOSE: usize = 8;
 
 fn settings_page(app: &App) -> View {
     let w = app.words;
@@ -1173,6 +1189,7 @@ fn settings_page(app: &App) -> View {
             w.t("Сообщать о новых версиях Sweep", "Tell about new versions of Sweep"),
             Some(s.update_mode != UpdateMode::Off),
         ),
+        (w.t("При закрытии окна", "When the window is closed"), None),
         (w.t("Никогда не трогать", "Never touch"), None),
         (w.t("О программе", "About"), None),
     ];
@@ -1190,8 +1207,10 @@ fn settings_page(app: &App) -> View {
             "Sundays at 12:00, without a window, with the ticks of the Junk page. The Recycle Bin is left alone, files go to quarantine."),
         w.t("Когда Sweep открыт, он раз в день спрашивает каталог winget. Что обновлять, решаете вы.",
             "While Sweep is open, it asks the winget catalogue once a day. You decide what to update."),
-        w.t("Раз в день Sweep спрашивает у GitHub, нет ли новой версии. Скачивает и ставит только когда вы нажмёте.",
-            "Once a day Sweep asks GitHub for a new version. It downloads and installs one only when you press the button."),
+        w.t("Когда вы открываете Sweep, он спрашивает у GitHub, нет ли новой версии, а если остаётся открытым, то раз в день. О новой говорит уведомление Windows. Скачивает и ставит только когда вы нажмёте.",
+            "When you open Sweep, it asks GitHub for a new version, and once a day while it stays open. A notification of Windows tells about a new one. It is downloaded and installed only when you press the button."),
+        w.t("Sweep может остаться значком возле часов: окно открывается сразу, а о новой версии и о конце долгой работы скажет уведомление. Сам по себе он там ничего не чистит. Alt+F4 и «Закрыть Sweep» в меню значка закрывают программу совсем.",
+            "Sweep can stay as an icon next to the clock: the window opens at once, and a notification tells about a new version and the end of long work. It cleans nothing there by itself. Alt+F4 and Quit Sweep in the menu of the icon close the program for good."),
         w.t("Папки и файлы, в которые Sweep не заглядывает и из которых ничего не берёт, что бы ни говорили правила. Добавить можно здесь и прямо из списка найденных файлов.",
             "Folders and files that Sweep does not look into and takes nothing from, whatever the rules say. Add them here, or right from the list of files that were found."),
         String::new(),
@@ -1205,6 +1224,14 @@ fn settings_page(app: &App) -> View {
                 (0, _) => mark(w.t("Русский", "English"), LINK),
                 (1, _) => mark(if App::is_light(s) { w.t("Белое", "White") } else { w.t("Чёрное", "Black") }, LINK),
                 (_, Some(on)) => list(vec![state(w, on)]),
+                (CLOSE, _) => mark(
+                    match s.close_action {
+                        CloseAction::Ask => w.t("Спрашивать", "Ask"),
+                        CloseAction::Tray => w.t("В трей", "To the tray"),
+                        CloseAction::Quit => w.t("Закрывать", "Quit"),
+                    },
+                    LINK,
+                ),
                 (KEPT, _) if s.keep.is_empty() => mark(w.t("Добавить", "Add"), LINK),
                 (KEPT, _) => mark(s.keep.len().to_string(), LINK),
                 _ => mark(sweep_core::VERSION.into(), DIM),
@@ -1227,6 +1254,11 @@ fn settings_page(app: &App) -> View {
                 },
                 false,
             )],
+            CLOSE => vec![
+                act("close-tray", w.t("Сворачивать в трей", "Keep it next to the clock"), false),
+                act("close-quit", w.t("Закрывать", "Quit"), false),
+                act("close-ask", w.t("Спрашивать", "Ask every time"), false),
+            ],
             KEPT => vec![act("peek", w.t("Открыть список", "Open the list"), false)],
             _ => Vec::new(),
         },

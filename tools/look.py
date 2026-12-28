@@ -236,7 +236,7 @@ def files(hwnd: int, log: Path) -> None:
     press(hwnd, 309, 88, 1)                                  # Back
     shot("real-files-back")
     press(hwnd, 100, 768, 1)                                 # Settings
-    press(hwnd, 700, 391, 1)                                 # Never touch
+    press(hwnd, 700, 429, 1)                                 # Never touch
     press(hwnd, 1089, 723, 1.5)                              # Open the list
     shot("real-kept")
     press(hwnd, 928, 280, 3)                                 # the bin of its row
@@ -258,6 +258,43 @@ def files(hwnd: int, log: Path) -> None:
         time.sleep(1)
     press(hwnd, 928, 280, 3)
     check("and off it", kept() == [], str(kept()))
+
+
+def corner(p: subprocess.Popen, hwnd: int, log: Path) -> None:
+    """The window goes to the icon next to the clock and comes back, by the menu and by a second start."""
+    is_there = lambda: bool(user32.IsWindowVisible(hwnd))
+    icon = user32.FindWindowW("SweepTray", None)
+    check("the icon has a window of its own", bool(icon))
+    press(hwnd, -24, 31, 1)
+    shot("real-close-ask")
+    press(hwnd, 731, 491, 2)                                 # Keep it there
+    chosen = json.loads((log.parent / "settings.json").read_text("utf-8")).get("closeAction")
+    check("the window waits next to the clock", p.poll() is None and not is_there() and chosen == "tray", str(chosen))
+    shot("real-corner")
+    memory(p.pid)
+    time.sleep(20)
+    memory(p.pid)                                            # what 20 seconds of waiting cost
+    user32.SetCursorPos(1500, 900)
+    user32.PostMessageW(icon, 0x8001, 1, 0x0205)             # the right button on the icon
+    time.sleep(1.5)
+    shot("real-corner-menu")
+    keys(0x28)
+    keys(0x0D)
+    time.sleep(2)
+    shot("real-corner-back")
+    check("its menu opens the window", is_there())
+    press(hwnd, -24, 31, 1)
+    check("the cross asks only once", p.poll() is None and not is_there())
+    second = subprocess.run([EXE, "--page", "guard"], timeout=60)
+    time.sleep(2)
+    shot("real-corner-guard")
+    check("a second start opens the first one", second.returncode == 0 and is_there() and user32.GetForegroundWindow() == hwnd)
+    keys(0x12, 0x73)                                         # Alt+F4
+    t0 = time.time()
+    while time.time() - t0 < 10 and p.poll() is None:
+        time.sleep(0.1)
+    check("Alt+F4 closes it for good", p.poll() is not None, f"{time.time() - t0:.1f} s")
+    shot("real-corner-gone")
 
 
 def one_back(hwnd: int, log: Path) -> None:
@@ -396,7 +433,14 @@ def main() -> None:
     big = rect(hwnd)
     shot("demo-maximised")
     check("maximised", big[2] - big[0] >= screen[0] - 20, str(big))
+    press(hwnd, -69, 31, 1.6)                                # and small again
     press(hwnd, -24, 31, 1)
+    shot("demo-close-ask")
+    write("\x1b")
+    time.sleep(1)
+    check("Escape leaves it open", p.poll() is None and bool(user32.IsWindowVisible(hwnd)))
+    press(hwnd, -24, 31, 1)
+    press(hwnd, 643, 491, 2)                                 # Quit
     check("the cross closes it", p.poll() is not None)
 
     keep, junk = yours()
@@ -464,7 +508,9 @@ def main() -> None:
         check("and in the end nothing of the user is gone either", all(f.exists() for f in keep))
         print("      left in quarantine:", [x.name for x in (log.parent / "Quarantine").iterdir()] or "nothing")
     check("it is still alive", p.poll() is None)
-    p.kill()
+    corner(p, hwnd, log)
+    if p.poll() is None:
+        p.kill()
 
 
 def accept(hwnd: int) -> bool:

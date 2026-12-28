@@ -16,6 +16,7 @@ mod peek;
 mod relief;
 mod shots;
 mod state;
+mod tray;
 mod wall;
 mod watch;
 mod win;
@@ -79,13 +80,13 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    if !demo && win::is_open_already() {
-        return ExitCode::SUCCESS;
-    }
     let log = pc.clone();
     let page = args.iter().position(|a| a == "--page").and_then(|i| args.get(i + 1)).cloned();
+    if !demo && win::is_open_already(tray::number_of(page.as_deref())) {
+        return ExitCode::SUCCESS;
+    }
     match run(pc, page) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(()) => win::end(),
         Err(e) => {
             log.log(&format!("the window did not open: {e}"));
             win::complain(&format!("Окно Sweep не открылось.\nSweep's window did not open.\n\n{e}"));
@@ -167,11 +168,13 @@ fn run(pc: Pc, page: Option<String>) -> Result<(), slint::PlatformError> {
         }
     });
     ui.on_leave(|| {
-        state::with(App::leave);
+        state::with(App::cross);
     });
-    // Alt+F4, and Windows itself when it shuts down
+    // Alt+F4, an installer that needs the file, and Windows itself when it shuts down: they mean it
     ui.window().on_close_requested(|| {
-        state::with(App::leave);
+        if state::with(App::leave).is_none() {
+            state::later(App::leave);
+        }
         slint::CloseRequestResponse::KeepWindowShown
     });
 
@@ -191,6 +194,7 @@ fn run(pc: Pc, page: Option<String>) -> Result<(), slint::PlatformError> {
         state::with(|a| {
             let (pc, purge) = (a.pc.clone(), a.settings.auto_purge);
             std::thread::spawn(move || pc.tidy_up(purge));
+            a.start_corner();
             if a.needs_terms() {
                 a.ask_for_terms();
             }
@@ -200,7 +204,8 @@ fn run(pc: Pc, page: Option<String>) -> Result<(), slint::PlatformError> {
             if let Some(page) = page {
                 a.go(&page);
             }
-            a.ask_for_new_version();
+            a.tell_what_is_new();
+            a.ask_for_new_version(true);
             let updates = &a.settings.prog_updates;
             if updates.auto && sweep_core::settings::is_older(&updates.last_check, 24) {
                 a.check_updates();
@@ -208,7 +213,10 @@ fn run(pc: Pc, page: Option<String>) -> Result<(), slint::PlatformError> {
         });
     });
     state::watch_load(measured);
-    slint::run_event_loop_until_quit()
+    let end = slint::run_event_loop_until_quit();
+    // The icon next to the clock goes with the window
+    state::with(|a| a.corner = Default::default());
+    end
 }
 
 /// The size in which the window opens: as it was, but never larger than the screen, and in the middle of it. A laptop with
@@ -350,6 +358,9 @@ fn setup(ui: &Main) {
     });
     ui.global::<Ask>().on_answer(|yes| {
         state::with(|a| a.answer(yes));
+    });
+    ui.global::<Ask>().on_none(|| {
+        state::with(App::no_answer);
     });
 }
 

@@ -129,6 +129,8 @@ per_system! {
     pub fn uptime() -> u64 = crate::win::hardware::uptime, else 0;
     /// A Windows notification; says whether the user pressed it. For starts without a window.
     pub fn notice(title: &str, text: &str, seconds: u32) -> io::Result<bool> = crate::win::notice::show, else Ok(false);
+    /// Tell the Sweep that is open already to come to the front and show this page.
+    pub fn call_the_other(page: usize) -> bool = crate::win::tray::call_the_other, else false;
     /// The picture of a program: `size` x `size` points of red, green, blue and how solid they are.
     pub fn icon(file: &str, size: u16) -> Option<Vec<u8>> = crate::win::icon::read, else None;
     /// Show changed visual effects without signing out.
@@ -202,6 +204,64 @@ pub fn start(command: &str) -> io::Result<Started> {
     {
         let _ = command;
         Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+/// What the user, Windows or a second copy of Sweep wants from the icon next to the clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Press {
+    Icon,
+    /// The notification that was shown last.
+    Notice,
+    /// A line of the menu.
+    Menu(usize),
+    /// Sweep was started once more, for this page.
+    Open(usize),
+    /// An installer or Windows wants the program to close.
+    End,
+}
+
+/// The icon next to the clock with its menu and notifications. It goes when this is dropped.
+pub struct Tray {
+    #[cfg(any(windows, feature = "wincheck"))]
+    icon: crate::win::tray::Tray,
+}
+
+#[cfg_attr(not(any(windows, feature = "wincheck")), allow(clippy::unused_self))]
+impl Tray {
+    /// `tell` is called in a thread of its own. The icon is not shown until [`Tray::stay`] or [`Tray::say`].
+    pub fn new(tell: impl Fn(Press) + Send + 'static) -> io::Result<Self> {
+        #[cfg(any(windows, feature = "wincheck"))]
+        return Ok(Self { icon: crate::win::tray::Tray::new(tell)? });
+        #[cfg(not(any(windows, feature = "wincheck")))]
+        {
+            let _ = tell;
+            Err(io::ErrorKind::Unsupported.into())
+        }
+    }
+
+    /// The icon stays next to the clock, or comes only with a notification.
+    pub fn stay(&self, stays: bool) {
+        #[cfg(any(windows, feature = "wincheck"))]
+        self.icon.stay(stays);
+        #[cfg(not(any(windows, feature = "wincheck")))]
+        let _ = stays;
+    }
+
+    /// A notification of Windows. A press on it is [`Press::Notice`].
+    pub fn say(&self, title: &str, text: &str) {
+        #[cfg(any(windows, feature = "wincheck"))]
+        self.icon.say(title, text);
+        #[cfg(not(any(windows, feature = "wincheck")))]
+        let _ = (title, text);
+    }
+
+    /// The lines of its menu; an empty one is a line between the others.
+    pub fn menu(&self, lines: Vec<String>) {
+        #[cfg(any(windows, feature = "wincheck"))]
+        self.icon.menu(lines);
+        #[cfg(not(any(windows, feature = "wincheck")))]
+        drop(lines);
     }
 }
 

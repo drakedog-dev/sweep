@@ -391,6 +391,12 @@ impl App {
                     let ticks = items.iter().map(|l| l.what.exact).collect();
                     flow.step = Step::Choosing { items, ticks };
                     a.chosen = 1;
+                    let w = a.words;
+                    a.say_if_hidden(
+                        "programs",
+                        &w.t("После удаления остались следы", "The removal left traces"),
+                        &w.t("Нажмите, чтобы выбрать, что убрать.", "Press to choose what goes."),
+                    );
                 }
                 a.show();
             });
@@ -439,6 +445,12 @@ impl App {
         if let Some(flow) = &mut self.installed.flow {
             flow.step = Step::Over(done);
         }
+        let w = self.words;
+        self.say_if_hidden(
+            "programs",
+            &w.t("Удаление закончено", "The removal is over"),
+            &w.t("Нажмите, чтобы посмотреть.", "Press to see."),
+        );
         self.read(Tab::Programs);
     }
 }

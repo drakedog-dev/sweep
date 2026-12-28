@@ -1,0 +1,308 @@
+//! The icon next to the clock: a press opens the window, the right button shows a menu, and notifications come from it.
+//!
+//! The icon has a hidden window with a thread of its own, so it answers while the window of the program is drawn. The same
+//! hidden window receives the word of a second copy of the program that this one should come to the front.
+
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::io;
+use std::ptr::{null, null_mut, without_provenance, without_provenance_mut};
+use std::rc::Rc;
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::UI::Shell::{
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_LARGE_ICON, NIIF_USER, NIM_ADD, NIM_DELETE, NIM_MODIFY,
+    NOTIFYICONDATAW, Shell_NotifyIconW,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    AllowSetForegroundWindow, AppendMenuW, ChangeWindowMessageFilterEx, CreatePopupMenu, CreateWindowExW,
+    DefWindowProcW, DestroyMenu, DispatchMessageW, FindWindowW, GetCursorPos, GetMessageW, GetWindowThreadProcessId,
+    IDI_APPLICATION, LoadIconW, MF_SEPARATOR, MF_STRING, MSG, MSGFLT_ALLOW, PostMessageW, RegisterClassW,
+    RegisterWindowMessageW, SetForegroundWindow, SetMenuDefaultItem, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
+    TrackPopupMenu, WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_ENDSESSION, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WNDCLASSW,
+};
+
+use super::{ok, wide};
+use crate::sys::Press;
+
+const CLASS: &str = "SweepTray";
+/// What the icon reports, and "there are orders".
+const SAID: u32 = WM_APP + 1;
+const ORDERS: u32 = WM_APP + 2;
+// The notification was pressed, or went away by itself
+const PRESSED: u32 = 0x405;
+const GONE: u32 = 0x404;
+
+enum Order {
+    /// The icon stays there, or only comes with a notification.
+    Stay(bool),
+    Say(String, String),
+    /// The lines of the menu; an empty one is a line between them.
+    Menu(Vec<String>),
+}
+
+type Orders = Arc<Mutex<VecDeque<Order>>>;
+
+/// The icon goes when this is dropped.
+pub struct Tray {
+    window: usize,
+    orders: Orders,
+}
+
+/// What only the thread of the icon knows.
+struct Line {
+    orders: Orders,
+    tell: Box<dyn Fn(Press)>,
+    now: RefCell<Now>,
+    /// Numbers Windows gives to messages with a name: the taskbar was started anew, and "come to the front".
+    taskbar: u32,
+    open: u32,
+}
+
+#[derive(Default)]
+struct Now {
+    menu: Vec<String>,
+    stays: bool,
+    shown: bool,
+}
+
+thread_local! {
+    static LINE: RefCell<Option<Rc<Line>>> = const { RefCell::new(None) };
+}
+
+fn put<const N: usize>(text: &str, to: &mut [u16; N]) {
+    let units = text.encode_utf16().take(N - 1);
+    to.iter_mut().zip(units).for_each(|(to, unit)| *to = unit);
+}
+
+fn about(window: HWND) -> NOTIFYICONDATAW {
+    // SAFETY: the icon is one of the program itself or of Windows and is never freed
+    let icon = unsafe {
+        let own = LoadIconW(GetModuleHandleW(null()), without_provenance(1));
+        if own.is_null() { LoadIconW(null_mut(), IDI_APPLICATION) } else { own }
+    };
+    let mut data = NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: window,
+        uID: 1,
+        uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
+        uCallbackMessage: SAID,
+        hIcon: icon,
+        hBalloonIcon: icon,
+        dwInfoFlags: NIIF_USER | NIIF_LARGE_ICON,
+        ..Default::default()
+    };
+    put("Sweep", &mut data.szTip);
+    data
+}
+
+fn send(what: u32, data: &NOTIFYICONDATAW) -> bool {
+    // SAFETY: the structure is whole and outlives the call
+    unsafe { Shell_NotifyIconW(what, data) != 0 }
+}
+
+impl Line {
+    fn icon(&self, window: HWND, wanted: bool) {
+        let mut now = self.now.borrow_mut();
+        if wanted != now.shown {
+            now.shown = send(if wanted { NIM_ADD } else { NIM_DELETE }, &about(window)) && wanted;
+        }
+    }
+
+    fn say(&self, window: HWND, title: &str, text: &str) {
+        self.icon(window, true);
+        let mut data = about(window);
+        data.uFlags |= NIF_INFO;
+        put(title, &mut data.szInfoTitle);
+        put(text, &mut data.szInfo);
+        send(NIM_MODIFY, &data);
+    }
+
+    /// The notification has gone: without a reason of its own the icon goes too.
+    fn quiet(&self, window: HWND) {
+        let stays = self.now.borrow().stays;
+        self.icon(window, stays);
+    }
+
+    fn follow_orders(&self, window: HWND) {
+        loop {
+            let order = self.orders.lock().unwrap_or_else(PoisonError::into_inner).pop_front();
+            match order {
+                None => return,
+                Some(Order::Menu(menu)) => self.now.borrow_mut().menu = menu,
+                Some(Order::Say(title, text)) => self.say(window, &title, &text),
+                Some(Order::Stay(stays)) => {
+                    self.now.borrow_mut().stays = stays;
+                    self.icon(window, stays);
+                }
+            }
+        }
+    }
+
+    /// Returns the chosen line. Windows runs the messages of this thread meanwhile.
+    fn menu(&self, window: HWND) -> Option<usize> {
+        let lines = self.now.borrow().menu.clone();
+        // SAFETY: the menu belongs to this function, the texts outlive the calls, and the window is alive
+        let chosen = unsafe {
+            let menu = CreatePopupMenu();
+            for (n, line) in lines.iter().enumerate() {
+                let kind = if line.is_empty() { MF_SEPARATOR } else { MF_STRING };
+                AppendMenuW(menu, kind, n + 1, wide(line).as_ptr());
+            }
+            SetMenuDefaultItem(menu, 1, 0);
+            let mut at = POINT::default();
+            GetCursorPos(&mut at);
+            // Without these two the menu would not go away when something else is pressed
+            SetForegroundWindow(window);
+            let flags = TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON;
+            let chosen = TrackPopupMenu(menu, flags, at.x, at.y, 0, window, null());
+            PostMessageW(window, WM_NULL, 0, 0);
+            DestroyMenu(menu);
+            chosen
+        };
+        usize::try_from(chosen).ok()?.checked_sub(1)
+    }
+}
+
+unsafe extern "system" fn answer(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    // SAFETY: the values are the ones Windows has just given
+    let usual = || unsafe { DefWindowProcW(window, message, w, l) };
+    let Some(line) = LINE.with(|line| line.borrow().clone()) else { return usual() };
+    match message {
+        SAID => match (l & 0xffff) as u32 {
+            PRESSED => {
+                line.quiet(window);
+                (line.tell)(Press::Notice);
+            }
+            GONE => line.quiet(window),
+            WM_LBUTTONUP => (line.tell)(Press::Icon),
+            WM_RBUTTONUP | WM_CONTEXTMENU => {
+                if let Some(n) = line.menu(window) {
+                    (line.tell)(Press::Menu(n));
+                }
+            }
+            _ => {}
+        },
+        ORDERS => line.follow_orders(window),
+        // An installer, or Windows itself on its way out
+        WM_CLOSE => (line.tell)(Press::End),
+        WM_ENDSESSION => {
+            if w != 0 {
+                (line.tell)(Press::End);
+            }
+        }
+        _ if message == line.taskbar => {
+            line.now.borrow_mut().shown = false;
+            line.quiet(window);
+        }
+        _ if message == line.open => (line.tell)(Press::Open(w)),
+        _ => return usual(),
+    }
+    0
+}
+
+fn named(message: &str) -> u32 {
+    // SAFETY: the name ends with a zero and outlives the call
+    unsafe { RegisterWindowMessageW(wide(message).as_ptr()) }
+}
+
+const OPEN: &str = "Sweep, come to the front";
+
+/// The window behind the icon and its messages, for as long as the program runs.
+fn run(line: Line, made: &Sender<io::Result<usize>>) {
+    let class = wide(CLASS);
+    let names = [SAID, line.taskbar, line.open];
+    LINE.with(|l| *l.borrow_mut() = Some(Rc::new(line)));
+    // SAFETY: the strings and structures outlive the calls they are given to; the window belongs to this thread, which
+    // also runs its messages
+    unsafe {
+        let module = GetModuleHandleW(null());
+        let about = WNDCLASSW {
+            lpfnWndProc: Some(answer),
+            hInstance: module,
+            lpszClassName: class.as_ptr(),
+            ..Default::default()
+        };
+        RegisterClassW(&about);
+        // Not a window for messages only: those are not told when the taskbar is started anew
+        let window =
+            CreateWindowExW(0, class.as_ptr(), class.as_ptr(), 0, 0, 0, 0, 0, null_mut(), null_mut(), module, null());
+        if let Err(e) = ok(i32::from(!window.is_null())) {
+            let _ = made.send(Err(e));
+            return;
+        }
+        // The taskbar has fewer rights than Sweep, and Windows would keep its messages back
+        for message in names {
+            ChangeWindowMessageFilterEx(window, message, MSGFLT_ALLOW, null_mut());
+        }
+        let _ = made.send(Ok(window.addr()));
+        let mut message = MSG::default();
+        while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
+            DispatchMessageW(&message);
+        }
+    }
+}
+
+impl Tray {
+    /// `tell` is called in the thread of the icon.
+    pub fn new(tell: impl Fn(Press) + Send + 'static) -> io::Result<Self> {
+        let orders = Orders::default();
+        let (made, window) = channel();
+        let theirs = Arc::clone(&orders);
+        std::thread::Builder::new().name("tray".into()).spawn(move || {
+            let now = RefCell::default();
+            let line =
+                Line { orders: theirs, tell: Box::new(tell), now, taskbar: named("TaskbarCreated"), open: named(OPEN) };
+            run(line, &made);
+        })?;
+        let window = window.recv().map_err(io::Error::other)??;
+        Ok(Self { window, orders })
+    }
+
+    fn order(&self, order: Order) {
+        self.orders.lock().unwrap_or_else(PoisonError::into_inner).push_back(order);
+        // SAFETY: a message to a window that is gone is refused and does no harm
+        unsafe { PostMessageW(without_provenance_mut(self.window), ORDERS, 0, 0) };
+    }
+
+    /// The icon stays next to the clock, or comes only with a notification.
+    pub fn stay(&self, stays: bool) {
+        self.order(Order::Stay(stays));
+    }
+
+    /// A notification of Windows.
+    pub fn say(&self, title: &str, text: &str) {
+        self.order(Order::Say(title.into(), text.into()));
+    }
+
+    /// The first line is what a press on the icon does; an empty one draws a line.
+    pub fn menu(&self, lines: Vec<String>) {
+        self.order(Order::Menu(lines));
+    }
+}
+
+impl Drop for Tray {
+    /// Otherwise the icon stays there until the mouse comes over it.
+    fn drop(&mut self) {
+        send(NIM_DELETE, &about(without_provenance_mut(self.window)));
+    }
+}
+
+/// Tell the Sweep that is open already to come to the front. `page` is a number that means something to it.
+pub fn call_the_other(page: usize) -> bool {
+    // SAFETY: the name ends with a zero and outlives the call, the rest are values
+    unsafe {
+        let window = FindWindowW(wide(CLASS).as_ptr(), null());
+        if window.is_null() {
+            return false;
+        }
+        let mut process = 0;
+        GetWindowThreadProcessId(window, &mut process);
+        // Only who was just started by the user may give this right away
+        AllowSetForegroundWindow(process);
+        PostMessageW(window, named(OPEN), page, 0) != 0
+    }
+}

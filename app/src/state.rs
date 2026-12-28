@@ -24,6 +24,7 @@ use crate::own::Own;
 use crate::pc::programs::Watch;
 use crate::pc::{Done, Overall, Part, Pc};
 use crate::peek::Peek;
+use crate::tray::Corner;
 use crate::wipe::Wipe;
 use crate::words::Words;
 use crate::{
@@ -137,6 +138,8 @@ pub enum Wish {
     Recommend(Class),
     /// Agree to the terms of use; "no" closes Sweep.
     Terms,
+    /// The cross was pressed: keep Sweep next to the clock; "no" closes it.
+    Corner,
 }
 
 /// Raised when the terms change, then everybody is asked again. The number and the text are those of Sweep 1.x.
@@ -170,6 +173,9 @@ pub struct App {
     pub market: Market,
     pub watch: Option<Watch>,
     pub own: Own,
+    /// GitHub was not reached: it is asked again in an hour.
+    pub ask_again: bool,
+    pub corner: Corner,
     /// Pictures of programs by the file they come from.
     pub pictures: HashMap<String, slint::Image>,
     pub map: Map,
@@ -178,6 +184,7 @@ pub struct App {
     pub cells: Rc<VecModel<i32>>,
     pub shown: Shown,
     timer: slint::Timer,
+    clock: slint::Timer,
     /// Number of the last look: an older one that is still on its way out has nothing to say any more.
     look: u64,
     /// The window is closed and only waits for work that must not be cut in half.
@@ -246,15 +253,21 @@ impl App {
             market: Market::default(),
             watch: None,
             own: Own::default(),
+            ask_again: false,
+            corner: Corner::default(),
             pictures: HashMap::new(),
             field: 880.0,
             cells,
             timer: slint::Timer::default(),
+            clock: slint::Timer::default(),
             look: 0,
             leaving: false,
             pc,
         };
         app.tell_search();
+        app.clock.start(slint::TimerMode::Repeated, Duration::from_secs(3600), || {
+            with(Self::every_hour);
+        });
         APP.with(|a| *a.borrow_mut() = Some(app));
     }
 
@@ -262,20 +275,24 @@ impl App {
     pub fn leave(&mut self) {
         if !self.leaving {
             self.remember_window();
+            if self.is_working() {
+                self.pc.log("closing: waits for the work at hand");
+            }
         }
         self.leaving = true;
         // An installer at work is waited for, the ones after it are not started
         self.market.stop();
         self.installed.cancel();
-        let working = self.lists.is_working() || self.market.is_working() || self.installed.is_working();
-        match &self.busy {
-            Some(Busy::Cleaning { job, .. }) => job.cancel(),
-            Some(Busy::Finishing(..)) => {}
-            _ if working => {}
-            _ => {
-                let _ = slint::quit_event_loop();
-                return;
-            }
+        if let Some(Busy::Cleaning { job, .. }) = &self.busy {
+            job.cancel();
+        } else if !self.is_working() {
+            let _ = slint::quit_event_loop();
+            // Nothing is left to do. If the window does not get to closing, an installer would wait for it in vain
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_secs(5));
+                crate::win::end();
+            });
+            return;
         }
         if let Some(ui) = self.ui.upgrade() {
             let _ = ui.hide();
@@ -283,7 +300,7 @@ impl App {
     }
 
     /// The next time the window opens as large as it was.
-    fn remember_window(&mut self) {
+    pub fn remember_window(&mut self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let window = ui.window();
         let was = Self::window_size(&self.settings);
@@ -369,6 +386,14 @@ impl App {
         }
         self.asked.clear();
         self.look_through(junk, drives, None);
+    }
+
+    /// The window was away for long: what it says about files is old. What was just cleaned stays on the page.
+    pub fn look_anew(&mut self) {
+        let here = matches!(self.tab, Tab::Overview | Tab::Junk | Tab::Drives) && self.peek.is_none();
+        if here && !matches!(self.outcome, Some((_, Outcome::Stored { .. }))) {
+            self.look();
+        }
     }
 
     /// Looks for junk, and for forgotten files on the chosen drives, or `only` on some of them.
@@ -876,6 +901,9 @@ impl App {
             }
             return;
         }
+        if matches!(wish, Some(Wish::Corner)) {
+            return self.answer_about_corner(yes);
+        }
         match wish.filter(|_| yes) {
             Some(Wish::Clean) if self.can_clean() => self.clean(self.parts()),
             Some(Wish::FreeNow) => self.free_now(),
@@ -889,6 +917,14 @@ impl App {
             Some(Wish::Recommend(class)) => self.recommend(class),
             _ => {}
         }
+    }
+
+    /// Escape: neither of the answers. Without the terms Sweep cannot go on, so there it means "no".
+    pub fn no_answer(&mut self) {
+        if matches!(self.wish, Some(Wish::Corner)) {
+            self.wish = None;
+        }
+        self.answer(false);
     }
 
     fn clean(&mut self, parts: Vec<(Part, u64)>) {
@@ -1036,6 +1072,11 @@ impl App {
         }
         self.last_cleaning = self.pc.last_cleaning();
         self.outcome = outcome.map(|o| (tab, o));
+        let w = self.words;
+        if let Some((_, Outcome::Stored { done })) = &self.outcome {
+            let text = w.t("Убрано: ", "Cleaned: ") + &w.size(done.moved.bytes + done.emptied);
+            self.say_if_hidden(pages::name_of(tab), &w.t("Очистка закончена", "The cleaning is over"), &text);
+        }
         self.show();
     }
 
@@ -1241,6 +1282,9 @@ pub fn watch_load(pc: Pc) {
         let mut monitor = Monitor::default();
         loop {
             std::thread::sleep(Duration::from_secs(2));
+            if crate::tray::HIDDEN.load(std::sync::atomic::Ordering::Relaxed) {
+                continue;
+            }
             let load = if matches!(pc, Pc::This(_)) { monitor.sample() } else { Pc::demo_load() };
             later(move |a| a.take_load(load));
         }

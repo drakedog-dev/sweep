@@ -76,9 +76,30 @@ pub fn complain(text: &str) {
     eprintln!("{text}");
 }
 
-/// Sweep is open already: its window comes to the front, and this start is over. Two copies would clean the same files
-/// and overwrite each other's settings.
-pub fn is_open_already() -> bool {
+/// In front of everything else, also when it was minimised.
+pub fn to_front(window: &Window) {
+    #[cfg(windows)]
+    {
+        use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindow};
+        let Ok(RawWindowHandle::Win32(h)) = window.window_handle().map(|h| h.as_raw()) else { return };
+        let hwnd = HWND(h.hwnd.get() as *mut _);
+        // SAFETY: the window is alive
+        unsafe {
+            if IsIconic(hwnd).as_bool() {
+                let _ = ShowWindow(hwnd, SW_RESTORE);
+            }
+            let _ = SetForegroundWindow(hwnd);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = window;
+}
+
+/// Sweep is open already: its window comes to the front with this page, and this start is over. Two copies would clean
+/// the same files and overwrite each other's settings.
+pub fn is_open_already(page: usize) -> bool {
     #[cfg(windows)]
     {
         use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
@@ -93,6 +114,10 @@ pub fn is_open_already() -> bool {
             if first.is_err() || GetLastError() != ERROR_ALREADY_EXISTS {
                 return false;
             }
+            // The other one has just been started when it does not listen yet
+            if sweep_core::sys::call_the_other(page) {
+                return true;
+            }
             if let Ok(window) = FindWindowW(w!("SweepWindow"), PCWSTR::null()) {
                 if IsIconic(window).as_bool() {
                     let _ = ShowWindow(window, SW_RESTORE);
@@ -103,7 +128,22 @@ pub fn is_open_already() -> bool {
         }
     }
     #[cfg(not(windows))]
-    false
+    {
+        let _ = page;
+        false
+    }
+}
+
+/// The end of the program, at once. The usual way out lets every library of Windows say goodbye, and one of them can
+/// wait for a thread that is not there any more: an installer then waits for Sweep in vain. Everything is saved by now.
+pub fn end() -> ! {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+        // SAFETY: the handle of the process itself is always good
+        let _ = unsafe { TerminateProcess(GetCurrentProcess(), 0) };
+    }
+    std::process::exit(0)
 }
 
 /// This thread gives way to everything else: looking through a drive must not make the mouse stutter.

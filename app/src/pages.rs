@@ -43,7 +43,7 @@ fn first_of(tab: Tab) -> Tab {
     FAMILIES.iter().find(|f| f.iter().any(|(t, _)| *t == tab)).map_or(tab, |f| f[0].0)
 }
 
-fn name_of(tab: Tab) -> &'static str {
+pub fn name_of(tab: Tab) -> &'static str {
     TABS.iter().find(|(t, _)| *t == tab).map_or("", |(_, name)| name)
 }
 
@@ -401,7 +401,7 @@ const PLACES: [(Tab, &str, Text, &str); 20] = [
         Tab::Settings,
         icons::SETTINGS,
         Text::new("Настройки", "Settings"),
-        "обои версия расписание schedule version about",
+        "обои версия расписание трей закрыть крестик schedule version about tray close",
     ),
 ];
 

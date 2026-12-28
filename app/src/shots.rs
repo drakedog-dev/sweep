@@ -161,7 +161,7 @@ pub fn take(
             ("files-junk", Tab::Junk, 0, &[][..]),
             ("files-drive", Tab::Drives, 1, &[]),
             ("files-session", Tab::Quarantine, 0, &[0, 1]),
-            ("files-kept", Tab::Settings, 8, &[]),
+            ("files-kept", Tab::Settings, 9, &[]),
         ] {
             show(tab, chosen);
             state::with(|a| {
@@ -196,6 +196,14 @@ pub fn take(
         shot(&format!("{tag}-new-version"), full, 1.0)?;
         shot(&format!("{tag}-new-version-small"), (900, 600), 1.0)?;
         state::with(|a| a.own = Default::default());
+        show(Tab::Settings, crate::own::ABOUT);
+        shot(&format!("{tag}-news"), full, 1.0)?;
+        shot(&format!("{tag}-news-small"), (900, 600), 1.0)?;
+        show(Tab::Settings, 8);
+        shot(&format!("{tag}-close"), full, 1.0)?;
+        state::with(App::ask_about_corner);
+        shot(&format!("{tag}-close-ask"), full, 1.0)?;
+        state::with(App::no_answer);
         ui.global::<Theme>().set_light(true);
         for (name, tab, chosen) in [("overview", Tab::Overview, 0), ("junk", Tab::Junk, 6)] {
             show(tab, chosen);

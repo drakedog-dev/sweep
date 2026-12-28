@@ -98,7 +98,8 @@ pub fn follow(ui: &Main, light: bool, folded: bool) {
     let keep = Rc::clone(&timer);
     timer.start(slint::TimerMode::Repeated, Duration::from_secs(5), move || {
         let _ = &keep;
-        if let Some(ui) = weak.upgrade().filter(|ui| !ui.window().is_minimized()) {
+        let is_seen = |ui: &Main| !ui.window().is_minimized() && !crate::tray::HIDDEN.load(Ordering::Relaxed);
+        if let Some(ui) = weak.upgrade().filter(is_seen) {
             ui.window().with_winit_window(check);
         }
     });

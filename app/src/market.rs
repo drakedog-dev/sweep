@@ -252,9 +252,24 @@ impl App {
                     found
                 }));
                 a.market.ticks.clear();
+                a.tell_updates();
                 a.show();
             });
         });
+    }
+
+    /// Found while the window was away.
+    fn tell_updates(&mut self) {
+        let (w, n) = (self.words, self.shown_updates().len());
+        if n > 0 {
+            let found = w.count(n, ["обновление", "обновления", "обновлений"], ["update", "updates"]);
+            let title = w.t("Для программ есть ", "For your programs: ") + &found;
+            self.say_if_hidden(
+                "updates",
+                &title,
+                &w.t("Нажмите, чтобы выбрать, что обновить.", "Press to choose what to update."),
+            );
+        }
     }
 
     fn shown_updates(&self) -> &[Update] {
@@ -528,6 +543,15 @@ impl App {
         } else {
             self.market.wanted.retain(|(id, _)| !done.contains(id.as_str()));
         }
+        let (updates, failed) = (q.updates, q.failed().count());
+        let title = match (updates, failed) {
+            (true, 0) => self.words.t("Программы обновлены", "The programs are updated"),
+            (false, 0) => self.words.t("Программы установлены", "The programs are installed"),
+            _ => self.words.t("Не всё получилось: ", "Some did not work: ") + &failed.to_string(),
+        };
+        let text = self.words.t("Нажмите, чтобы посмотреть.", "Press to see.");
+        self.say_if_hidden(if updates { "updates" } else { "install" }, &title, &text);
+        let Some(q) = &self.market.queue else { return };
         // Nobody looks at the queue: one line is enough when everything went well
         if q.aside && q.failed().count() == 0 {
             let (w, updates, n) = (self.words, q.updates, q.items.len());

@@ -397,9 +397,27 @@ impl Pc {
     pub fn latest_release(&self) -> Result<Release, release::Trouble> {
         let Self::This(ctx) = self else {
             self.wait(900);
-            return Ok(Release { version: sweep_core::VERSION.into(), ..Release::default() });
+            return Ok(Self::demo_release());
         };
         release::latest(ctx, &release::Internet).inspect_err(|e| ctx.log(&format!("self update: {e}")))
+    }
+
+    /// One after this version.
+    pub fn demo_release() -> Release {
+        let mut parts = sweep_core::VERSION.split(['.', '-']);
+        let major = parts.next().unwrap_or("2");
+        let minor: u32 = parts.next().and_then(|n| n.parse().ok()).unwrap_or(0);
+        Release {
+            version: format!("{major}.{}.0", minor + 1),
+            notes: "### New\n- Finds traces of programs faster\n- **Guard** knows the new settings of Windows 11"
+                .into(),
+            ..Release::default()
+        }
+    }
+
+    /// The icon next to the clock. There is none where Windows does not draw one.
+    pub fn tray(&self, tell: impl Fn(sys::Press) + Send + 'static) -> Option<sys::Tray> {
+        sys::Tray::new(tell).inspect_err(|e| self.log(&format!("no icon next to the clock: {e}"))).ok()
     }
 
     /// Download the installer, check it and start it.
