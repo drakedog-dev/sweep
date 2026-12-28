@@ -196,7 +196,7 @@ By what lies in it: `.git`, `.vscode`, a Visual Studio solution, `package.json`,
 
 <br>
 
-No. Closed, Sweep does not stay in memory. Open, it takes about 60 MB of memory, and the processor draws the window only when something changes. The graphics card is not used, so games and videos do not notice it.
+No. Closed, Sweep does not stay in memory, unless you choose to keep it next to the clock: there it takes about 50 MB and no processor time. It does not start with Windows. Open, it takes about 60 MB, and the processor draws the window only when something changes. The graphics card is not used, so games and videos do not notice it.
 
 </details>
 
