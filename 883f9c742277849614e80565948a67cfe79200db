@@ -1,0 +1,66 @@
+release: success
+run: https://github.com/drakedog-dev/sweep/actions/runs/52291789610
+commit: 883f9c742277849614e80565948a67cfe79200db
+
+--- build.txt (last 30 of 30 lines)
+version 2.2.0, nothing to release: False
+See every file before it goes, take back a single one, and tell Sweep what it must never touch.
+
+### New
+- **Show the files.** Every kind of junk, on the Junk page and on the drives, opens into a list: what would go, where it lies and how much it takes. A search finds a file by its name or folder, and a button shows it in Explorer
+- **Never touch.** A file or a folder from that list, or any folder you choose in Settings, is left alone for good: Sweep does not look into it and takes nothing from it, whatever the rules say. That goes for junk, drives, leftovers of programs and the weekly cleaning alike
+- **One file out of quarantine.** A cleaning in quarantine opens into the same list: tick what should go back, the rest stays where it is. What was taken back this way is never junk again
+
+### Better
+- While Windows makes a restore point before a removal, the page says so, and the removal can still be cancelled
+- Leftovers go in the right order: services and tasks first, their folders after them, so nothing holds the files
+- Quarantine counts only what really lies in it, not the files that were open and stayed in their places
+- The Recycle Bin opens from its row, to look into it before it is emptied
+
+### Fixed
+- "Skip this one", pressed at the last moment, could skip the next program as well
+- A shortcut to a program in Downloads could be named after the folder of the user in the list of leftovers
+- On some PCs Windows names the Temp folder in a short form (`ANNSMI~1`), and Sweep took it for another folder than the full one
+- The installer of an update stayed on the drive after its work was done
+- Settings changed while Windows makes a restore point are kept
+
+### Download
+
+| File | Size | SHA-256 |
+|---|---|---|
+| [Sweep-Setup-2.2.0.exe](https://github.com/drakedog-dev/sweep/releases/download/v2.2.0/Sweep-Setup-2.2.0.exe) | 8.2 MB | `5547476912f42bf81c20165b5ba70f8d5d0660d2f28f422b95987f741614c624` |
+
+Windows 10 and 11, 64-bit. Installer not signed yet. Check the file in PowerShell: `Get-FileHash .\Sweep-Setup-2.2.0.exe`
+
+Sweep tells about this update by itself when it starts, and your settings, quarantine and history stay. Earlier versions: [changelog](https://github.com/drakedog-dev/sweep/blob/main/CHANGELOG.md)
+
+--- installer.txt (last 29 of 29 lines)
+ok    it installs
+ok    it is in the Start menu
+ok    Windows lists it once  (['2.2.0'])
+ok    the installed program opens
+ok    the first start asks about the terms
+ok    an update closes it
+ok    and opens it again
+ok    it uninstalls
+ok    Sweep 1.0.31 is downloaded
+ok    Sweep 1.0.31 installs
+ok    Sweep 1.0.31 took the file to quarantine
+ok    the new version installs over it
+ok    the old window is closed
+ok    the files of Python and Qt are gone  (['LICENSE.txt', 'Sweep.exe', 'THIRD-PARTY.txt', 'unins000.dat', 'unins000.exe'])
+ok    Windows lists one Sweep, the new one  (['2.2.0'])
+ok    one shortcut in the Start menu  (['Sweep.lnk'])
+ok    the tasks of Guard and the weekly cleaning stay
+ok    it opens by itself  ([7940])
+ok    its window is there
+ok    no terms to accept again, junk is counted
+ok    the light theme is the white look
+ok    the file that 1.x cleaned goes back
+ok    the settings are kept  ([])
+ok    Guard looks without a window
+ok    it uninstalls
+ok    its tasks are gone
+ok    its folder is gone
+ok    quarantine and settings stay
+failed: nothing
