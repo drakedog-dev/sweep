@@ -1,8 +1,28 @@
 # Changelog
 
-All notable changes to Sweep. The newest version is at the top; the release notes on GitHub and the ones inside Sweep are made from this file. Versions up to 1.0.31 were written in Python, their code is in the branch [`1.x`](https://github.com/drakedog-dev/sweep/tree/1.x).
+All notable changes to Sweep. The newest version is at the top; every version has its date, a line about what matters most, and what is new, better, fixed and removed. The release notes on GitHub and the ones inside Sweep are made from this file. Versions up to 1.0.31 were written in Python, their code is in the branch [`1.x`](https://github.com/drakedog-dev/sweep/tree/1.x).
 
-## 2.2.0
+## 2.3.0 - 2026-12-28
+Sweep tells about a new version by itself, and its window can wait next to the clock.
+
+### New
+- **Notifications about new versions.** You open Sweep, a newer one is out, and a notification of Windows says so. Press it to read what is new and to update with one button. A version can be skipped, and the notifications can be switched off in Settings
+- **An icon next to the clock.** The cross asks once: close Sweep, or keep it in the tray. From there the window opens at once, and the icon has a short menu. The choice is in Settings under "When the window is closed". If you kept Sweep 1.x in the tray, this version does the same
+- **A word when the work is over.** Hide the window while programs are cleaned, updated or removed, and a notification tells when it is done
+- **What is new, in your language.** After an update the About page tells in Russian or English what has changed
+
+### Better
+- Started once more, Sweep opens the window that is there already, on the page it was meant for. A press on a notification of Guard could leave you on another page
+- The daily look for updates of programs also works while Sweep waits next to the clock
+- Next to the clock Sweep draws and measures nothing until you open it
+
+### Fixed
+- A new version that was found was forgotten when Sweep was closed, and came back only the next day
+- GitHub that cannot be reached when Sweep opens, for example because a VPN is still connecting, is asked again in an hour
+- An update of Sweep could be started during a cleaning. The installer then waited for the window and gave up. Now the button comes when the work is over
+- Closing the window could get stuck in rare cases, and an installer waited for it in vain
+
+## 2.2.0 - 2026-12-28
 See every file before it goes, take back a single one, and tell Sweep what it must never touch.
 
 ### New
@@ -23,7 +43,7 @@ See every file before it goes, take back a single one, and tell Sweep what it mu
 - The installer of an update stayed on the drive after its work was done
 - Settings changed while Windows makes a restore point are kept
 
-## 2.1.0
+## 2.1.0 - 2026-12-27
 A program that hangs is no longer a dead end, your own files are guarded twice, and the menu is shorter.
 
 ### New
@@ -48,7 +68,7 @@ A program that hangs is no longer a dead end, your own files are guarded twice, 
 ### Removed
 - "Free the memory". It made programs slower for a minute and gave nothing: Windows manages memory better by itself
 
-## 2.0.1
+## 2.0.1 - 2026-12-27
 Your own work is never taken for junk, and you choose the drives to look at.
 
 ### Safer
@@ -67,7 +87,7 @@ Your own work is never taken for junk, and you choose the drives to look at.
 - When no file could be cleaned, the Overview tells why instead of "Freed 0 B", and a cleaning that was stopped leaves the rest in the list
 - Settings changed during a long task are kept
 
-## 2.0.0
+## 2.0.0 - 2026-12-27
 Sweep is written anew in Rust, with a new look. It installs over 1.x and keeps your settings, quarantine, history and schedule.
 
 ### New
@@ -88,10 +108,10 @@ Sweep is written anew in Rust, with a new look. It installs over 1.x and keeps y
 ### Removed
 - The tray icon and the health score. Guard, the weekly cleaning and update checks work without a window in the tray
 
-## 1.0.31
+## 1.0.31 - 2026-11-14
 - History: the Quarantine page is now History. It lists what Sweep did and when (clean-ups, registry fixes, programs updated, installed or removed, privacy, startup and service switches) and, while the copies exist, puts files or registry entries back with one button. The list is kept on your PC only and can be cleared; the quarantine itself is below it, as before
 
-## 1.0.30
+## 1.0.30 - 2026-11-11
 - Program updates: a Store-style package that is open (ChatGPT, for one) is updated in the background by Windows and switches to the new version when the program is closed. Sweep now says "The update is installed. Close the program and open it again" instead of "the version stayed the same, press Update again"
 - After updating or installing programs Sweep checks whether an installer left work for a restart of Windows (files to be replaced at the next start, or winget saying so) and shows a calm "Restart the PC when it suits you" note. Sweep never restarts the PC itself
 - Store-style packages show their progress in percent while they install; the bar used to stand still
@@ -99,13 +119,13 @@ Sweep is written anew in Rust, with a new look. It installs over 1.x and keeps y
 - Overview: the health and PC profile cards are the same height
 - The line that kept running across the bottom of the window while Sweep worked is gone: the status dot is amber while Sweep works and green when it is done
 
-## 1.0.29
+## 1.0.29 - 2026-11-10
 - Starting Sweep while it is already open (hidden in the tray, for one) now brings the open window to the front instead of opening a second copy; two copies used to overwrite each other's settings
 - Install tab: programs you have from Microsoft Store are now really marked "From Store". In 1.0.28 Windows' package names (SpotifyAB.SpotifyMusic) were not recognised, so the mark never appeared
 - Light theme: status texts (what can be freed, warnings, sizes, percentages) are drawn in deeper colours and are easy to read on white
 - README: new screenshots and a "What's new" section
 
-## 1.0.28
+## 1.0.28 - 2026-11-08
 - Smooth edges everywhere: the program icon is redrawn with antialiasing at every size Windows uses (title bar, taskbar, Start, Explorer), so it is no longer stair-stepped
 - Rounded shapes with a colour gradient (the Sweep logo, page headers, buttons, switches, progress bars) now have smooth corners; the CPU renderer used to draw their corners in visible steps
 - Icons inside the app are drawn without font hinting, so thin lines stay smooth instead of snapping into blocky pixels
@@ -113,11 +133,11 @@ Sweep is written anew in Rust, with a new look. It installs over 1.x and keeps y
 - Install tab: a program you already have from Microsoft Store is marked "From Store", in the categories and in search results, so the website version is not installed on top of it
 - When winget's package source is damaged ("Failed when opening source(s)", 0x8A15000F), Sweep repairs it by itself, gentlest step first: refreshes the source, registers its package again, resets the winget source alone, then repeats the check. Sources you added are not touched. If nothing helps, it says so and offers to update winget
 
-## 1.0.27
+## 1.0.27 - 2026-11-08
 - Antivirus hints name the folder Sweep is really installed in (it can be changed during setup) and the exact Kaspersky options: Do not monitor application activity, Do not inherit restrictions of the parent process, Do not monitor child application activity, Do not scan encrypted traffic
 - Privacy: the Error reporting switch says that with it off, a crashing program may show a bare "Unknown Hard Error" box
 
-## 1.0.26
+## 1.0.26 - 2026-11-08
 - The window opens where you left it, as big as it was and maximised if it was
 - Closing the window can send Sweep to the tray instead: Sweep asks once (with "Remember my choice"), and Settings has Ask, Minimise to tray and Quit. From the tray it still checks for updates once a day and says when there are some
 - Program icons are drawn from larger pictures at the screen's real pixel size, so they stay sharp at 125-200 % scaling instead of looking blocky
@@ -126,17 +146,17 @@ Sweep is written anew in Rust, with a new look. It installs over 1.x and keeps y
 - Program updates: when winget cannot check (an old winget on Windows 10, a source that cannot be opened), Sweep says so and offers to check again, instead of reporting that every program is up to date
 - Older winget versions work: flags they do not know are left out, and Sweep suggests updating App Installer from Microsoft Store
 
-## 1.0.25
+## 1.0.25 - 2026-11-08
 - Checking for a new Sweep version works on networks that cut the connection to api.github.com or share one address among many users (GitHub allows 60 API checks an hour per address): Sweep then reads the latest release from github.com itself and takes the installer's SHA-256 from SHA256SUMS.txt
 
-## 1.0.24
+## 1.0.24 - 2026-11-08
 - Sweep's own update no longer pops up or starts while programs are updating or installing, or while Sweep cleans: it waits until the task is done. "Update" pressed meanwhile installs Sweep right after it
 - The download of a new Sweep version survives a dropped connection: it continues where it stopped, up to five tries, instead of failing with "connection closed"
 - The downloaded installer is started only when its SHA-256 matches the one published with the release
 - Clear messages instead of raw errors when GitHub cannot be reached or limits update checks, with the download progress in percent
 - Program updates and installs: a dropped connection or a busy vendor server (for example HTTP 504 from GitHub, where 7-Zip and many others are hosted) gets one more try a few seconds later, and is then reported as a connection or server problem instead of "Installer error"
 
-## 1.0.23
+## 1.0.23 - 2026-11-01
 - Program updates: the ticks next to "Catalogue" and "Sources" no longer stand crooked after the check moves on
 - Temp files are cleaned only when older than a day, so an installer or program that is running keeps what it unpacked today
 - Files Windows will replace at the next restart are never moved, and the Windows Update cache stays while an update is installing or waits for a restart
@@ -145,7 +165,7 @@ Sweep is written anew in Rust, with a new look. It installs over 1.x and keeps y
 - Removing Xbox Game Bar also switches game capture off, so Windows no longer asks for an app to open "ms-gamingoverlay" links
 - Built-in Windows apps: an app set to open links (new Outlook for mail, say) is marked too; Teams, Xbox and Outlook say when to keep them
 
-## 1.0.22
+## 1.0.22 - 2026-11-01
 - Overview: one "Analyze" button checks junk, junk on every drive, the registry, startup, privacy and program updates, with a result row for each that opens its page. Nothing runs until you press it
 - "Clean what was found" moves the ticked junk and drive junk to quarantine and fixes the registry problems with a backup and a restore point; startup, privacy and updates are only shown, never changed by it
 - Cleaning keeps the programs you chose to open videos, photos and documents. The thumbnail cache no longer takes the icon cache with it, so file icons do not turn blank or wrong until a restart
@@ -156,7 +176,7 @@ Sweep is written anew in Rust, with a new look. It installs over 1.x and keeps y
 - Disks: a drive's Recycle Bin is no longer ticked by default, like the Recycle Bin on the Junk page
 - Registry page: backup labels show the date instead of "{0}"
 
-## 1.0.21
+## 1.0.21 - 2026-11-01
 - Startup is read again every time you open the page, come back to Sweep's window or press "Scan again": programs that add themselves while Sweep is open now show up, marked "new"
 - Startup shows everything Task Manager shows: Microsoft Store apps (new Teams, Spotify and others) and the all-users Startup folder join the Run keys and your own Startup folder
 - Startup states are read like Task Manager reads them, so items switched off elsewhere no longer look switched on; entries whose name starts with "PS" are no longer dropped
@@ -167,7 +187,7 @@ Sweep is written anew in Rust, with a new look. It installs over 1.x and keeps y
 - Read-only files in quarantine are deleted too
 - Started from a PowerShell 7 window, Sweep no longer loses PowerShell features such as scheduled tasks and permissions
 
-## 1.0.20
+## 1.0.20 - 2026-10-25
 Bug fixes and polish, nothing new.
 - Russian Windows: startup entries, folders and program paths with Cyrillic names are read correctly, so their switches work (PowerShell answered in the console code page)
 - Quarantine: restoring never deletes what could not be put back; such files stay in the quarantine
@@ -182,14 +202,14 @@ Bug fixes and polish, nothing new.
 - Restore points: the Windows frequency limit is always put back
 - No console window flashes while leftovers are removed
 
-## 1.0.19
+## 1.0.19 - 2026-10-25
 - Store apps (App Installer, Teams, ChatGPT, Claude and others) show their own logo in the updates list
 - An "open" badge on programs that are running right now: an open program often cannot be replaced by its installer
 - When an update leaves the version unchanged, the row says why (for example, the program was open), stays in the list and can be updated again with one click
 - The update counter and the badges count only updates that surely belong to your programs; look-alikes are shown but not counted
 - Look-alikes are named without the version: "FlClashX" instead of "FlClashX, версия 0.4.2"
 
-## 1.0.18
+## 1.0.18 - 2026-10-25
 - Program updates: nothing is ticked by itself any more. Tick what you want and press "Update selected", or take everything with "Update all"
 - A progress bar with a percentage while Sweep looks for updates, in three steps: the winget catalogue, the sources, the final check
 - Every update shows a percentage for its download and install, and the queue shows an overall one
@@ -201,7 +221,7 @@ Bug fixes and polish, nothing new.
 - New Install tab on the Programs page: 45 popular free programs by category, ready-made sets (fresh Windows, gaming, work) and a search through the whole winget catalogue, with the same live progress and SHA-256 check
 - Terms of use and the privacy policy describe catalogue search and installs, so they are shown once more for your consent
 
-## 1.0.17
+## 1.0.17 - 2026-10-25
 - Program updates: a selection bar above the list with a select-all checkbox, "All", "All but major" and "None", and a counter of selected programs
 - Click anywhere on a program's row to tick or untick it
 - "Update selected" installs the ticked programs one after another, and each waiting program shows its place in the queue
@@ -210,7 +230,7 @@ Bug fixes and polish, nothing new.
 - The project moved to github.com/drakedog-dev/sweep; Sweep checks for its own updates at the new address
 - Build tools updated (GitHub Actions on Node 24)
 
-## 1.0.16
+## 1.0.16 - 2026-10-25
 - Program updates: a new Updates tab on the Programs page finds installed programs that have a newer version, using winget, the package manager built into Windows 10 and 11
 - Every update shows where the installer comes from (7-zip.org, videolan.org, github.com/notepad-plus-plus and so on) and is checked against its SHA-256 before it runs
 - Update the ticked programs one by one or a single program with its own button; major upgrades are not ticked by default, any program can be hidden, and a restore point is created first
@@ -220,7 +240,7 @@ Bug fixes and polish, nothing new.
 - New repository look: redesigned README, privacy policy, security policy, contribution guide, issue forms, and a Linux pipeline with lint, unit tests and an interface test next to the Windows self-test
 - Release pages now list the SHA-256 of the installer
 
-## 1.0.15
+## 1.0.15 - 2026-10-25
 - Programs: a thorough uninstaller that lists every installed program with its real icon, size, publisher and install date, with search and sorting
 - Runs the program's own uninstaller (quietly when it supports it), waits for it to finish, then finds what it left behind in program folders, AppData, ProgramData, the registry, shortcuts, Run entries, scheduled tasks and services
 - Force mode for programs whose uninstaller is broken, missing or refuses to work; locked files are removed at the next restart
@@ -228,14 +248,14 @@ Bug fixes and polish, nothing new.
 - Built-in Windows apps moved to a second tab of the same page
 - Every page of the released build is opened automatically before publishing, and the Windows self-test uninstalls a test program end to end
 
-## 1.0.14
+## 1.0.14 - 2026-10-25
 - Boot X-ray: how long Windows takes to start, split into "until the desktop" and "after sign-in", a chart of recent boots and what slows them down in seconds, straight from Windows' own diagnostics log
 - Remove a boot culprit from startup in one click, then restart and watch the new bar show the seconds you saved
 - Guard: big Windows updates often switch tracking back on and reinstall promoted apps; Guard checks after sign-in and once a day, notifies you or puts everything back by itself, and keeps a history
 - A Windows restore point is created before big changes (at most once a day; can be turned off in Settings)
 - Overview shows the last boot time; confirmation before restarting the PC
 
-## 1.0.13
+## 1.0.13 - 2026-10-25
 - Privacy switches now work like Windows Settings: on means the Windows feature (tracking, ads, suggestions) is active, off means it is disabled
 - New version reminder that lists what changed, with Update, Remind me later and Skip this version
 - Settings: choose how new versions arrive (ask me, install automatically or do not check)
@@ -243,34 +263,34 @@ Bug fixes and polish, nothing new.
 - Terms of use on first start and in the installer
 - Release notes are now published from this changelog
 
-## 1.0.12
+## 1.0.12 - 2026-10-25
 - One consistent icon set across the menu, tiles and lists
 - Cleaner light theme with a light status bar and clearly visible switches
 - Overview: tiles of equal height with disk and startup bars, quick actions for tracking, memory and drives
 - Real video memory size for modern graphics cards (Windows reports at most 4 GB)
 - Complete Russian translation of startup sources, CPU details and accent colours
 
-## 1.0.11
+## 1.0.11 - 2026-10-25
 - Prepared for free code signing by SignPath Foundation; product name and version in file properties
 - The privacy warning appears only when an item really stayed on
 
-## 1.0.10
+## 1.0.10 - 2026-10-25
 - Recognises an antivirus blocking privacy changes and explains how to add Sweep to Kaspersky trusted applications
 
-## 1.0.9
+## 1.0.9 - 2026-10-25
 - Open log button on the Privacy and Settings pages
 
-## 1.0.8
+## 1.0.8 - 2026-10-25
 - Every privacy change is verified after writing; the log records what was written, what was read back and the installed antivirus
 
-## 1.0.7
+## 1.0.7 - 2026-10-25
 - Asks for administrator rights when needed and continues the action after the UAC prompt
 - Privacy items are applied one by one and the real state is read back afterwards
 - Browser history cleaning for Chrome, Edge, Yandex, Brave, Vivaldi, Opera and Firefox; passwords, bookmarks, autofill and open tabs are kept
 - The interface is always drawn by the CPU, so the mouse cursor and games stay smooth
 
-## 1.0.6
+## 1.0.6 - 2026-10-25
 - Automatic update check on start
 
-## 1.0.0
+## 1.0.0 - 2026-10-25
 - Full rewrite in Python and Qt Quick: new interface, PC profile with adaptive recommendations, live monitors, quarantine, English and Russian

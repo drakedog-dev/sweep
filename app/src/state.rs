@@ -299,6 +299,10 @@ impl App {
         }
     }
 
+    pub fn stay_after_all(&mut self) {
+        self.leaving = false;
+    }
+
     /// The next time the window opens as large as it was.
     pub fn remember_window(&mut self) {
         let Some(ui) = self.ui.upgrade() else { return };

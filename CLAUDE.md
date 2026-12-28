@@ -34,6 +34,8 @@ Repository: `drakedog-dev/sweep`. Version 1.x (Python, PySide6) lives in the bra
   pages), `model.slint` (what pages show), `theme.slint`. `app/src/pages.rs` fills them; `FAMILIES` are pages with tabs.
 - `app/src/glass.rs`, `wall.rs`: the glass. `relief.rs`: the map of 78 blocks, ray-marched once for the size at hand and
   then put together from sprites; `overview.rs` decides what every block shows.
+- `tray.rs` (window) and `core/src/win/tray.rs` (Windows): the icon next to the clock, its menu, notifications, and the word of a
+  second copy or an installer. `App::say` shows a notification, `say_if_hidden` only when nobody sees the window.
 - `peek.rs`: the files behind a row, a page on top of the one it was opened from.
 - `installed.rs` removal in six steps (`core/src/uninstall/watch.rs` notices an uninstaller that hangs), `market.rs` updates, installs and their queue, `watch.rs` Guard, `own.rs` Sweep's own updates.
 - `app/fonts/` are cuts of Inter made by `tools/fonts.py`; `app/sweep.ico` and `docs/logo.png` by `tools/app_icon.py`;
@@ -67,6 +69,9 @@ git fetch origin +refs/builds/window:refs/builds/window && git archive refs/buil
 ## Releases
 
 - A release is built when `version` in `Cargo.toml` becomes a plain number on `main`. Notes come from `CHANGELOG.md`.
+- `CHANGELOG.md`: `## 2.3.0 - 2026-12-28`, one line about what matters most, then `### New`, `### Better`, `### Fixed`,
+  `### Removed`. Points under New begin with a bold name. Then `python3 tools/readme_news.py` brings README.md up to date (CI
+  checks it), and `NEWS` in `app/src/own.rs` tells the same in both languages inside Sweep.
 - Push changes first (branch `next` runs the same checks), wait for green, then change the version in a commit of its own.
 - Code signing through SignPath Foundation is prepared in `release.yml` and switches on once `SIGNPATH_API_TOKEN` and
   `SIGNPATH_ORGANIZATION_ID` exist. The application has not been sent yet.

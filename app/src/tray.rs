@@ -139,10 +139,16 @@ impl App {
 
     /// The window is there again, in front of everything else.
     pub fn come_back(&mut self, page: Option<&str>) {
-        let Some(ui) = self.ui.upgrade().filter(|_| !self.is_leaving()) else { return };
+        let Some(ui) = self.ui.upgrade() else { return };
+        // Closed, but some work is still being brought to its end: whoever opens Sweep now wants to see it
+        let changed_mind = self.is_leaving() && self.is_working();
+        if self.is_leaving() && !changed_mind {
+            return;
+        }
+        self.stay_after_all();
         let away = self.corner.since.take();
         HIDDEN.store(false, Ordering::Relaxed);
-        if away.is_some() {
+        if away.is_some() || changed_mind {
             let _ = ui.show();
         }
         ui.window().with_winit_window(crate::win::to_front);

@@ -19,6 +19,7 @@ And puts everything back if you change your mind.</p>
 
 <p align="center">
 <a href="#what-it-does">What it does</a> ·
+<a href="#news">What is new</a> ·
 <a href="#safe-by-design">Safety</a> ·
 <a href="#install">Install</a> ·
 <a href="#questions">Questions</a> ·
@@ -28,6 +29,28 @@ And puts everything back if you change your mind.</p>
 ![The overview of Sweep: 7.8 GB can be freed, drawn as a map of solid blocks](docs/overview.webp)
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/facts-dark.svg"><img src="docs/facts-light.svg" alt="0.1 seconds to open the window. 8 MB, the whole installer. 30 days to change your mind. 0 telemetry, ads and accounts." width="820"></picture></p>
+
+<a name="news"></a>
+
+<!-- news: made by tools/readme_news.py from CHANGELOG.md -->
+## What is new in 2.3
+
+Sweep tells about a new version by itself, and its window can wait next to the clock.
+
+- **Notifications about new versions.** You open Sweep, a newer one is out, and a notification of Windows says so. Press it to read what is new and to update with one button.
+- **An icon next to the clock.** The cross asks once: close Sweep, or keep it in the tray. From there the window opens at once, and the icon has a short menu. The choice is in Settings under "When the window is closed".
+- **A word when the work is over.** Hide the window while programs are cleaned, updated or removed, and a notification tells when it is done.
+- **What is new, in your language.** After an update the About page tells in Russian or English what has changed.
+
+| Before that | |
+|---|---|
+| **2.2.0** | See every file before it goes, take back a single one, and tell Sweep what it must never touch. |
+| **2.1.0** | A program that hangs is no longer a dead end, your own files are guarded twice, and the menu is shorter. |
+| **2.0.1** | Your own work is never taken for junk, and you choose the drives to look at. |
+| **2.0.0** | Sweep is written anew in Rust, with a new look. It installs over 1.x and keeps your settings, quarantine, history and schedule. |
+
+Everything that was added, improved and fixed in every version stands in the [changelog](CHANGELOG.md).
+<!-- /news -->
 
 ## What it does
 
@@ -77,6 +100,7 @@ The last twelve starts as Windows itself has measured them, and the programs, se
 | **Built-in apps** | Those you never asked for, from Candy Crush to Xbox Game Bar |
 | **System** | Services that can be switched off safely, power and animations, and what the PC is made of |
 | **History** | Everything Sweep did, with a way back next to each line |
+| **Next to the clock** | An icon in the tray if you like it there, with a word when long work is over. Nothing is cleaned on its own |
 | **Search** | <kbd>Ctrl</kbd>+<kbd>K</kbd> and a few letters lead to any page. Arrows, space and Enter work everywhere |
 
 <details>
@@ -112,7 +136,7 @@ Two looks without decoration. The menu is glass that takes its colour from *your
 1. Download `Sweep-Setup-x.y.z.exe` from the [latest release](https://github.com/drakedog-dev/sweep/releases/latest) and open it.
 2. Choose English or Russian at the first start. It can be changed at any time.
 
-Windows 10 or 11, 64-bit. Nothing else to install. Sweep tells about new versions by itself, and an update keeps your settings, quarantine and history.
+Windows 10 or 11, 64-bit. Nothing else to install. A notification tells about new versions, and an update keeps your settings, quarantine and history.
 
 <details>
 <summary><strong>Windows says “Windows protected your PC”</strong></summary>
