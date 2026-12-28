@@ -156,6 +156,7 @@ impl App {
 
     /// The line in the menu leads to the place where the new version is described.
     pub fn show_new_version(&mut self) {
+        self.hush();
         self.go("settings");
         self.chosen = ABOUT;
         self.show();
@@ -165,6 +166,7 @@ impl App {
         match id {
             "own-check" => self.check_own(true),
             "own-skip" => {
+                self.hush();
                 if let Some(r) = self.own.new_version() {
                     self.settings.skip_version.clone_from(&r.version);
                     self.pc.save(&self.settings);

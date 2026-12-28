@@ -2,6 +2,13 @@
 
 All notable changes to Sweep. The newest version is at the top; every version has its date, a line about what matters most, and what is new, better, fixed and removed. The release notes on GitHub and the ones inside Sweep are made from this file. Versions up to 1.0.31 were written in Python, their code is in the branch [`1.x`](https://github.com/drakedog-dev/sweep/tree/1.x).
 
+## 2.3.1 - 2026-12-28
+A notification about a new version is no longer lost while "Do not disturb" is on.
+
+### Fixed
+- While "Do not disturb" is on or a game takes the whole screen, Windows throws notifications away, and its list does not have them later. Sweep now notices that and says the same again when it can be seen
+- The icon next to the clock could stay there after a notification that Windows never showed
+
 ## 2.3.0 - 2026-12-28
 Sweep tells about a new version by itself, and its window can wait next to the clock.
 

@@ -248,12 +248,18 @@ impl Tray {
         let _ = stays;
     }
 
-    /// A notification of Windows. A press on it is [`Press::Notice`].
+    /// A notification of Windows. A press on it is [`Press::Notice`]. While Windows keeps notifications back, it waits.
     pub fn say(&self, title: &str, text: &str) {
         #[cfg(any(windows, feature = "wincheck"))]
         self.icon.say(title, text);
         #[cfg(not(any(windows, feature = "wincheck")))]
         let _ = (title, text);
+    }
+
+    /// The user knows already: a notification that still waits is not shown.
+    pub fn hush(&self) {
+        #[cfg(any(windows, feature = "wincheck"))]
+        self.icon.hush();
     }
 
     /// The lines of its menu; an empty one is a line between the others.

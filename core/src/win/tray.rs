@@ -10,6 +10,7 @@ use std::ptr::{null, null_mut, without_provenance, without_provenance_mut};
 use std::rc::Rc;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -20,9 +21,10 @@ use windows_sys::Win32::UI::Shell::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, AppendMenuW, ChangeWindowMessageFilterEx, CreatePopupMenu, CreateWindowExW,
     DefWindowProcW, DestroyMenu, DispatchMessageW, FindWindowW, GetCursorPos, GetMessageW, GetWindowThreadProcessId,
-    IDI_APPLICATION, LoadIconW, MF_SEPARATOR, MF_STRING, MSG, MSGFLT_ALLOW, PostMessageW, RegisterClassW,
-    RegisterWindowMessageW, SetForegroundWindow, SetMenuDefaultItem, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-    TrackPopupMenu, WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_ENDSESSION, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WNDCLASSW,
+    IDI_APPLICATION, KillTimer, LoadIconW, MF_SEPARATOR, MF_STRING, MSG, MSGFLT_ALLOW, PostMessageW, RegisterClassW,
+    RegisterWindowMessageW, SetForegroundWindow, SetMenuDefaultItem, SetTimer, TPM_NONOTIFY, TPM_RETURNCMD,
+    TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_ENDSESSION, WM_LBUTTONUP, WM_NULL,
+    WM_RBUTTONUP, WM_TIMER, WNDCLASSW,
 };
 
 use super::{ok, wide};
@@ -36,10 +38,21 @@ const ORDERS: u32 = WM_APP + 2;
 const PRESSED: u32 = 0x405;
 const GONE: u32 = 0x404;
 
+/// A notification that goes away this soon was never seen: "Do not disturb" is on, or a game takes the whole screen.
+/// Windows throws it away then, and not even its list of notifications has it.
+const UNSEEN: Duration = Duration::from_millis(700);
+/// So it is said again after these minutes; the last number repeats.
+const AGAIN: [u32; 4] = [1, 5, 15, 30];
+/// Sometimes Windows throws it away without a word. One that was shown goes within five minutes, whatever the settings.
+const SILENCE: u32 = 6;
+const AGAIN_TIMER: usize = 1;
+
 enum Order {
     /// The icon stays there, or only comes with a notification.
     Stay(bool),
     Say(String, String),
+    /// The user knows already: what still waits to be said is not said any more.
+    Hush,
     /// The lines of the menu; an empty one is a line between them.
     Menu(Vec<String>),
 }
@@ -67,6 +80,16 @@ struct Now {
     menu: Vec<String>,
     stays: bool,
     shown: bool,
+    words: Option<Words>,
+}
+
+/// A notification until somebody has seen it.
+struct Words {
+    title: String,
+    text: String,
+    /// When Windows got it; nothing while it waits for the next time.
+    said: Option<Instant>,
+    times: usize,
 }
 
 thread_local! {
@@ -104,25 +127,73 @@ fn send(what: u32, data: &NOTIFYICONDATAW) -> bool {
     unsafe { Shell_NotifyIconW(what, data) != 0 }
 }
 
+/// The window belongs to the thread that calls this, here and below.
+fn say_again_in(minutes: u32, window: HWND) {
+    // SAFETY: a plain timer without a function of its own; a second one with the same number takes the place of the first
+    unsafe { SetTimer(window, AGAIN_TIMER, minutes * 60_000, None) };
+}
+
+fn never_mind(window: HWND) {
+    // SAFETY: a timer that is not there does no harm
+    unsafe { KillTimer(window, AGAIN_TIMER) };
+}
+
 impl Line {
     fn icon(&self, window: HWND, wanted: bool) {
-        let mut now = self.now.borrow_mut();
-        if wanted != now.shown {
-            now.shown = send(if wanted { NIM_ADD } else { NIM_DELETE }, &about(window)) && wanted;
+        // Windows may call `answer` before the taskbar has replied, so nothing is held meanwhile
+        if wanted != self.now.borrow().shown {
+            let done = send(if wanted { NIM_ADD } else { NIM_DELETE }, &about(window));
+            self.now.borrow_mut().shown = done && wanted;
         }
     }
 
-    fn say(&self, window: HWND, title: &str, text: &str) {
-        self.icon(window, true);
+    fn say(&self, window: HWND) {
         let mut data = about(window);
+        {
+            let mut now = self.now.borrow_mut();
+            let Some(words) = &mut now.words else { return };
+            put(&words.title, &mut data.szInfoTitle);
+            put(&words.text, &mut data.szInfo);
+            words.times += 1;
+        }
+        self.icon(window, true); // a busy taskbar takes seconds to answer
+        self.note_the_time();
         data.uFlags |= NIF_INFO;
-        put(title, &mut data.szInfoTitle);
-        put(text, &mut data.szInfo);
-        send(NIM_MODIFY, &data);
+        say_again_in(SILENCE, window);
+        if !send(NIM_MODIFY, &data) {
+            self.note_the_time();
+            self.quiet(window, false);
+        }
     }
 
-    /// The notification has gone: without a reason of its own the icon goes too.
-    fn quiet(&self, window: HWND) {
+    fn note_the_time(&self) {
+        if let Some(words) = &mut self.now.borrow_mut().words {
+            words.said = Some(Instant::now());
+        }
+    }
+
+    /// The notification has gone. Without a reason of its own the icon goes too.
+    fn quiet(&self, window: HWND, pressed: bool) {
+        let stays = {
+            let mut now = self.now.borrow_mut();
+            let unseen = |w: &Words| w.said.is_none_or(|said| said.elapsed() < UNSEEN);
+            if let Some(words) = now.words.as_mut().filter(|w| !pressed && unseen(w)) {
+                // Windows says so twice
+                if words.said.take().is_some() {
+                    say_again_in(AGAIN[(words.times - 1).min(AGAIN.len() - 1)], window);
+                }
+            } else {
+                now.words = None;
+                never_mind(window);
+            }
+            now.stays
+        };
+        self.icon(window, stays);
+    }
+
+    fn hush(&self, window: HWND) {
+        never_mind(window);
+        self.now.borrow_mut().words = None;
         let stays = self.now.borrow().stays;
         self.icon(window, stays);
     }
@@ -133,7 +204,11 @@ impl Line {
             match order {
                 None => return,
                 Some(Order::Menu(menu)) => self.now.borrow_mut().menu = menu,
-                Some(Order::Say(title, text)) => self.say(window, &title, &text),
+                Some(Order::Say(title, text)) => {
+                    self.now.borrow_mut().words = Some(Words { title, text, said: None, times: 0 });
+                    self.say(window);
+                }
+                Some(Order::Hush) => self.hush(window),
                 Some(Order::Stay(stays)) => {
                     self.now.borrow_mut().stays = stays;
                     self.icon(window, stays);
@@ -174,10 +249,10 @@ unsafe extern "system" fn answer(window: HWND, message: u32, w: WPARAM, l: LPARA
     match message {
         SAID => match (l & 0xffff) as u32 {
             PRESSED => {
-                line.quiet(window);
+                line.quiet(window, true);
                 (line.tell)(Press::Notice);
             }
-            GONE => line.quiet(window),
+            GONE => line.quiet(window, false),
             WM_LBUTTONUP => (line.tell)(Press::Icon),
             WM_RBUTTONUP | WM_CONTEXTMENU => {
                 if let Some(n) = line.menu(window) {
@@ -187,6 +262,10 @@ unsafe extern "system" fn answer(window: HWND, message: u32, w: WPARAM, l: LPARA
             _ => {}
         },
         ORDERS => line.follow_orders(window),
+        WM_TIMER => {
+            never_mind(window);
+            line.say(window);
+        }
         // An installer, or Windows itself on its way out
         WM_CLOSE => (line.tell)(Press::End),
         WM_ENDSESSION => {
@@ -196,7 +275,8 @@ unsafe extern "system" fn answer(window: HWND, message: u32, w: WPARAM, l: LPARA
         }
         _ if message == line.taskbar => {
             line.now.borrow_mut().shown = false;
-            line.quiet(window);
+            let stays = line.now.borrow().stays;
+            line.icon(window, stays);
         }
         _ if message == line.open => (line.tell)(Press::Open(w)),
         _ => return usual(),
@@ -276,6 +356,11 @@ impl Tray {
     /// A notification of Windows.
     pub fn say(&self, title: &str, text: &str) {
         self.order(Order::Say(title.into(), text.into()));
+    }
+
+    /// The user knows already: a notification that nobody could see is not repeated.
+    pub fn hush(&self) {
+        self.order(Order::Hush);
     }
 
     /// The first line is what a press on the icon does; an empty one draws a line.

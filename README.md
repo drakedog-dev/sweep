@@ -41,6 +41,7 @@ Sweep tells about a new version by itself, and its window can wait next to the c
 - **An icon next to the clock.** The cross asks once: close Sweep, or keep it in the tray. From there the window opens at once, and the icon has a short menu. The choice is in Settings under "When the window is closed".
 - **A word when the work is over.** Hide the window while programs are cleaned, updated or removed, and a notification tells when it is done.
 - **What is new, in your language.** After an update the About page tells in Russian or English what has changed.
+- **2.3.1:** A notification about a new version is no longer lost while "Do not disturb" is on.
 
 ![Sweep 2.3.0: Sweep tells about a new version by itself, and its window can wait next to the clock.](docs/news.webp)
 

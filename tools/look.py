@@ -68,6 +68,31 @@ def let_windows_speak() -> None:
         }
         Stop-Process -Name SystemSettings -Force -ErrorAction Ignore'''], capture_output=True, text=True).stdout.strip()
     print("     ", said or "no switch for notifications")
+    # Right after the switch Windows still loses some of them, so wait until one has really been seen
+    for n in range(1, 11):
+        empty = notice_place()
+        one = subprocess.Popen(["powershell", "-NoProfile", "-Command", '''
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $icon = New-Object Windows.Forms.NotifyIcon
+            $icon.Icon = [Drawing.SystemIcons]::Information
+            $icon.Visible = $true
+            $icon.ShowBalloonTip(5000, 'A try', 'Is this seen?', 'Info')
+            Start-Sleep 4
+            $icon.Dispose()'''])
+        seen = False
+        while one.poll() is None:
+            seen = seen or notice_place() != empty
+            time.sleep(0.2)
+        time.sleep(2)
+        if seen:
+            break
+    print(f"      a notification was {'seen' if seen else 'never seen'}, try {n}")
+
+
+def notice_place() -> bytes:
+    """The corner of the screen where notifications appear."""
+    w, h = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+    return ImageGrab.grab((w - 360, h - 170, w - 20, h - 60)).tobytes()
 
 
 def window_of(pid: int, seconds: float = 20) -> int:
@@ -295,13 +320,21 @@ def corner(p: subprocess.Popen, hwnd: int, log: Path) -> None:
     memory(p.pid)                                            # what 20 seconds of waiting cost
     user32.SetCursorPos(1500, 900)
     user32.PostMessageW(icon, 0x8001, 1, 0x0205)             # the right button on the icon
-    time.sleep(1.5)
+    t0 = time.time()
+    while time.time() - t0 < 20 and not user32.IsWindowVisible(user32.FindWindowW("#32768", None)):
+        time.sleep(0.1)
+    print(f"      the menu is there after {time.time() - t0:.1f} s")
+    time.sleep(0.5)
     shot("real-corner-menu")
     keys(0x28)
     keys(0x0D)
-    time.sleep(2)
+    t0 = time.time()
+    while time.time() - t0 < 15 and not is_there():
+        time.sleep(0.1)
+    took = time.time() - t0
+    time.sleep(1)
     shot("real-corner-back")
-    check("its menu opens the window", is_there())
+    check("its menu opens the window", is_there(), f"{took:.1f} s")
     press(hwnd, -24, 31, 1)
     check("the cross asks only once", p.poll() is None and not is_there())
     second = subprocess.run([EXE, "--page", "guard"], timeout=60)

@@ -27,15 +27,23 @@ def first_sentences(text: str, longest: int = 210) -> str:
     return out if out.endswith((".", "!", "?")) else out + "."
 
 
+def points(text: str) -> list[tuple[str, str]]:
+    """What stands under New: a bold name and the rest."""
+    return re.findall(r"(?m)^- (\*\*.+?\*\*) (.+)$", text.split("### Better")[0].split("### Fixed")[0])
+
+
 def news() -> str:
     all_ = versions((HERE / "CHANGELOG.md").read_text("utf-8"))
-    number, _, text = all_[0]
-    points = re.findall(r"(?m)^- (\*\*.+?\*\*) (.+)$", text.split("### Better")[0])
-    lines = [f"## What is new in {number.removesuffix('.0')}", "", text.split("\n", 1)[0], ""]
-    lines += [f"- {title} {first_sentences(rest)}" for title, rest in points]
-    lines += ["", f"![Sweep {number}: {text.split(chr(10), 1)[0]}](docs/news.webp)"]
+    # Versions that only repair something stand below the one they repair
+    main = next(n for n, (_, _, text) in enumerate(all_) if points(text))
+    number, _, text = all_[main]
+    what = text.split("\n", 1)[0]
+    lines = [f"## What is new in {number.removesuffix('.0')}", "", what, ""]
+    lines += [f"- {title} {first_sentences(rest)}" for title, rest in points(text)]
+    lines += [f"- **{v}:** {t.split(chr(10), 1)[0]}" for v, _, t in reversed(all_[:main])]
+    lines += ["", f"![Sweep {number}: {what}](docs/news.webp)"]
     lines += ["", "| Before that | |", "|---|---|"]
-    lines += [f"| **{v}** | {t.split(chr(10), 1)[0]} |" for v, _, t in all_[1:5]]
+    lines += [f"| **{v}** | {t.split(chr(10), 1)[0]} |" for v, _, t in all_[main + 1:main + 5]]
     lines += ["", "Everything that was added, improved and fixed in every version stands in the [changelog](CHANGELOG.md)."]
     return "\n".join(lines)
 

@@ -77,6 +77,13 @@ impl App {
         }
     }
 
+    /// The user sees it in the window now: a notification that still waits is not needed.
+    pub fn hush(&self) {
+        if let Some(icon) = &self.corner.icon {
+            icon.hush();
+        }
+    }
+
     /// The same, but only when nobody sees the window.
     pub fn say_if_hidden(&mut self, page: &'static str, title: &str, text: &str) {
         if self.corner.is_hidden() {
@@ -146,6 +153,7 @@ impl App {
             return;
         }
         self.stay_after_all();
+        self.hush();
         let away = self.corner.since.take();
         HIDDEN.store(false, Ordering::Relaxed);
         if away.is_some() || changed_mind {
