@@ -395,9 +395,12 @@ impl App {
     /// The window was away for long: what it says about files is old. What was just cleaned stays on the page.
     pub fn look_anew(&mut self) {
         let here = matches!(self.tab, Tab::Overview | Tab::Junk | Tab::Drives) && self.peek.is_none();
-        if here && !matches!(self.outcome, Some((_, Outcome::Stored { .. }))) {
+        if !here {
+            self.read(self.tab);
+        } else if !matches!(self.outcome, Some((_, Outcome::Stored { .. }))) {
             self.look();
         }
+        self.glance_at_guard(); // it looks at noon and after sign-in, with or without the window
     }
 
     /// Looks for junk, and for forgotten files on the chosen drives, or `only` on some of them.
