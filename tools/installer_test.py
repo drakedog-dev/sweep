@@ -5,6 +5,7 @@
 CI only: it installs and removes Sweep on the PC it runs on."""
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import json
 import os
@@ -13,6 +14,7 @@ import sys
 import time
 import urllib.request
 import winreg
+from ctypes import wintypes
 from pathlib import Path
 
 import look
@@ -92,7 +94,35 @@ def fresh(setup: Path, version: str) -> None:
     check("an update closes it", p.poll() is not None)
     check("and opens it again", bool(running()))
     stop()
+    closing()
     uninstall()
+
+
+def closing(times: int = 3) -> None:
+    """Closes Sweep the way an installer does, through the Restart Manager of Windows, at different moments of its start."""
+    rm = ctypes.windll.rstrtmgr
+    slow = []
+    for wait in (0.1, 0.5, 1, 1.7, 2.5, 3.5, 5, 7) * times:
+        p = subprocess.Popen([str(APP / "Sweep.exe")])
+        hwnd = look.window_of(p.pid)
+        time.sleep(wait)
+        session, key = wintypes.DWORD(), ctypes.create_unicode_buffer(64)
+        rm.RmStartSession(ctypes.byref(session), 0, key)
+        files = (ctypes.c_wchar_p * 1)(str(APP / "Sweep.exe"))
+        rm.RmRegisterResources(session, 1, files, 0, None, 0, None)
+        needed, count, why = wintypes.UINT(), wintypes.UINT(0), wintypes.DWORD()
+        rm.RmGetList(session, ctypes.byref(needed), ctypes.byref(count), None, ctypes.byref(why))
+        t = time.time()
+        said = rm.RmShutdown(session, 0, None)
+        took = time.time() - t
+        rm.RmEndSession(session)
+        if said or took > 5 or p.poll() is None:
+            shown = bool(look.user32.IsWindowVisible(hwnd))
+            threads = subprocess.run(["powershell", "-NoProfile", "-Command", f"(Get-Process -Id {p.pid}).Threads | Group-Object ThreadState, WaitReason | ForEach-Object {{ \"$($_.Name) $($_.Count)\" }}"], capture_output=True, text=True).stdout.split("\n")
+            slow.append(f"{wait} s after the start: answer {said} after {took:.1f} s, the window is {'there' if shown else 'gone'}, {threads}")
+            shot(f"closing-{len(slow)}")
+            p.kill()
+    check("an installer closes it at any moment", not slow, "; ".join(slow))
 
 
 def uninstall() -> None:
