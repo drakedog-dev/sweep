@@ -1,0 +1,343 @@
+window: failure
+run: https://github.com/drakedog-dev/sweep/actions/runs/52314154417
+commit: 3ae9efd4230498b077d03d4bb963075a2ebf9428
+
+--- build.txt (last 250 of 862 lines)
+    Checking arboard v3.7.0
+    Checking i-slint-renderer-software v1.19.1
+    Checking softbuffer v0.4.8
+    Checking block-buffer v0.12.3
+    Checking crypto-common v0.2.2
+    Checking windows-time v0.101.0
+   Compiling i-slint-backend-selector v1.19.1
+    Checking windows-threading v0.101.0
+    Checking scoped-tls-hkt v0.1.5
+    Checking imgref v1.12.3
+    Checking const-oid v0.10.3
+    Checking digest v0.11.3
+    Checking windows-future v0.101.0
+    Checking windows-reference v0.101.0
+   Compiling winresource v0.1.34
+    Checking windows-collections v0.101.0
+    Checking windows-numerics v0.101.0
+    Checking hashlink v0.12.3
+   Compiling slint-build v1.19.1
+    Checking fallible-streaming-iterator v0.1.9
+   Compiling sweep-core v2.3.0 (D:\a\sweep\sweep\core)
+    Checking fallible-iterator v0.3.0
+    Checking windows v0.101.0
+    Checking sha2 v0.11.3
+    Checking windows-sys v0.101.0
+    Checking regex-lite v0.1.9
+   Compiling slint-macros v1.19.1
+   Compiling sweep-app v2.3.0 (D:\a\sweep\sweep\app)
+    Checking slint v1.19.1
+    Checking rusqlite v0.44.0
+    Finished `release` profile [optimized] target(s) in 2m 58s
+   Compiling stable_deref_trait v1.2.1
+   Compiling zerofrom v0.1.8
+   Compiling smallvec v1.16.7
+   Compiling windows-link v0.2.1
+   Compiling bytemuck v1.25.2
+   Compiling writeable v0.6.4
+   Compiling yoke v0.8.4
+   Compiling foldhash v0.2.0
+   Compiling zerovec v0.11.9
+   Compiling bitflags v2.13.2
+   Compiling critical-section v1.2.0
+   Compiling litemap v0.8.3
+   Compiling portable-atomic v1.15.0
+   Compiling zerotrie v0.2.5
+   Compiling font-types v0.12.7
+   Compiling once_cell v1.21.4
+   Compiling utf_types v1.0.0
+   Compiling tinystr v0.8.5
+   Compiling potential_utf v0.1.6
+   Compiling icu_locale_core v2.4.0
+   Compiling cfg-if v1.0.5
+   Compiling utf8_iter v1.1.0
+   Compiling libm v0.2.16
+   Compiling windows-strings v0.5.1
+   Compiling windows-result v0.4.1
+   Compiling simd-adler32 v0.3.10
+   Compiling arrayvec v0.7.9
+   Compiling windows-core v0.62.2
+   Compiling icu_collections v2.4.0
+   Compiling icu_provider v2.4.0
+   Compiling num-traits v0.2.19
+   Compiling hashbrown v0.17.2
+   Compiling adler2 v2.0.1
+   Compiling crc32fast v1.5.6
+   Compiling icu_properties_data v2.4.0
+   Compiling miniz_oxide v0.9.1
+   Compiling read-fonts v0.41.0
+   Compiling windows-threading v0.2.1
+   Compiling log v0.4.35
+   Compiling flate2 v1.1.11
+   Compiling icu_normalizer_data v2.4.0
+   Compiling windows-future v0.3.2
+   Compiling icu_properties v2.4.0
+   Compiling windows-numerics v0.3.1
+   Compiling windows-collections v0.3.2
+   Compiling windows-link v0.101.0
+   Compiling memchr v2.8.4
+   Compiling windows v0.62.2
+   Compiling icu_locale_fallback_data v2.4.0
+   Compiling icu_normalizer v2.4.0
+   Compiling float-cmp v0.9.0
+   Compiling strict-num v0.1.1
+   Compiling icu_locale_fallback v2.4.0
+   Compiling slotmap v1.1.1
+   Compiling euclid v0.22.14
+   Compiling miniz_oxide v0.8.9
+   Compiling polycool v0.4.0
+   Compiling fdeflate v0.3.7
+   Compiling zune-core v0.5.6
+   Compiling arrayref v0.3.9
+   Compiling weezl v0.1.12
+   Compiling quick-error v2.0.1
+   Compiling tiny-skia-path v0.12.0
+   Compiling zune-jpeg v0.5.19
+   Compiling skrifa v0.44.0
+   Compiling harfrust v0.12.0
+   Compiling png v0.18.1
+   Compiling kurbo v0.13.2
+   Compiling parlance v0.1.2
+   Compiling memmap2 v0.9.12
+   Compiling tinyvec v1.13.3
+   Compiling color_quant v1.1.0
+   Compiling byteorder-lite v0.1.0
+   Compiling uuid v1.30.0
+   Compiling siphasher v1.0.6
+   Compiling linebender_resource_handle v0.1.1
+   Compiling accesskit v0.25.2
+   Compiling svgtypes v0.16.2
+   Compiling fontique v0.12.0
+   Compiling image-webp v0.2.5
+   Compiling gif v0.14.2
+   Compiling fontdb v0.24.0
+   Compiling zerocopy v0.8.66
+   Compiling memoffset v0.9.1
+   Compiling icu_segmenter_data v2.4.0
+   Compiling lyon_geom v1.0.20
+   Compiling roxmltree v0.21.3
+   Compiling windows-result v0.101.0
+   Compiling windows-strings v0.101.0
+   Compiling simplecss v0.2.2
+   Compiling data-url v0.3.2
+   Compiling unicode-script v0.5.9
+   Compiling unicode-bidi v0.3.18
+   Compiling base64 v0.23.1
+   Compiling unicode-vo v0.1.0
+   Compiling pico-args v0.5.0
+   Compiling imagesize v0.15.0
+   Compiling xmlwriter v0.1.0
+   Compiling windows-core v0.101.0
+   Compiling usvg v0.49.0
+   Compiling half v2.7.1
+   Compiling icu_decimal_data v2.4.0
+   Compiling lyon_path v1.0.19
+   Compiling icu_segmenter v2.4.0
+   Compiling field-offset v0.3.7
+   Compiling windows_x86_64_msvc v0.52.6
+   Compiling thiserror v2.0.24
+   Compiling tiny-skia v0.12.0
+   Compiling parley_data v0.12.0
+   Compiling read-fonts v0.47.0
+   Compiling fixed_decimal v0.7.3
+   Compiling rgb v0.8.53
+   Compiling allocator-api2 v0.2.22
+   Compiling pin-project-lite v0.2.19
+   Compiling pxfm v0.2.4
+   Compiling unicase v2.10.0
+   Compiling parley_emoji v0.12.0
+   Compiling equivalent v1.0.3
+   Compiling unicode-segmentation v1.14.0
+   Compiling tracing-core v0.1.37
+   Compiling fax v0.2.7
+   Compiling tracing v0.1.45
+   Compiling tiff v0.11.3
+   Compiling hashbrown v0.16.1
+   Compiling parley_engine v0.12.0
+   Compiling pulldown-cmark v0.13.6
+   Compiling moxcms v0.8.2
+   Compiling const-field-offset v0.2.1
+   Compiling resvg v0.49.0
+   Compiling icu_decimal v2.4.0
+   Compiling skrifa v0.50.0
+   Compiling windows-targets v0.52.6
+   Compiling idna_adapter v1.2.2
+   Compiling chrono v0.4.46
+   Compiling derive_more v2.1.1
+   Compiling windows-sys v0.61.2
+   Compiling raw-window-handle v0.6.2
+   Compiling htmlparser v0.2.1
+   Compiling typenum v1.20.1
+   Compiling yazi v0.2.2
+   Compiling percent-encoding v2.3.2
+   Compiling zeno v0.3.3
+   Compiling dpi v0.1.2
+   Compiling hybrid-array v0.4.16
+   Compiling form_urlencoded v1.2.3
+   Compiling swash v0.2.11
+   Compiling i-slint-common v1.19.1
+   Compiling pin-project v1.2.0
+   Compiling vtable v0.5.1
+   Compiling idna v1.1.0
+   Compiling windows-sys v0.52.0
+   Compiling image v0.25.10
+   Compiling parley v0.12.0
+   Compiling clru v0.6.3
+   Compiling crossbeam-utils v0.8.23
+   Compiling lyon_extra v1.1.0
+   Compiling lyon_algorithms v1.0.22
+   Compiling accesskit_consumer v0.39.3
+   Compiling taffy v0.15.1
+   Compiling strum v0.28.0
+   Compiling slab v0.4.12
+   Compiling error-code v3.4.1
+   Compiling cursor-icon v1.2.0
+   Compiling sys-locale v0.3.2
+   Compiling unicode-linebreak v0.1.5
+   Compiling scopeguard v1.2.0
+   Compiling pin-weak v1.1.0
+   Compiling smol_str v0.2.2
+   Compiling static_assertions v1.1.0
+   Compiling accesskit_windows v0.35.3
+   Compiling winit v0.30.13
+   Compiling i-slint-core v1.19.1
+   Compiling clipboard-win v5.5.1
+   Compiling crossbeam-channel v0.5.17
+   Compiling url v2.5.9
+   Compiling keyboard-types v0.8.3
+   Compiling either v1.19.0
+   Compiling itertools v0.15.0
+   Compiling muda v0.21.2
+   Compiling webbrowser v1.2.9
+   Compiling arboard v3.7.0
+   Compiling accesskit_winit v0.34.3
+   Compiling serde_core v1.0.230
+   Compiling crypto-common v0.2.2
+   Compiling i-slint-renderer-software v1.19.1
+   Compiling block-buffer v0.12.3
+   Compiling softbuffer v0.4.8
+   Compiling windows-time v0.101.0
+   Compiling windows-threading v0.101.0
+   Compiling const-oid v0.10.3
+   Compiling imgref v1.12.3
+   Compiling scoped-tls-hkt v0.1.5
+   Compiling i-slint-backend-winit v1.19.1
+   Compiling digest v0.11.3
+   Compiling zmij v1.0.23
+   Compiling windows-future v0.101.0
+   Compiling windows-reference v0.101.0
+   Compiling libsqlite3-sys v0.41.0
+   Compiling cpufeatures v0.3.2
+   Compiling windows-numerics v0.101.0
+   Compiling windows-collections v0.101.0
+   Compiling hashlink v0.12.3
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling sweep-core v2.3.0 (D:\a\sweep\sweep\core)
+   Compiling itoa v1.0.19
+   Compiling fallible-iterator v0.3.0
+   Compiling rusqlite v0.44.0
+   Compiling serde_json v1.0.157
+   Compiling windows v0.101.0
+   Compiling sweep-app v2.3.0 (D:\a\sweep\sweep\app)
+   Compiling sha2 v0.11.3
+   Compiling i-slint-backend-selector v1.19.1
+   Compiling serde v1.0.230
+   Compiling windows-sys v0.101.0
+   Compiling regex-lite v0.1.9
+   Compiling slint v1.19.1
+    Finished `release` profile [optimized] target(s) in 5m 45s
+sweep.exe: 19.03 MB
+Sweep-Setup-2.3.0.exe: 8.24 MB
+
+--- look.txt (last 53 of 53 lines)
+drawn pictures: exit code 0
+prepare a 4K wallpaper 58.2 ms
+ms                        lens   glass   paint    page   hover     row    tick  eraser
+1220 x 800 at 100 %        5.0     3.0     2.3     2.8     0.7     1.3     1.9     4.4
+1830 x 1200 at 150 %       5.0     4.0     4.2     4.0     0.9     1.3     2.1     7.7
+1920 x 1040 at 100 %       4.5     5.5     3.4     3.4     0.3     0.5     0.6     7.6
+2560 x 1400 at 100 %       7.5     9.8     9.9     5.8     0.5     0.6     0.8    11.7
+2560 x 1400 at 150 %       3.8     6.7     5.3     5.7     0.5     0.5     0.6    12.2
+3840 x 2100 at 200 %       4.5    12.0    10.0     9.2     0.5     0.7     0.8    13.8
+screen (1920, 1080)
+      wallpaper set
+      do not disturb: Off
+ok    the window opens --demo  (0.09 s)
+FAIL  a press on the notification opens the new version
+window (1220, 800) dpi 96
+      memory 58 MB, processor time 1.21875 s
+ok    the glass follows the window
+      60 steps of moving took 0.66 s
+      memory 58 MB, processor time 2.234375 s
+      wallpaper set
+ok    the glass takes the new wallpaper
+ok    maximised  ((-8, -8, 1928, 1040))
+ok    Escape leaves it open
+ok    the cross closes it
+ok    the window opens   (0.09 s)
+ok    the terms are accepted
+ok    junk can be cleaned  (after 0 s)
+      memory 61 MB, processor time 1.296875 s
+ok    a file is on the list of what is never touched  (['C:\\Users\\runneradmin\\AppData\\Local\\Temp\\VSTelem'])
+ok    and its path is the long one  (['C:\\Users\\runneradmin\\AppData\\Local\\Temp\\VSTelem'])
+ok    and off it again  ([])
+ok    a folder chosen in the dialog of Windows is on the list  (['C:\\SweepKept'])
+ok    and off it  ([])
+ok    the overview offers to clean
+ok    nothing of the user is gone  ([])
+      junk that is still there: ['C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\SweepLook installer\\data.cab', 'C:\\SweepLook\\old.tmp', 'C:\\SweepLook\\old.log']
+ok    one file goes back, the rest stays  ([{'t': '2026-12-28T14:34:53', 'kind': 'restored', 'n': 1, 'what': '20261228_143444'}])
+ok    and is never touched again  (['C:\\Users\\runneradmin\\AppData\\Local\\Temp\\VSTelem'])
+ok    drive C is left out  (False)
+ok    and is looked at again  (True)
+failed: ['a press on the notification opens the new version']
+Traceback (most recent call last):
+  File "D:\a\sweep\sweep\tools\look.py", line 564, in <module>
+    main()
+  File "D:\a\sweep\sweep\tools\look.py", line 527, in main
+    registry(hwnd)
+  File "D:\a\sweep\sweep\tools\look.py", line 361, in registry
+    while time.time() - t < 330 and "SweepLook gone" in names():
+                                                        ^^^^^^^
+  File "D:\a\sweep\sweep\tools\look.py", line 352, in <lambda>
+    names = lambda: {winreg.EnumValue(run, n)[0] for n in range(winreg.QueryInfoKey(run)[1])}
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+OSError: [WinError 259] No more data is available
+
+--- installer.txt (last 31 of 31 lines)
+ok    it installs
+ok    it is in the Start menu
+ok    Windows lists it once  (['2.3.0'])
+ok    the installed program opens
+ok    the first start asks about the terms
+ok    an update closes it
+ok    and opens it again
+ok    an installer closes it at any moment
+ok    and next to the clock too  (hidden: True, answer 0 after 0.0 s)
+ok    it uninstalls
+ok    Sweep 1.0.31 is downloaded
+ok    Sweep 1.0.31 installs
+ok    Sweep 1.0.31 took the file to quarantine
+ok    the new version installs over it
+ok    the old window is closed
+ok    the files of Python and Qt are gone  (['LICENSE.txt', 'Sweep.exe', 'THIRD-PARTY.txt', 'unins000.dat', 'unins000.exe'])
+ok    Windows lists one Sweep, the new one  (['2.3.0'])
+ok    one shortcut in the Start menu  (['Sweep.lnk'])
+ok    the tasks of Guard and the weekly cleaning stay
+ok    it opens by itself  ([7532])
+ok    its window is there
+ok    no terms to accept again, junk is counted
+ok    the light theme is the white look
+ok    the file that 1.x cleaned goes back
+ok    the settings are kept  ([])
+ok    Guard looks without a window
+ok    it uninstalls
+ok    its tasks are gone
+ok    its folder is gone
+ok    quarantine and settings stay
+failed: nothing
