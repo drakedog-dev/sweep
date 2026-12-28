@@ -1,0 +1,89 @@
+linux: failure
+run: https://github.com/drakedog-dev/sweep/actions/runs/52317935256
+commit: 7a275ea9f2f88b0949c68aada1886555fca0557e
+
+--- linux.txt (last 84 of 84 lines)
+Diff in /home/runner/work/sweep/sweep/core/examples/notice.rs:14:
+         if m == WM_APP + 1 {
+             println!("EV {:x} {}", l & 0xffff, T.get().unwrap().elapsed().as_millis());
+         }
+-        if m == WM_TIMER { unsafe { PostQuitMessage(0) }; return 0; }
++        if m == WM_TIMER {
++            unsafe { PostQuitMessage(0) };
++            return 0;
++        }
+         unsafe { DefWindowProcW(h, m, w, l) }
+     }
+     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+Diff in /home/runner/work/sweep/sweep/core/examples/notice.rs:22:
+     let class = wide("NoticeTry");
+     unsafe {
+         let module = GetModuleHandleW(null());
+-        let c = WNDCLASSW { lpfnWndProc: Some(answer), hInstance: module, lpszClassName: class.as_ptr(), ..Default::default() };
++        let c = WNDCLASSW {
++            lpfnWndProc: Some(answer),
++            hInstance: module,
++            lpszClassName: class.as_ptr(),
++            ..Default::default()
++        };
+         RegisterClassW(&c);
+-        let h = CreateWindowExW(0, class.as_ptr(), class.as_ptr(), 0, 0, 0, 0, 0, null_mut(), null_mut(), module, null());
++        let h =
++            CreateWindowExW(0, class.as_ptr(), class.as_ptr(), 0, 0, 0, 0, 0, null_mut(), null_mut(), module, null());
+         T.set(Instant::now()).unwrap();
+         let icon = LoadIconW(null_mut(), IDI_APPLICATION);
+-        let mut d = NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: h, uID: 1, uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP, uCallbackMessage: WM_APP + 1, hIcon: icon, hBalloonIcon: icon, dwInfoFlags: NIIF_USER | NIIF_LARGE_ICON, ..Default::default() };
+-        for (a, b) in d.szTip.iter_mut().zip("Sweep".encode_utf16()) { *a = b; }
+-        for (a, b) in d.szInfoTitle.iter_mut().zip("A new version is out".encode_utf16()) { *a = b; }
+-        for (a, b) in d.szInfo.iter_mut().zip("Press to see what is new".encode_utf16()) { *a = b; }
++        let mut d = NOTIFYICONDATAW {
++            cbSize: size_of::<NOTIFYICONDATAW>() as u32,
++            hWnd: h,
++            uID: 1,
++            uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
++            uCallbackMessage: WM_APP + 1,
++            hIcon: icon,
++            hBalloonIcon: icon,
++            dwInfoFlags: NIIF_USER | NIIF_LARGE_ICON,
++            ..Default::default()
++        };
++        for (a, b) in d.szTip.iter_mut().zip("Sweep".encode_utf16()) {
++            *a = b;
++        }
++        for (a, b) in d.szInfoTitle.iter_mut().zip("A new version is out".encode_utf16()) {
++            *a = b;
++        }
++        for (a, b) in d.szInfo.iter_mut().zip("Press to see what is new".encode_utf16()) {
++            *a = b;
++        }
+         let plain = d.uFlags;
+         match variant {
+-            0 => { println!("ADD {}", Shell_NotifyIconW(NIM_ADD, &d)); d.uFlags = plain | NIF_INFO; println!("MOD {}", Shell_NotifyIconW(NIM_MODIFY, &d)); }
+-            1 => { println!("ADD {}", Shell_NotifyIconW(NIM_ADD, &d)); std::thread::sleep(std::time::Duration::from_millis(1000)); d.uFlags = plain | NIF_INFO; println!("MOD {}", Shell_NotifyIconW(NIM_MODIFY, &d)); }
+-            _ => { d.uFlags = plain | NIF_INFO; println!("ADD {}", Shell_NotifyIconW(NIM_ADD, &d)); }
++            0 => {
++                println!("ADD {}", Shell_NotifyIconW(NIM_ADD, &d));
++                d.uFlags = plain | NIF_INFO;
++                println!("MOD {}", Shell_NotifyIconW(NIM_MODIFY, &d));
++            }
++            1 => {
++                println!("ADD {}", Shell_NotifyIconW(NIM_ADD, &d));
++                std::thread::sleep(std::time::Duration::from_millis(1000));
++                d.uFlags = plain | NIF_INFO;
++                println!("MOD {}", Shell_NotifyIconW(NIM_MODIFY, &d));
++            }
++            _ => {
++                d.uFlags = plain | NIF_INFO;
++                println!("ADD {}", Shell_NotifyIconW(NIM_ADD, &d));
++            }
+         }
+         SetTimer(h, 1, 8500, None);
+         let mut m = MSG::default();
+Diff in /home/runner/work/sweep/sweep/core/examples/notice.rs:42:
+-        while GetMessageW(&mut m, null_mut(), 0, 0) > 0 { DispatchMessageW(&m); }
++        while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
++            DispatchMessageW(&m);
++        }
+         Shell_NotifyIconW(NIM_DELETE, &d);
+     }
+ }
