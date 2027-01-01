@@ -51,9 +51,9 @@ def wallpaper(file: Path, size: tuple[int, int], shift: int) -> None:
     time.sleep(2)
 
 
-def let_windows_speak() -> None:
-    """The PC of CI keeps notifications back: "Do not disturb" is on. It is switched off in the Settings of Windows."""
-    said = subprocess.run(["powershell", "-NoProfile", "-Command", r'''
+def quiet_off() -> str:
+    """Presses the switch; what it says afterwards."""
+    return subprocess.run(["powershell", "-NoProfile", "-Command", r'''
         Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
         Start-Process ms-settings:notifications
         Start-Sleep 8
@@ -67,7 +67,16 @@ def let_windows_speak() -> None:
             }
         }
         Stop-Process -Name SystemSettings -Force -ErrorAction Ignore'''], capture_output=True, text=True).stdout.strip()
-    print("     ", said or "no switch for notifications")
+
+
+def let_windows_speak() -> None:
+    """The PC of CI keeps notifications back: "Do not disturb" is on. It is switched off in the Settings of Windows, and
+    now and then the switch does not listen the first time."""
+    for _ in range(4):
+        said = quiet_off()
+        print("     ", said or "no switch for notifications")
+        if said.endswith("Off"):
+            break
     # Right after the switch Windows still loses some of them, so wait until one has really been seen
     for n in range(1, 11):
         empty = notice_place()
