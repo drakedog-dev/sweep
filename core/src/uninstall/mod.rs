@@ -49,6 +49,15 @@ pub fn running(env: &Env, program: &Program) -> Vec<Process> {
     out
 }
 
+/// Programs out of `all` that live in the folder of this one: games in the folder of Steam. Its uninstaller may take them along.
+pub fn living_inside<'a>(env: &Env, program: &Program, all: &'a [Program]) -> Vec<&'a Program> {
+    let home = names::own_home(env, program);
+    let inside = |p: &&Program| {
+        p.key != program.key && names::is_inside(&p.location, home) && !names::is_inside(home, &p.location)
+    };
+    all.iter().filter(inside).collect()
+}
+
 /// Ask its windows to close; what is still there a few seconds later is ended.
 pub fn close(env: &Env, program: &Program) {
     let found = running(env, program);
@@ -313,6 +322,30 @@ mod tests {
             "with its window: it knows no other way"
         );
         assert_eq!(command(&p("", "", false), true), None);
+    }
+
+    #[test]
+    fn games_in_the_folder_of_their_launcher() {
+        let p = |name: &str, location: &str| Program {
+            key: name.into(),
+            name: name.into(),
+            location: location.into(),
+            ..Program::default()
+        };
+        let all = [
+            p("Steam", r"C:\Program Files (x86)\Steam"),
+            p("Portal 2", r"C:\Program Files (x86)\Steam\steamapps\common\Portal 2"),
+            p("Another", r"D:\SteamLibrary\steamapps\common\Another"),
+            p("Steam tools", r"C:\Program Files (x86)\Steam\"),
+            p("Nowhere", ""),
+            p("Bad", r"C:\Program Files (x86)"),
+        ];
+        let names = |of: &Program| -> Vec<String> {
+            living_inside(&Env::default(), of, &all).iter().map(|p| p.name.clone()).collect()
+        };
+        assert_eq!(names(&all[0]), ["Portal 2"]);
+        assert!(names(&all[1]).is_empty() && names(&all[4]).is_empty());
+        assert!(names(&all[5]).is_empty(), "a folder that is not its own says nothing");
     }
 
     #[test]

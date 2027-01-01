@@ -293,7 +293,7 @@ fn of_with(
         let is_usual = env.program_places().iter().any(|p| names::is_inside(location, &text(p)));
         let name = names::plain(names::last_part(location));
         let is_named = || names::in_publisher(&Program { location: String::new(), ..program.clone() }).contains(&name);
-        let is_publishers = publishers.contains(&name) && !is_named();
+        let is_publishers = names::is_company(program, &name) && !is_named();
         // When the uninstaller of a game has done its work, what is left are saves, settings and add-ons
         let only_saves = is_game && !has_program(Path::new(location));
         folder(Path::new(location), (is_usual || is_named()) && !is_publishers, only_saves);
@@ -677,7 +677,9 @@ pub(crate) mod tests {
         pc.folder("Users/Test/AppData/Local/Battle.net");
         let mut wow = pc.installed("World of Warcraft", "Blizzard Entertainment", &pc.folder("World of Warcraft"));
         wow.uninstall = format!("\"{agent}/Blizzard Uninstaller.exe\" --uid=wow");
-        let battle = pc.installed("Battle.net", "Blizzard Entertainment", &pc.folder("Program Files (x86)/Battle.net"));
+        let home = pc.folder("Program Files (x86)/Battle.net");
+        let mut battle = pc.installed("Battle.net", "Blizzard Entertainment", &home);
+        battle.uninstall = format!("\"{agent}/Blizzard Uninstaller.exe\" --uid=battle.net");
         let folders = |program: &Program, others: &[Program]| {
             let mut found = pc.short(&of(&pc.ctx, &pc.reg, &pc.traces(), program, others));
             found.retain(|(kind, _, _)| *kind == Kind::Folder);

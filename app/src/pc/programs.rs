@@ -84,6 +84,19 @@ static WINGET: Mutex<Option<Arc<Winget>>> = Mutex::new(None);
 impl Pc {
     // ---- installed programs ----
 
+    /// Names of the other programs that live in the folders of these.
+    pub fn living_inside(&self, wanted: &[Program], all: &[Program]) -> Vec<String> {
+        let none = sweep_core::Env::default();
+        let env = if let Self::This(ctx) = self { &ctx.env } else { &none };
+        let mut out: Vec<String> = Vec::new();
+        for p in wanted.iter().flat_map(|w| uninstall::living_inside(env, w, all)) {
+            if !wanted.contains(p) && !out.contains(&p.name) {
+                out.push(p.name.clone());
+            }
+        }
+        out
+    }
+
     pub fn is_running(&self, program: &Program) -> bool {
         match self {
             Self::This(ctx) => !uninstall::running(&ctx.env, program).is_empty(),
@@ -578,8 +591,8 @@ pub fn demo_programs() -> Vec<Program> {
         // A game that only Steam can remove
         Program {
             key: r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 620".into(),
-            location: r"C:\Program Files (x86)\Steam\steamapps\common\Portal 2".into(),
-            uninstall: r#""C:\Program Files (x86)\Steam\steam.exe" steam://uninstall/620"#.into(),
+            location: r"C:\Program Files\Steam\steamapps\common\Portal 2".into(),
+            uninstall: r#""C:\Program Files\Steam\steam.exe" steam://uninstall/620"#.into(),
             ..p("Portal 2", "Valve", "", "2026-11-21", 12400)
         },
     ];

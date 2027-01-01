@@ -77,7 +77,7 @@ pub fn full(program: &Program) -> BTreeSet<String> {
     let name = Some(plain(&name)).filter(|n| !n.is_empty()).unwrap_or_else(|| plain(&program.name));
     let folder = plain(last_part(&program.location));
     // Epic Games Launcher says that it lives in `Epic Games`, and so do all the games
-    let is_own = !PLAIN_WORDS.contains(&folder.as_str()) && !publishers(program).contains(&folder);
+    let is_own = !PLAIN_WORDS.contains(&folder.as_str()) && !is_company(program, &folder);
     let mut out = BTreeSet::from([name]);
     out.extend(is_own.then_some(folder));
     out.retain(|n| tells(n));
@@ -106,15 +106,26 @@ pub fn of(program: &Program) -> BTreeSet<String> {
     out
 }
 
-/// The publisher's folder: its full name, the same without "LLC", and the first word.
-pub fn publishers(program: &Program) -> BTreeSet<String> {
+/// The publisher as it stands in the entry, and the same without "LLC" and the like.
+fn company(program: &Program) -> [String; 2] {
     let full = plain(&program.publisher);
     let mut short = full.as_str();
     while let Some(rest) = COMPANY.iter().find_map(|c| short.strip_suffix(c)?.strip_suffix(' ')) {
         short = rest;
     }
-    let first = full.split(' ').next().unwrap_or_default();
-    [&full, short, first].into_iter().filter(|p| p.chars().count() >= 3).map(str::to_string).collect()
+    [full.clone(), short.to_string()]
+}
+
+/// A folder called like this is the company's, with everything the company has made.
+pub fn is_company(program: &Program, folder: &str) -> bool {
+    company(program).iter().any(|c| c == folder)
+}
+
+/// The publisher's folder: its name, or only the first word of it.
+pub fn publishers(program: &Program) -> BTreeSet<String> {
+    let [full, short] = company(program);
+    let first = full.split(' ').next().unwrap_or_default().to_string();
+    [full, short, first].into_iter().filter(|p| p.chars().count() >= 3).collect()
 }
 
 /// Case does not matter, and some programs write their paths with the slashes of other systems.
@@ -218,6 +229,8 @@ mod tests {
         let epic = program("Epic Games Launcher", "Epic Games, Inc.", r"C:\Program Files (x86)\Epic Games");
         assert!(!of(&epic).contains("epic games"), "that is where the games are");
         assert!(!of(&epic).contains("launcher") && in_publisher(&epic).contains("launcher"));
+        let opera = program("Opera Stable 115.0.5322.77", "Opera Software", r"C:\Users\a\AppData\Local\Programs\Opera");
+        assert!(of(&opera).contains("opera"), "the first word of the company is the name of its program");
         let rockstar =
             program("Rockstar Games Launcher", "Rockstar Games", r"C:\Program Files\Rockstar Games\Launcher");
         assert!(!of(&rockstar).contains("launcher") && in_publisher(&rockstar).contains("launcher"));

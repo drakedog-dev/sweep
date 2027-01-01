@@ -10,6 +10,7 @@ Games are left alone: Sweep looks for no junk in their folders, and their saves 
 - The cache of shaders that NVIDIA keeps in the Temp folder is not junk. Without it games stutter until it is made again
 - After a game is removed, its saves, mods and settings are shown and not ticked, in its folder, in AppData and in the registry
 - A game that only Steam, Ubisoft Connect or another launcher can remove: Sweep waits until it is really gone. It used to say that the game is still here while Steam was asking. A launcher that was closed is started with your rights, not as administrator
+- Before a launcher is removed, Sweep names the games in its folder: the uninstaller of Steam takes them along
 - The search over all pages (Ctrl+K) understands words of both languages, and letters typed with the wrong keyboard layout
 
 ### Fixed

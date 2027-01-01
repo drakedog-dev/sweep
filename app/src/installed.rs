@@ -37,7 +37,10 @@ const SORTS: [Sort; 4] = [Sort::Name, Sort::Publisher, Sort::Date, Sort::Size];
 /// How far the removal is.
 enum Step {
     Asking {
+        /// What is running now and has to be closed.
         open: Vec<String>,
+        /// Programs that live in the folder of one that goes: games of a launcher.
+        inside: Vec<String>,
     },
     /// `at` is empty until the first uninstaller starts: Windows may be making its restore point.
     Removing {
@@ -296,7 +299,7 @@ impl App {
         std::thread::spawn(move || {
             let found: Vec<String> = wanted.iter().filter(|p| pc.is_running(p)).map(|p| p.name.clone()).collect();
             later(move |a| {
-                if let Some(Flow { step: Step::Asking { open }, .. }) = &mut a.installed.flow {
+                if let Some(Flow { step: Step::Asking { open, .. }, .. }) = &mut a.installed.flow {
                     *open = found;
                     a.show();
                 }
@@ -304,12 +307,13 @@ impl App {
         });
         self.lists.note = None;
         self.chosen = 0;
+        let inside = self.pc.living_inside(&programs, self.installed.list.as_deref().unwrap_or_default());
         self.installed.flow = Some(Flow {
             programs,
             gone: HashSet::new(),
             stayed: HashSet::new(),
             by_force: false,
-            step: Step::Asking { open: Vec::new() },
+            step: Step::Asking { open: Vec::new(), inside },
         });
     }
 
@@ -428,7 +432,10 @@ impl App {
         let watch = Arc::new(Control::default());
         watch.set_stuck(step == 1 && programs.len() == 1 && !games::removed_by_launcher(&programs[0]));
         let step = match step {
-            0 => Step::Asking { open: vec!["Discord".into()] },
+            0 => {
+                let all = self.installed.list.as_deref().unwrap_or_default();
+                Step::Asking { open: vec!["Discord".into()], inside: self.pc.living_inside(&programs, all) }
+            }
             1 => Step::Removing { at: Some(usize::from(programs.len() > 1)), job: Arc::new(Job::silent()), watch },
             2 => Step::Removing { at: None, job: Arc::new(Job::silent()), watch },
             3 => {
@@ -694,7 +701,7 @@ fn flow_page(app: &App, flow: &Flow) -> View {
         .collect();
     let list_tool = || tool("uninstall-list", icons::CHEVRON_LEFT, w.t("К списку программ", "To the list"), true);
     match &flow.step {
-        Step::Asking { open } => {
+        Step::Asking { open, inside } => {
             v.tools = vec![list_tool()];
             v.number = w.size(bytes);
             v.say = match (w.0, flow.programs.as_slice()) {
@@ -743,6 +750,23 @@ fn flow_page(app: &App, flow: &Flow) -> View {
                     Lang::En => format!("Open now: {}. Sweep closes it, save your work.", w.list(open)),
                 }
             };
+            if !inside.is_empty() {
+                let more = inside.len().saturating_sub(4);
+                let mut names = inside[..inside.len() - more].to_vec();
+                if more > 0 {
+                    names.push(format!("{} {more}", w.t("ещё", "more:")));
+                }
+                let names = w.list(&names);
+                let note = match w.0 {
+                    Lang::Ru => {
+                        format!("В папке удаляемой программы есть ещё: {names}. Деинсталлятор может удалить и это.")
+                    }
+                    Lang::En => format!(
+                        "The folder of a program that goes also holds: {names}. Its uninstaller may take that along."
+                    ),
+                };
+                pane.note = note + "\n\n" + &pane.note;
+            }
             pane.acts = vec![act("force", w.t("Удалить принудительно", "Remove by force"), false)];
             v.remark = w.t("Перед началом Windows сделает точку восстановления", "Windows makes a restore point first");
         }

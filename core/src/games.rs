@@ -88,6 +88,10 @@ fn plain(path: &str) -> String {
 /// Is this a game, as far as its entry tells? Then what it has outside its folder may be saves and settings.
 pub fn is_game(program: &Program) -> bool {
     let (key, command) = (program.key.to_lowercase(), plain(&program.uninstall));
+    // Blizzard removes its launcher the same way as its games
+    if names::plain(&program.name) == "battle net" {
+        return false;
+    }
     let words = ["blizzard uninstaller", "--uninstall-product", "uninstall_game", r"\eainstaller\", "goggame"];
     // The launcher of Battle.net lives in `Battle.net`, a game in a folder of it. The folder is not known when it is gone
     let started = regclean::program_of(&program.uninstall);
