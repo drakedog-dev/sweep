@@ -1,5 +1,5 @@
-window: success
-run: https://github.com/drakedog-dev/sweep/actions/runs/53156780637
+window: failure
+run: https://github.com/drakedog-dev/sweep/actions/runs/53156780526
 commit: f2256657828de37f929c0932d9100ef44d040f17
 
 --- build.txt (last 250 of 862 lines)
@@ -11,29 +11,29 @@ commit: f2256657828de37f929c0932d9100ef44d040f17
     Checking windows-time v0.101.0
    Compiling i-slint-backend-selector v1.19.1
     Checking windows-threading v0.101.0
-    Checking const-oid v0.10.3
-    Checking scoped-tls-hkt v0.1.5
     Checking imgref v1.12.3
-   Compiling slint-build v1.19.1
+    Checking scoped-tls-hkt v0.1.5
+    Checking const-oid v0.10.3
     Checking digest v0.11.3
     Checking windows-future v0.101.0
     Checking windows-reference v0.101.0
    Compiling winresource v0.1.34
+   Compiling slint-build v1.19.1
     Checking windows-numerics v0.101.0
     Checking windows-collections v0.101.0
     Checking hashlink v0.12.3
-    Checking fallible-streaming-iterator v0.1.9
     Checking fallible-iterator v0.3.0
+    Checking fallible-streaming-iterator v0.1.9
    Compiling sweep-core v2.4.1 (D:\a\sweep\sweep\core)
     Checking windows v0.101.0
     Checking sha2 v0.11.3
     Checking windows-sys v0.101.0
     Checking regex-lite v0.1.9
-   Compiling slint-macros v1.19.1
-   Compiling sweep-app v2.4.1 (D:\a\sweep\sweep\app)
     Checking rusqlite v0.44.0
+   Compiling sweep-app v2.4.1 (D:\a\sweep\sweep\app)
+   Compiling slint-macros v1.19.1
     Checking slint v1.19.1
-    Finished `release` profile [optimized] target(s) in 3m 03s
+    Finished `release` profile [optimized] target(s) in 3m 10s
    Compiling stable_deref_trait v1.2.1
    Compiling zerofrom v0.1.8
    Compiling smallvec v1.16.7
@@ -44,23 +44,23 @@ commit: f2256657828de37f929c0932d9100ef44d040f17
    Compiling foldhash v0.2.0
    Compiling zerovec v0.11.9
    Compiling bitflags v2.13.2
-   Compiling critical-section v1.2.0
    Compiling litemap v0.8.3
+   Compiling critical-section v1.2.0
    Compiling portable-atomic v1.15.0
    Compiling zerotrie v0.2.5
    Compiling font-types v0.12.7
    Compiling once_cell v1.21.4
    Compiling utf_types v1.0.0
-   Compiling cfg-if v1.0.5
    Compiling tinystr v0.8.5
    Compiling potential_utf v0.1.6
-   Compiling utf8_iter v1.1.0
    Compiling icu_locale_core v2.4.0
+   Compiling cfg-if v1.0.5
+   Compiling utf8_iter v1.1.0
    Compiling libm v0.2.16
-   Compiling windows-result v0.4.1
    Compiling windows-strings v0.5.1
-   Compiling arrayvec v0.7.9
+   Compiling windows-result v0.4.1
    Compiling simd-adler32 v0.3.10
+   Compiling arrayvec v0.7.9
    Compiling windows-core v0.62.2
    Compiling icu_collections v2.4.0
    Compiling icu_provider v2.4.0
@@ -77,10 +77,10 @@ commit: f2256657828de37f929c0932d9100ef44d040f17
    Compiling flate2 v1.1.11
    Compiling icu_normalizer_data v2.4.0
    Compiling icu_properties v2.4.0
-   Compiling windows-collections v0.3.2
    Compiling windows-numerics v0.3.1
-   Compiling memchr v2.8.4
+   Compiling windows-collections v0.3.2
    Compiling windows-link v0.101.0
+   Compiling memchr v2.8.4
    Compiling windows v0.62.2
    Compiling icu_locale_fallback_data v2.4.0
    Compiling icu_normalizer v2.4.0
@@ -90,142 +90,142 @@ commit: f2256657828de37f929c0932d9100ef44d040f17
    Compiling slotmap v1.1.1
    Compiling euclid v0.22.14
    Compiling miniz_oxide v0.8.9
-   Compiling fdeflate v0.3.7
    Compiling polycool v0.4.0
-   Compiling weezl v0.1.12
+   Compiling fdeflate v0.3.7
    Compiling quick-error v2.0.1
-   Compiling zune-core v0.5.6
    Compiling arrayref v0.3.9
+   Compiling weezl v0.1.12
+   Compiling zune-core v0.5.6
    Compiling zune-jpeg v0.5.19
    Compiling tiny-skia-path v0.12.0
-   Compiling harfrust v0.12.0
    Compiling skrifa v0.44.0
-   Compiling kurbo v0.13.2
+   Compiling harfrust v0.12.0
    Compiling png v0.18.1
+   Compiling kurbo v0.13.2
    Compiling parlance v0.1.2
-   Compiling siphasher v1.0.6
-   Compiling color_quant v1.1.0
-   Compiling byteorder-lite v0.1.0
-   Compiling uuid v1.30.0
-   Compiling linebender_resource_handle v0.1.1
-   Compiling tinyvec v1.13.3
    Compiling memmap2 v0.9.12
-   Compiling fontdb v0.24.0
-   Compiling accesskit v0.25.2
-   Compiling image-webp v0.2.5
-   Compiling fontique v0.12.0
+   Compiling byteorder-lite v0.1.0
+   Compiling siphasher v1.0.6
+   Compiling uuid v1.30.0
+   Compiling tinyvec v1.13.3
+   Compiling color_quant v1.1.0
+   Compiling linebender_resource_handle v0.1.1
    Compiling gif v0.14.2
+   Compiling fontdb v0.24.0
+   Compiling fontique v0.12.0
+   Compiling accesskit v0.25.2
    Compiling svgtypes v0.16.2
+   Compiling image-webp v0.2.5
    Compiling zerocopy v0.8.66
    Compiling memoffset v0.9.1
    Compiling icu_segmenter_data v2.4.0
    Compiling lyon_geom v1.0.20
    Compiling roxmltree v0.21.3
-   Compiling windows-strings v0.101.0
    Compiling windows-result v0.101.0
+   Compiling windows-strings v0.101.0
    Compiling simplecss v0.2.2
-   Compiling xmlwriter v0.1.0
-   Compiling unicode-script v0.5.9
    Compiling pico-args v0.5.0
-   Compiling base64 v0.23.1
-   Compiling data-url v0.3.2
-   Compiling unicode-vo v0.1.0
    Compiling unicode-bidi v0.3.18
+   Compiling data-url v0.3.2
+   Compiling unicode-script v0.5.9
+   Compiling xmlwriter v0.1.0
    Compiling imagesize v0.15.0
-   Compiling windows-core v0.101.0
+   Compiling base64 v0.23.1
+   Compiling unicode-vo v0.1.0
    Compiling half v2.7.1
+   Compiling windows-core v0.101.0
    Compiling usvg v0.49.0
    Compiling icu_decimal_data v2.4.0
    Compiling lyon_path v1.0.19
    Compiling icu_segmenter v2.4.0
    Compiling field-offset v0.3.7
-   Compiling windows_x86_64_msvc v0.52.6
    Compiling thiserror v2.0.24
+   Compiling windows_x86_64_msvc v0.52.6
    Compiling tiny-skia v0.12.0
    Compiling parley_data v0.12.0
    Compiling read-fonts v0.47.0
    Compiling fixed_decimal v0.7.3
    Compiling rgb v0.8.53
-   Compiling unicode-segmentation v1.14.0
-   Compiling allocator-api2 v0.2.22
-   Compiling pxfm v0.2.4
-   Compiling parley_emoji v0.12.0
-   Compiling fax v0.2.7
-   Compiling equivalent v1.0.3
-   Compiling tracing-core v0.1.37
    Compiling pin-project-lite v0.2.19
+   Compiling tracing-core v0.1.37
+   Compiling fax v0.2.7
+   Compiling allocator-api2 v0.2.22
    Compiling unicase v2.10.0
-   Compiling pulldown-cmark v0.13.6
-   Compiling tracing v0.1.45
-   Compiling hashbrown v0.16.1
-   Compiling tiff v0.11.3
+   Compiling equivalent v1.0.3
+   Compiling parley_emoji v0.12.0
+   Compiling unicode-segmentation v1.14.0
+   Compiling pxfm v0.2.4
    Compiling parley_engine v0.12.0
    Compiling moxcms v0.8.2
+   Compiling hashbrown v0.16.1
+   Compiling pulldown-cmark v0.13.6
+   Compiling tiff v0.11.3
+   Compiling tracing v0.1.45
+   Compiling skrifa v0.50.0
    Compiling const-field-offset v0.2.1
    Compiling resvg v0.49.0
    Compiling icu_decimal v2.4.0
    Compiling windows-targets v0.52.6
    Compiling idna_adapter v1.2.2
    Compiling chrono v0.4.46
-   Compiling skrifa v0.50.0
    Compiling derive_more v2.1.1
    Compiling windows-sys v0.61.2
-   Compiling htmlparser v0.2.1
-   Compiling percent-encoding v2.3.2
-   Compiling zeno v0.3.3
-   Compiling dpi v0.1.2
    Compiling typenum v1.20.1
-   Compiling yazi v0.2.2
    Compiling raw-window-handle v0.6.2
-   Compiling hybrid-array v0.4.16
+   Compiling percent-encoding v2.3.2
+   Compiling htmlparser v0.2.1
+   Compiling dpi v0.1.2
+   Compiling zeno v0.3.3
+   Compiling yazi v0.2.2
    Compiling swash v0.2.11
-   Compiling form_urlencoded v1.2.3
    Compiling i-slint-common v1.19.1
-   Compiling pin-project v1.2.0
+   Compiling form_urlencoded v1.2.3
+   Compiling hybrid-array v0.4.16
    Compiling vtable v0.5.1
-   Compiling image v0.25.10
+   Compiling pin-project v1.2.0
    Compiling idna v1.1.0
    Compiling windows-sys v0.52.0
    Compiling crossbeam-utils v0.8.23
-   Compiling parley v0.12.0
+   Compiling image v0.25.10
    Compiling clru v0.6.3
-   Compiling lyon_extra v1.1.0
+   Compiling parley v0.12.0
    Compiling lyon_algorithms v1.0.22
+   Compiling lyon_extra v1.1.0
    Compiling accesskit_consumer v0.39.3
    Compiling taffy v0.15.1
    Compiling strum v0.28.0
-   Compiling smol_str v0.2.2
-   Compiling scopeguard v1.2.0
-   Compiling static_assertions v1.1.0
-   Compiling unicode-linebreak v0.1.5
-   Compiling pin-weak v1.1.0
-   Compiling cursor-icon v1.2.0
-   Compiling sys-locale v0.3.2
    Compiling error-code v3.4.1
    Compiling slab v0.4.12
-   Compiling clipboard-win v5.5.1
+   Compiling smol_str v0.2.2
+   Compiling cursor-icon v1.2.0
+   Compiling scopeguard v1.2.0
+   Compiling pin-weak v1.1.0
+   Compiling sys-locale v0.3.2
+   Compiling unicode-linebreak v0.1.5
+   Compiling static_assertions v1.1.0
+   Compiling accesskit_windows v0.35.3
    Compiling i-slint-core v1.19.1
    Compiling winit v0.30.13
-   Compiling accesskit_windows v0.35.3
+   Compiling clipboard-win v5.5.1
    Compiling crossbeam-channel v0.5.17
    Compiling url v2.5.9
    Compiling keyboard-types v0.8.3
    Compiling either v1.19.0
-   Compiling muda v0.21.2
    Compiling itertools v0.15.0
+   Compiling muda v0.21.2
    Compiling webbrowser v1.2.9
+   Compiling arboard v3.7.0
    Compiling accesskit_winit v0.34.3
    Compiling serde_core v1.0.230
    Compiling i-slint-renderer-software v1.19.1
-   Compiling arboard v3.7.0
    Compiling crypto-common v0.2.2
    Compiling block-buffer v0.12.3
    Compiling softbuffer v0.4.8
    Compiling windows-time v0.101.0
    Compiling windows-threading v0.101.0
+   Compiling const-oid v0.10.3
    Compiling imgref v1.12.3
    Compiling scoped-tls-hkt v0.1.5
-   Compiling const-oid v0.10.3
    Compiling i-slint-backend-winit v1.19.1
    Compiling digest v0.11.3
    Compiling zmij v1.0.23
@@ -233,15 +233,15 @@ commit: f2256657828de37f929c0932d9100ef44d040f17
    Compiling windows-reference v0.101.0
    Compiling libsqlite3-sys v0.41.0
    Compiling cpufeatures v0.3.2
-   Compiling windows-numerics v0.101.0
    Compiling windows-collections v0.101.0
+   Compiling windows-numerics v0.101.0
    Compiling hashlink v0.12.3
-   Compiling fallible-iterator v0.3.0
-   Compiling fallible-streaming-iterator v0.1.9
    Compiling itoa v1.0.19
+   Compiling fallible-streaming-iterator v0.1.9
    Compiling sweep-core v2.4.1 (D:\a\sweep\sweep\core)
-   Compiling serde_json v1.0.157
+   Compiling fallible-iterator v0.3.0
    Compiling rusqlite v0.44.0
+   Compiling serde_json v1.0.157
    Compiling windows v0.101.0
    Compiling sweep-app v2.4.1 (D:\a\sweep\sweep\app)
    Compiling sha2 v0.11.3
@@ -250,32 +250,32 @@ commit: f2256657828de37f929c0932d9100ef44d040f17
    Compiling windows-sys v0.101.0
    Compiling regex-lite v0.1.9
    Compiling slint v1.19.1
-    Finished `release` profile [optimized] target(s) in 7m 00s
+    Finished `release` profile [optimized] target(s) in 7m 15s
 sweep.exe: 19.73 MB
 Sweep-Setup-2.4.1.exe: 8.39 MB
 
---- look.txt (last 109 of 109 lines)
+--- look.txt (last 108 of 108 lines)
 drawn pictures: exit code 0
-prepare a 4K wallpaper 110.9 ms
+prepare a 4K wallpaper 70.0 ms
 ms                        lens   glass   paint    page   hover     row    tick  eraser
-1220 x 800 at 100 %        7.0     3.6     3.0     3.4     1.1     1.7     1.9     5.6
-1830 x 1200 at 150 %       6.9     5.3     4.5     4.4     1.1     1.5     2.5     9.7
-1920 x 1040 at 100 %       6.3     7.0     4.2     3.8     0.4     0.7     0.8     9.4
-2560 x 1400 at 100 %      10.4    12.3     6.2     5.4     0.4     0.6     0.7    12.9
-2560 x 1400 at 150 %       5.3     8.3     7.0     5.8     0.4     0.7     0.8    15.3
-3840 x 2100 at 200 %       6.3    15.0    12.3    11.1     0.5     0.8     1.0    16.2
+1220 x 800 at 100 %        6.2     4.8     1.6     3.4     1.0     1.7     1.9     5.8
+1830 x 1200 at 150 %       6.1     5.2     4.7     4.7     1.1     1.5     2.6     8.7
+1920 x 1040 at 100 %       5.4     7.2     3.5     3.9     0.4     0.6     0.8     8.4
+2560 x 1400 at 100 %       9.0    12.0     5.6     5.3     0.4     0.5     0.7    11.7
+2560 x 1400 at 150 %       4.5     8.4     7.1     6.0     0.4     0.7     0.8    14.8
+3840 x 2100 at 200 %       5.6    15.5    11.0    10.8     0.6     0.8     1.0    14.7
       made small: CASCADIA_HOSTING_WINDOW_CLASS
 screen (1920, 1080)
       wallpaper set
       do not disturb: Off
       a notification was seen, try 2
-ok    the window opens --demo  (0.11 s)
+ok    the window opens --demo  (0.09 s)
 ok    a press on the notification opens the new version
 window (1220, 800) dpi 96
-      memory 60 MB, processor time 1.8125 s
+      memory 59 MB, processor time 1.65625 s
 ok    the glass follows the window
       60 steps of moving took 0.72 s
-      memory 60 MB, processor time 2.984375 s
+      memory 59 MB, processor time 2.703125 s
       wallpaper set
 ok    the glass takes the new wallpaper
 ok    two presses open a folder
@@ -287,12 +287,12 @@ ok    the cross closes it
 ok    the window opens   (0.11 s)
 ok    the terms are accepted
 ok    junk can be cleaned  (after 0 s)
-      memory 61 MB, processor time 2.0625 s
+      memory 61 MB, processor time 2 s
 ok    drive C is looked through
-ok    out of its file table  (['2027-01-01 15:25:32  space on C: 122 GB in 1188848 files, 5.8 s, file table'])
+ok    out of its file table  (['2027-01-01 15:25:45  space on C: 122 GB in 1188844 files, 5.3 s, file table'])
 ok    two presses open a folder
 ok    Escape leads out of it
-      memory 78 MB, processor time 3.75 s
+      memory 78 MB, processor time 3.90625 s
 ok    a file is on the list of what is never touched  (['C:\\Users\\runneradmin\\AppData\\Local\\Temp\\VSTelem'])
 ok    and its path is the long one  (['C:\\Users\\runneradmin\\AppData\\Local\\Temp\\VSTelem'])
 ok    and off it again  ([])
@@ -301,7 +301,7 @@ ok    and off it  ([])
 ok    the overview offers to clean
 ok    nothing of the user is gone  ([])
       junk that is still there: ['C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\SweepLook installer\\data.cab']
-ok    one file goes back, the rest stays  ([{'t': '2027-01-01T15:26:29', 'kind': 'restored', 'n': 1, 'what': '20270101_152619'}])
+ok    one file goes back, the rest stays  ([{'t': '2027-01-01T15:26:41', 'kind': 'restored', 'n': 1, 'what': '20270101_152632'}])
 ok    and is never touched again  (['C:\\Users\\runneradmin\\AppData\\Local\\Temp\\VSTelem'])
 ok    drive C is left out  (False)
 ok    and is looked at again  (True)
@@ -317,47 +317,46 @@ ok    SumatraPDF and Notepad++ are installed  ([True, True])
 ok    Windows draws no bright line over the window  ((13, 18, 40))
 ok    SumatraPDF is removed
 ok    Notepad++ is removed
-ok    Windows does not list them any more  (['2027-01-01 15:30:00  uninstall Notepad++ (64-bit x64): "C:\\Program Files\\Notepad++\\uninstall.exe" /S: Ended { code: Some(0), still_listed: false, by_force: false }', '2027-01-01 15:30:00  uninstall SumatraPDF: "C:\\Users\\runneradmin\\AppData\\Local\\SumatraPDF\\SumatraPDF.exe" -uninstall -silent: Ended { code: Some(0), still_listed: false, by_force: false }'])
-      memory 56 MB, processor time 9.578125 s
-2027-01-01 15:25:32  space on C: 122 GB in 1188848 files, 5.8 s, file table
-2027-01-01 15:26:21  found 20270101_152619: 46 files, 640957401 bytes to quarantine, 1 left in use, 0 without room, 0 bytes from the Recycle Bin, errors: []
-2027-01-01 15:26:29  restore 20270101_152619: 1 put back, 0 kept
-2027-01-01 15:26:35  restore C:\Windows\SoftwareDistribution\Download\SharedFileCache: the folder exists again, kept in quarantine
-2027-01-01 15:26:35  restore 20270101_152619: 44 put back, 1 kept
-2027-01-01 15:27:21  restore point: This functionality is not supported on this operating system.
-2027-01-01 15:27:21  registry 20270101_152721: 1 of 1 entries
-2027-01-01 15:27:34  guard: on
-2027-01-01 15:27:38  guard: Found { drift: Drift { privacy: [], apps: [], build: "26100.34034" }, build_changed: false }, fixed: false
-2027-01-01 15:27:39  guard: off
-2027-01-01 15:27:43  winget [1, 11, 510] at C:\Users\runneradmin\AppData\Local\Microsoft\WindowsApps\winget.exe
-2027-01-01 15:27:47  updates: Exit(0), 21 rows, 3 s
-2027-01-01 15:27:51  updates: ShiningLight.OpenSSL.Dev from slproweb.com is left alone: Edition
-2027-01-01 15:27:51  updates: StrawberryPerl.StrawberryPerl from github.com/StrawberryPerl is left alone: Address
-2027-01-01 15:27:51  updates: MongoDB.Server from fastdl.mongodb.org is left alone: Name
-2027-01-01 15:27:51  updates: Microsoft.VisualStudio.Enterprise from download.microsoft.com is left alone: Itself
-2027-01-01 15:27:51  updates: Microsoft.EdgeWebView2Runtime from msedge.sf.dl.delivery.mp.microsoft.com is left alone: Itself
-2027-01-01 15:27:51  updates: Microsoft.Edge from download.microsoft.com is left alone: Itself
-2027-01-01 15:27:51  updates: sbt.sbt from github.com/sbt is left alone: Address
-2027-01-01 15:27:51  updates: Microsoft.AppInstaller from github.com/microsoft is left alone: Store
-2027-01-01 15:27:51  updates: Microsoft.WindowsTerminal from github.com/microsoft is left alone: Store
-2027-01-01 15:29:10  winget: SumatraPDF.SumatraPDF 3.6.1 from https://www.sumatrapdfreader.org/dl/rel/3.6.1/SumatraPDF-3.6.1-64-install.exe: Listed
-2027-01-01 15:29:15  winget install SumatraPDF.SumatraPDF: Exit(0) in 6 s, drawn: true   for, nor does it grant any licenses to, third-party packages. | Downloading https://www.sumatrapdfreader.org/dl/rel/3.6.1/SumatraPDF-3.6.1-64-install.exe | ██████████████████████████████  10.5 MB / 10.5 MB | Successfully verified installer hash | Starting package install... | Successfully installed
-2027-01-01 15:29:16  winget: Notepad++.Notepad++ 8.9.9.1 from https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/npp.8.9.9.1.Installer.x64.exe: Listed
-2027-01-01 15:29:31  winget install Notepad++.Notepad++: Exit(0) in 15 s, drawn: true  es to, third-party packages. | Downloading https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/npp.8.9.9.1.Installer.x64.exe | ██████████████████████████████  6.72 MB / 6.72 MB | Successfully verified installer hash | Starting package install... | Successfully installed
-2027-01-01 15:29:59  restore point: This functionality is not supported on this operating system.
-2027-01-01 15:30:00  uninstall Notepad++ (64-bit x64): "C:\Program Files\Notepad++\uninstall.exe" /S: Ended { code: Some(0), still_listed: false, by_force: false }
-2027-01-01 15:30:00  uninstall SumatraPDF: "C:\Users\runneradmin\AppData\Local\SumatraPDF\SumatraPDF.exe" -uninstall -silent: Ended { code: Some(0), still_listed: false, by_force: false }
+ok    Windows does not list them any more  (['2027-01-01 15:30:09  uninstall Notepad++ (64-bit x64): "C:\\Program Files\\Notepad++\\uninstall.exe" /S: Ended { code: Some(0), still_listed: false, by_force: false }', '2027-01-01 15:30:10  uninstall SumatraPDF: "C:\\Users\\runneradmin\\AppData\\Local\\SumatraPDF\\SumatraPDF.exe" -uninstall -silent: Ended { code: Some(0), still_listed: false, by_force: false }'])
+      memory 53 MB, processor time 9.0625 s
+2027-01-01 15:25:45  space on C: 122 GB in 1188844 files, 5.3 s, file table
+2027-01-01 15:26:32  found 20270101_152632: 46 files, 640934396 bytes to quarantine, 1 left in use, 0 without room, 0 bytes from the Recycle Bin, errors: []
+2027-01-01 15:26:41  restore 20270101_152632: 1 put back, 0 kept
+2027-01-01 15:26:47  restore 20270101_152632: 45 put back, 0 kept
+2027-01-01 15:27:33  restore point: This functionality is not supported on this operating system.
+2027-01-01 15:27:33  registry 20270101_152733: 1 of 1 entries
+2027-01-01 15:27:46  guard: on
+2027-01-01 15:27:50  guard: Found { drift: Drift { privacy: [], apps: [], build: "26100.34034" }, build_changed: false }, fixed: false
+2027-01-01 15:27:50  guard: off
+2027-01-01 15:27:55  winget [1, 11, 510] at C:\Users\runneradmin\AppData\Local\Microsoft\WindowsApps\winget.exe
+2027-01-01 15:27:58  updates: Exit(0), 21 rows, 3 s
+2027-01-01 15:28:04  updates: ShiningLight.OpenSSL.Dev from slproweb.com is left alone: Edition
+2027-01-01 15:28:04  updates: StrawberryPerl.StrawberryPerl from github.com/StrawberryPerl is left alone: Address
+2027-01-01 15:28:04  updates: MongoDB.Server from fastdl.mongodb.org is left alone: Name
+2027-01-01 15:28:04  updates: Microsoft.VisualStudio.Enterprise from download.microsoft.com is left alone: Itself
+2027-01-01 15:28:04  updates: Microsoft.EdgeWebView2Runtime from msedge.sf.dl.delivery.mp.microsoft.com is left alone: Itself
+2027-01-01 15:28:04  updates: Microsoft.Edge from download.microsoft.com is left alone: Itself
+2027-01-01 15:28:04  updates: sbt.sbt from github.com/sbt is left alone: Address
+2027-01-01 15:28:04  updates: Microsoft.AppInstaller from github.com/microsoft is left alone: Store
+2027-01-01 15:28:04  updates: Microsoft.WindowsTerminal from github.com/microsoft is left alone: Store
+2027-01-01 15:29:20  winget: SumatraPDF.SumatraPDF 3.6.1 from https://www.sumatrapdfreader.org/dl/rel/3.6.1/SumatraPDF-3.6.1-64-install.exe: Listed
+2027-01-01 15:29:26  winget install SumatraPDF.SumatraPDF: Exit(0) in 6 s, drawn: true   for, nor does it grant any licenses to, third-party packages. | Downloading https://www.sumatrapdfreader.org/dl/rel/3.6.1/SumatraPDF-3.6.1-64-install.exe | ██████████████████████████████  10.5 MB / 10.5 MB | Successfully verified installer hash | Starting package install... | Successfully installed
+2027-01-01 15:29:27  winget: Notepad++.Notepad++ 8.9.9.1 from https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/npp.8.9.9.1.Installer.x64.exe: Listed
+2027-01-01 15:29:41  winget install Notepad++.Notepad++: Exit(0) in 14 s, drawn: true  es to, third-party packages. | Downloading https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/npp.8.9.9.1.Installer.x64.exe | ██████████████████████████████  6.72 MB / 6.72 MB | Successfully verified installer hash | Starting package install... | Successfully installed
+2027-01-01 15:30:08  restore point: This functionality is not supported on this operating system.
+2027-01-01 15:30:09  uninstall Notepad++ (64-bit x64): "C:\Program Files\Notepad++\uninstall.exe" /S: Ended { code: Some(0), still_listed: false, by_force: false }
+2027-01-01 15:30:10  uninstall SumatraPDF: "C:\Users\runneradmin\AppData\Local\SumatraPDF\SumatraPDF.exe" -uninstall -silent: Ended { code: Some(0), still_listed: false, by_force: false }
 
 ok    it cleaned and wrote it down
 ok    a switch went off and on again  ([('uninstall', None), ('uninstall', None), ('uninstall', None), ('install', None), ('regrestored', None), ('registry', None), ('restored', None), ('restored', None), ('found', None), ('privacy', False), ('privacy', True)])
 ok    the files went back
 ok    and in the end nothing of the user is gone either
-      left in quarantine: ['20270101_152619']
+      left in quarantine: nothing
 ok    it is still alive
 ok    the icon has a window of its own
 ok    the window waits next to the clock  (tray)
-      memory 51 MB, processor time 9.59375 s
-      memory 47 MB, processor time 9.59375 s
+      memory 50 MB, processor time 9.09375 s
+      memory 46 MB, processor time 9.09375 s
       the menu is there after 0.2 s
 ok    its menu opens the window  (0.0 s)
 ok    the cross asks only once
