@@ -2,7 +2,7 @@
 
 All notable changes to Sweep. The newest version is at the top; every version has its date, a line about what matters most, and what is new, better, fixed and removed. The release notes on GitHub and the ones inside Sweep are made from this file. Versions up to 1.0.31 were written in Python, their code is in the branch [`1.x`](https://github.com/drakedog-dev/sweep/tree/1.x).
 
-## 2.4.1 - 2027-01-02
+## 2.4.1 - 2027-01-01
 Programs are updated only from addresses that are proven to be their makers'. Fewer updates, and every one the right one.
 
 ### Better
