@@ -254,6 +254,9 @@ def yours() -> tuple[list[Path], list[Path]]:
         home / "Documents/SweepLook/measurements.log", home / "Documents/SweepLook/raw data.tmp", home / "Documents/SweepLook/Plan.docx",
         home / "Desktop/SweepLook/.git/HEAD", home / "Desktop/SweepLook/old.tmp", home / "Downloads/SweepLook/App.sln", home / "Downloads/SweepLook/x.tmp",
         temp / "SweepLook project/.vscode/settings.json", temp / "SweepLook project/main.py", temp / "SweepLook.docx",
+        Path("C:/SweepLook/World of Warcraft/.build.info"), Path("C:/SweepLook/World of Warcraft/_retail_/Cache/ADB/DBCache.tmp"),
+        Path("C:/SweepLook/World of Warcraft/_retail_/Logs/Client.log"), Path("C:/SweepLook/Игры/Quake/old.log"),
+        temp / "NVIDIA Corporation/NV_Cache/shaders.bin",
         Path("C:/SweepLook/site/package.json"), Path("C:/SweepLook/site/old.log"), Path("C:/SweepLook/site/build/old.tmp"),
     ]
     junk = [temp / "SweepLook.tmp", temp / "SweepLook installer/data.cab", Path("C:/SweepLook/old.tmp"), Path("C:/SweepLook/old.log")]

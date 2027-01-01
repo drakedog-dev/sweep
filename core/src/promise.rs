@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use crate::games::Homes;
 use crate::job::Job;
 use crate::junk::{self, CATEGORIES};
 use crate::keep::Keep;
@@ -48,6 +49,26 @@ const YOURS: &[&str] = &[
     "Menu/Foo Player/my notes.txt",
     "Desktop/Foo Player/letter.txt",
     "Projects/Foo Player/.git/HEAD",
+    // Games with their caches, add-ons and saves, and the launchers they need
+    "World of Warcraft/.build.info",
+    "World of Warcraft/World of Warcraft Launcher.exe",
+    "World of Warcraft/_retail_/Wow.exe",
+    "World of Warcraft/_retail_/Cache/ADB/enUS/DBCache.tmp",
+    "World of Warcraft/_retail_/Logs/Client.log",
+    "World of Warcraft/_retail_/WTF/Account/A/SavedVariables/addon.tmp",
+    "ProgramData/Battle.net/Agent/Blizzard Uninstaller.exe",
+    "ProgramData/Battle.net/Agent/Logs/old.log",
+    "Program Files/Epic Games/Fortnite/.egstore/x.manifest",
+    "Program Files/Epic Games/Fortnite/FortniteGame/Binaries/Win64/Fortnite.exe",
+    "Program Files (x86)/Steam/steamapps/common/Portal 3/portal3.exe",
+    "Program Files (x86)/Steam/steamapps/shadercache/620/x.tmp",
+    "SteamLibrary/steamapps/workshop/content/old.tmp",
+    "Games/Quake/id1/old.log",
+    "Users/Test/AppData/LocalLow/Team Cherry/Hollow Knight/user1.dat",
+    "Users/Test/AppData/Local/Hollow Knight/options.tmp",
+    "Users/Test/AppData/Local/Temp/NVIDIA Corporation/NV_Cache/a.bin",
+    "Users/Test/AppData/Local/D3DSCache/a/b.idx",
+    "Users/Test/AppData/Local/NVIDIA/DXCache/c.nvph",
 ];
 
 const JUNK: &[&str] = &[
@@ -56,8 +77,8 @@ const JUNK: &[&str] = &[
     "Users/Test/AppData/Local/CrashDumps/foo.dmp",
     "Users/Test/AppData/Local/Google/Chrome/User Data/Default/Cache/f_1",
     "Windows/Temp/x.tmp",
-    "Games/old.tmp",
-    "Games/old.log",
+    "Stuff/old.tmp",
+    "Stuff/old.log",
     "Users/Test/Downloads/film.mkv.crdownload",
     "Users/Test/Documents/~$Plan.docx",
 ];
@@ -96,7 +117,7 @@ fn nothing_of_the_user_goes() {
         let category = junk::Category { min_age_days: category.min_age_days.min(days), ..*category };
         junk::clean(c, &category, &session, &pc.reg, &job).unwrap();
     }
-    let found = drives::scan_folder(&root, &Keep::default(), &job);
+    let found = drives::scan_folder(&root, &Keep::default(), &Homes::none(), &job);
     for row in drives::ROWS.iter().filter(|r| r.kind != drives::Kind::Bin) {
         drives::clean(c, 'C', row, found.pile(row.kind), &session, &job).unwrap();
     }
@@ -108,6 +129,21 @@ fn nothing_of_the_user_goes() {
         let mut left = leftovers::of(c, &pc.reg, &pc.traces(), &foo, &[]);
         left.retain(leftovers::Leftover::is_exact);
         remove::remove(c, &pc.reg, &pc.host, &left, "Foo Player", &session, &job);
+    }
+    // Launchers and a game go, the games of others stay. World of Warcraft is the only one Windows knows about
+    let at = |path: &str| path.split('/').fold(root.clone(), |p, part| p.join(part)).to_string_lossy().into_owned();
+    let mut wow = pc.installed("World of Warcraft", "Blizzard Entertainment", &at("World of Warcraft"));
+    wow.uninstall = format!("\"{}\" --uid=wow", at("ProgramData/Battle.net/Agent/Blizzard Uninstaller.exe"));
+    for (name, publisher, home) in [
+        ("Battle.net", "Blizzard Entertainment", "Program Files (x86)/Battle.net"),
+        ("Epic Games Launcher", "Epic Games, Inc.", "Program Files/Epic Games"),
+        ("Steam", "Valve Corporation", "Program Files (x86)/Steam"),
+        ("Hollow Knight", "Team Cherry", "SteamLibrary/steamapps/common/Hollow Knight"),
+    ] {
+        let program = pc.installed(name, publisher, &at(home));
+        let mut left = leftovers::of(c, &pc.reg, &pc.traces(), &program, std::slice::from_ref(&wow));
+        left.retain(leftovers::Leftover::is_exact);
+        remove::remove(c, &pc.reg, &pc.host, &left, name, &session, &job);
     }
     // And somebody asks for the places themselves
     for place in

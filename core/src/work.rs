@@ -70,11 +70,15 @@ const PERSONAL_FILES: [&str; 32] = [
     "mp4", "mov", "mkv", "avi", "wmv", "webm", "flac", "m4a", "aup3", "heic", "raw", "cr2", "cr3", "nef", "arw", "dng", "sav",
     "save", "savegame", "ess", "fos", "rpgsave", "wld", "pst", "ost", "eml", "kdbx", "kdb", "ppk", "gpg", "ovpn", "epub",
 ];
+/// The same for folders, and for files of browsers. Games keep saves, add-ons and settings of the user in such folders, and
+/// a launcher may have whole games in its own.
 #[rustfmt::skip]
-const PERSONAL: [&str; 22] = [
-    "saves", "save", "savegame", "savegames", "saved games", "worlds", "screenshots", "recordings", "captures", "projects",
-    "my projects", "workspace", "workspaces", "notes", "userdata", "user data", "tdata", "bookmarks", "places.sqlite",
-    "logins.json", "key4.db", "wallet.dat",
+const PERSONAL: [&str; 39] = [
+    "saves", "save", "savegame", "savegames", "saved games", "save games", "saved", "savedata", "save data", "gamesaves",
+    "worlds", "players", "characters", "replays", "screenshots", "recordings", "captures", "wtf", "addons", "mods",
+    "resourcepacks", "shaderpacks", "steamapps", ".egstore", "projects", "my projects", "workspace", "workspaces", "notes",
+    "userdata", "user data", "tdata", "bookmarks", "places.sqlite", "logins.json", "key4.db", "wallet.dat", "profiles",
+    "my games",
 ];
 /// How deep the signs of a project are looked for: repositories lie near the top.
 const DEPTH: usize = 3;
@@ -154,7 +158,7 @@ pub fn inside(path: &Path) -> Inside {
         let this = match name.as_str() {
             _ if depth <= DEPTH && is_project(&name) => Inside::Project,
             n if depth == 1 && MANIFESTS.contains(&n) => Inside::Documents,
-            n if depth <= DEPTH && PERSONAL.contains(&n) => Inside::Perhaps,
+            n if depth <= DEPTH && (PERSONAL.contains(&n) || n.starts_with("goggame-")) => Inside::Perhaps,
             n if md.is_file() => one(n),
             _ => Inside::Nothing,
         };

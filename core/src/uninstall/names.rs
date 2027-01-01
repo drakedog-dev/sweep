@@ -24,6 +24,20 @@ const SHARED: [&str; 86] = [
     "bin", "x64", "x86", "application", "steam library", "setup", "uninstall", "drivers", "fonts", "help", "office", "server",
 ];
 
+/// Folders with names like these say nothing about the program: `Rockstar Games\Launcher`, `VALORANT\live`.
+#[rustfmt::skip]
+const PLAIN_WORDS: [&str; 24] = [
+    "launcher", "client", "live", "game", "connect", "release", "current", "engine", "content", "runtime", "service",
+    "services", "common", "shared", "core", "main", "program", "retail", "win64", "win32", "desktop app", "player", "browser",
+    "editor",
+];
+/// How companies end their names.
+#[rustfmt::skip]
+const COMPANY: [&str; 21] = [
+    "inc", "incorporated", "llc", "ltd", "limited", "gmbh", "corp", "corporation", "co", "company", "ab", "ag", "bv", "b v",
+    "oy", "as", "sa", "srl", "s r o", "sro", "ооо",
+];
+
 /// Lower case, with everything between letters and digits turned into one space.
 pub fn plain(text: &str) -> String {
     let spaced: String = text.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
@@ -39,8 +53,14 @@ pub fn last_part(path: &str) -> &str {
     path.trim_end_matches(['\\', '/']).rsplit(['\\', '/']).next().unwrap_or_default()
 }
 
-/// Names its folders and keys may carry: the product without version and bitness, the name of its own folder.
-pub fn of(program: &Program) -> BTreeSet<String> {
+/// Is this enough of a name to look for it among the folders of all programs?
+fn tells(name: &str) -> bool {
+    let two_letters = name.split(|c: char| !c.is_alphabetic()).any(|w| w.chars().count() >= 2);
+    name.chars().count() >= 3 && !is_shared(name) && two_letters
+}
+
+/// The product without version and bitness, and the name of its own folder.
+pub fn full(program: &Program) -> BTreeSet<String> {
     static RUBBISH: LazyLock<[Regex; 4]> = LazyLock::new(|| {
         [
             r"\(.*?\)",
@@ -55,29 +75,46 @@ pub fn of(program: &Program) -> BTreeSet<String> {
         name = pattern.replace_all(name.trim(), " ").into_owned();
     }
     let name = Some(plain(&name)).filter(|n| !n.is_empty()).unwrap_or_else(|| plain(&program.name));
-    let mut out = BTreeSet::from([name, plain(last_part(&program.location))]);
-    // "Google Chrome" also lives in Google\Chrome
+    let folder = plain(last_part(&program.location));
+    // Epic Games Launcher says that it lives in `Epic Games`, and so do all the games
+    let is_own = !PLAIN_WORDS.contains(&folder.as_str()) && !publishers(program).contains(&folder);
+    let mut out = BTreeSet::from([name]);
+    out.extend(is_own.then_some(folder));
+    out.retain(|n| tells(n));
+    out
+}
+
+/// What its folder may be called in the folder of its publisher: "Google Chrome" also lives in Google\Chrome.
+pub fn in_publisher(program: &Program) -> BTreeSet<String> {
+    let mut out = full(program);
     for publisher in publishers(program) {
         let short: Vec<String> = out
             .iter()
             .filter_map(|n| n.strip_prefix(&publisher)?.strip_prefix(' '))
-            .filter(|rest| rest.chars().count() > 2)
+            .filter(|rest| tells(rest))
             .map(str::to_string)
             .collect();
         out.extend(short);
     }
-    out.retain(|n| {
-        let two_letters = n.split(|c: char| !c.is_alphabetic()).any(|w| w.chars().count() >= 2);
-        n.chars().count() >= 3 && !is_shared(n) && two_letters
-    });
     out
 }
 
-/// The publisher's folder: its full name and the first word ("Google LLC": `google llc`, `google`).
+/// All names its folders and keys may carry.
+pub fn of(program: &Program) -> BTreeSet<String> {
+    let mut out = in_publisher(program);
+    out.retain(|n| !PLAIN_WORDS.contains(&n.as_str()));
+    out
+}
+
+/// The publisher's folder: its full name, the same without "LLC", and the first word.
 pub fn publishers(program: &Program) -> BTreeSet<String> {
     let full = plain(&program.publisher);
-    let first = full.split(' ').next().unwrap_or_default().to_string();
-    [full, first].into_iter().filter(|p| p.chars().count() >= 3).collect()
+    let mut short = full.as_str();
+    while let Some(rest) = COMPANY.iter().find_map(|c| short.strip_suffix(c)?.strip_suffix(' ')) {
+        short = rest;
+    }
+    let first = full.split(' ').next().unwrap_or_default();
+    [&full, short, first].into_iter().filter(|p| p.chars().count() >= 3).map(str::to_string).collect()
 }
 
 /// Case does not matter, and some programs write their paths with the slashes of other systems.
@@ -177,6 +214,13 @@ mod tests {
             assert_eq!(of(&program(name, publisher, location)).into_iter().collect::<Vec<_>>(), expected, "{name}");
         }
         assert!(publishers(&program("a", "Google LLC", "")).contains("google"));
+        assert!(publishers(&program("a", "Epic Games, Inc.", "")).contains("epic games"));
+        let epic = program("Epic Games Launcher", "Epic Games, Inc.", r"C:\Program Files (x86)\Epic Games");
+        assert!(!of(&epic).contains("epic games"), "that is where the games are");
+        assert!(!of(&epic).contains("launcher") && in_publisher(&epic).contains("launcher"));
+        let rockstar =
+            program("Rockstar Games Launcher", "Rockstar Games", r"C:\Program Files\Rockstar Games\Launcher");
+        assert!(!of(&rockstar).contains("launcher") && in_publisher(&rockstar).contains("launcher"));
     }
 
     #[test]

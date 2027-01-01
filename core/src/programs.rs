@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::registry::{Registry, Value};
 use crate::sys;
 
-const SOURCES: [&str; 3] = [
+pub(crate) const SOURCES: [&str; 3] = [
     r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
     r"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
     r"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",

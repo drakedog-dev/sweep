@@ -2,7 +2,7 @@
 //!
 //! 1. The program's own uninstaller does its work, and Sweep waits for it and for the helpers it starts ([`run`]). One
 //!    that has stopped is noticed ([`watch`]) and can be ended; the program is then closed ([`close_by_force`]) and goes
-//!    without it.
+//!    without it. A game that only its launcher can remove is waited for until it is gone.
 //! 2. What it left behind is looked for by the program's folder and name ([`leftovers::of`]).
 //! 3. What the user ticked goes away and can come back: files to quarantine, everything else is saved first ([`remove`]).
 //!
@@ -23,12 +23,12 @@ use regex_lite::Regex;
 use serde::Serialize;
 
 use self::watch::{Control, Family, Patience};
-use crate::host::Host;
+use crate::host::{self, Host};
 use crate::programs::Program;
 use crate::regclean::program_of;
 use crate::registry::Registry;
 use crate::sys::{self, Process};
-use crate::{Ctx, Env, Job};
+use crate::{Ctx, Env, Job, games};
 
 /// An uninstaller with a window waits for the user, but not for ever.
 const PATIENCE: Duration = Duration::from_secs(15 * 60);
@@ -144,6 +144,9 @@ pub fn run(
     news: &dyn Fn(),
 ) -> io::Result<Ended> {
     let command = command(program, quiet).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no uninstaller"))?;
+    if games::removed_by_launcher(program) {
+        return ask_launcher(ctx, reg, program, &command, job, watch);
+    }
     let before = sys::now();
     let started =
         sys::start(&command).inspect_err(|e| ctx.log(&format!("uninstall {}: {command}: {e}", program.name)))?;
@@ -184,6 +187,35 @@ pub fn run(
         sleep(Duration::from_millis(250));
     }
     let ended = Ended { code, still_listed: is_listed(reg, program), by_force };
+    ctx.log(&format!("uninstall {}: {command}: {ended:?}", program.name));
+    Ok(ended)
+}
+
+/// The command only tells Steam or another launcher what to remove. Its process says nothing about the work: it ends at once
+/// when the launcher was running already, and otherwise it goes on for the whole day. So the game itself is watched.
+fn ask_launcher(
+    ctx: &Ctx,
+    reg: &impl Registry,
+    program: &Program,
+    command: &str,
+    job: &Job,
+    watch: &Control,
+) -> io::Result<Ended> {
+    let starts = program_of(command);
+    let arguments = command.trim_start_matches('"').get(starts.len()..).unwrap_or_default().trim_start_matches('"');
+    if let Err(e) = host::start_for_user(&starts, arguments.trim()) {
+        ctx.log(&format!("uninstall {}: {command}: not as the user: {e}", program.name));
+        sys::start(command).inspect_err(|e| ctx.log(&format!("uninstall {}: {command}: {e}", program.name)))?;
+    }
+    let home = Path::new(&program.location);
+    let had_home = !program.location.is_empty() && home.is_dir();
+    let is_gone = || !is_listed(reg, program) || had_home && !home.exists();
+    let (end, mut by_force) = (Instant::now() + PATIENCE, false);
+    while !is_gone() && Instant::now() < end && !job.cancelled() && !by_force {
+        by_force = watch.is_ending();
+        sleep(Duration::from_millis(500));
+    }
+    let ended = Ended { code: None, still_listed: !is_gone(), by_force };
     ctx.log(&format!("uninstall {}: {command}: {ended:?}", program.name));
     Ok(ended)
 }

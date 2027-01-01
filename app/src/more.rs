@@ -130,6 +130,9 @@ impl App {
             Class::Mid => w.t(" и лишние службы", " and needless services"),
             Class::Weak => w.t(", лишние службы и анимацию окон", ", needless services and window animations"),
         };
+        if class != Class::Strong {
+            text += &w.t(". Службы для игр и геймпада останутся", ". Services for games and controllers stay on");
+        }
         text += &w.t(
             ". Сначала Windows сделает точку восстановления. Каждый пункт можно включить обратно в его разделе.",
             ". Windows makes a restore point first. Everything can be switched back on its page.",

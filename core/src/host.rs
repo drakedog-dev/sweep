@@ -192,7 +192,7 @@ pub struct OwnTask<'a> {
     pub admin: bool,
     /// `<CalendarTrigger>` and the like; empty for a task that is only started by hand.
     pub triggers: &'a str,
-    /// It is ended after this many minutes.
+    /// It is ended after this many minutes; 0 is never.
     pub minutes: u32,
 }
 
@@ -214,6 +214,27 @@ impl OwnTask<'_> {
             escaped(self.arguments)
         )
     }
+}
+
+/// Start a program with the rights of the signed-in user. Sweep is an administrator, and so would be everything it starts:
+/// Steam, and after it every game until the next restart.
+pub fn start_for_user(program: &str, arguments: &str) -> io::Result<()> {
+    let user = sys::signed_in_user().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "nobody is signed in"))?;
+    let task = format!(r"\Sweep\start-{}-{}", std::process::id(), chrono::Local::now().format("%H%M%S%3f"));
+    let own = OwnTask { program, arguments, user: &user, admin: false, triggers: "", minutes: 0 };
+    let file = std::env::temp_dir().join(format!("{}.xml", task.trim_start_matches(r"\Sweep\")));
+    sys::let_others_in_front();
+    let result = (|| {
+        write_utf16(&file, &own.xml())?;
+        sys::run_hidden("schtasks.exe", &["/Create", "/TN", &task, "/XML", &file.to_string_lossy(), "/F"])?;
+        sys::run_hidden("schtasks.exe", &["/Run", "/TN", &task])?;
+        // The program goes on without its task, but the task has to start it first
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        Ok(())
+    })();
+    let _ = sys::run_hidden("schtasks.exe", &["/Delete", "/TN", &task, "/F"]);
+    let _ = std::fs::remove_file(&file);
+    result
 }
 
 /// The account this program runs under, `PC\Name`.

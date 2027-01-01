@@ -336,6 +336,43 @@ fn a_program_that_hangs_together_with_its_uninstaller() {
     r.delete_key(entry).unwrap();
 }
 
+/// Steam gets the order, its process ends at once, and the game goes a few seconds later.
+#[test]
+fn a_game_that_its_launcher_removes() {
+    if !may_change_the_system("a_game_that_its_launcher_removes") {
+        return;
+    }
+    let (t, c) = real();
+    let r = sys::registry();
+    let entry = r"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 999990";
+    let home = t.path().join("steamapps").join("common").join("Sweep Game");
+    fs::create_dir_all(&home).unwrap();
+    let (launcher, who) = (t.path().join("steam launcher.cmd"), t.path().join("who.txt"));
+    let script = format!(
+        "@echo off\r\necho %1 > \"{0}\"\r\nwhoami /groups >> \"{0}\"\r\n\
+         start \"\" /min cmd /c \"ping -n 6 127.0.0.1 > nul & reg delete \"{entry}\" /f\"\r\n",
+        who.display()
+    );
+    fs::write(&launcher, script).unwrap();
+    let command = format!("\"{}\" steam://uninstall/999990", launcher.display());
+    for (name, value) in
+        [("DisplayName", "Sweep Game"), ("UninstallString", &command), ("InstallLocation", &home.to_string_lossy())]
+    {
+        r.set(entry, name, &text(value)).unwrap();
+    }
+    let game = programs::installed(&r).into_iter().find(|p| p.name == "Sweep Game").expect("listed");
+    let began = std::time::Instant::now();
+    let ended = uninstall::run(&c, &r, &game, false, &Job::silent(), &Control::default(), &|| ()).unwrap();
+    let took = began.elapsed();
+    println!("{ended:?} after {took:?}\n{}", fs::read_to_string(&who).unwrap_or_default());
+    println!("{}", fs::read_to_string(c.dirs.root.join("log.txt")).unwrap_or_default());
+    assert!(!ended.still_listed && !ended.by_force && !r.key_exists(entry));
+    assert!(took > Duration::from_secs(4) && took < Duration::from_secs(60), "{took:?}");
+    assert!(fs::read_to_string(&who).unwrap().contains("steam://uninstall/999990"));
+    let tasks = ThisPc::new(&c).tasks();
+    assert!(!tasks.iter().any(|t| t.starts_with(r"\Sweep\start-")), "the task that started it is gone: {tasks:?}");
+}
+
 #[test]
 fn scheduled_tasks() {
     let (t, c) = real();

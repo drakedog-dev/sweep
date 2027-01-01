@@ -12,7 +12,8 @@ use windows_sys::Win32::System::Threading::{
     QueryFullProcessImageNameW, STARTUPINFOW, TerminateProcess, WaitForSingleObject,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetWindowThreadProcessId, IsHungAppWindow, IsWindowVisible, PostMessageW, WM_CLOSE,
+    ASFW_ANY, AllowSetForegroundWindow, EnumWindows, GetWindowThreadProcessId, IsHungAppWindow, IsWindowVisible,
+    PostMessageW, WM_CLOSE,
 };
 
 use super::{Handle, narrow, ok, wide};
@@ -139,6 +140,12 @@ pub fn end(id: u32) -> io::Result<()> {
     let process = Handle::new(unsafe { OpenProcess(PROCESS_TERMINATE, 0, id) })?;
     // SAFETY: the process is open with the right to end it
     ok(unsafe { TerminateProcess(process.0, 1) })
+}
+
+/// The next window of another program may come to the front. Works while the user is in ours.
+pub fn let_others_in_front() {
+    // SAFETY: a plain call; without the right to do it nothing happens
+    unsafe { AllowSetForegroundWindow(ASFW_ANY) };
 }
 
 pub fn close_windows(processes: &[u32]) {

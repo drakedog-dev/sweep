@@ -9,7 +9,7 @@ use crate::host::Host;
 use crate::pc::Class;
 use crate::privacy::{self, Item};
 use crate::registry::Registry;
-use crate::services::Service;
+use crate::services::{Advice, Service};
 use crate::settings::{self, Settings};
 use crate::{Ctx, apps, guard, restore_point, services, startup, sys, tuning};
 
@@ -108,8 +108,8 @@ pub fn apply_recommendations(
     restore_point::before(ctx, settings, reg, "recommendations");
     let failed = set_privacy(ctx, reg, host, settings, &privacy::ITEMS.each_ref(), true);
     let needless = |s: &&Service| match class {
-        Class::Weak => true,
-        Class::Mid => !s.weak_only,
+        Class::Weak => s.advice != Advice::ByHand,
+        Class::Mid => s.advice == Advice::Off,
         Class::Strong => false,
     };
     for s in services::SERVICES.iter().filter(needless).filter(|s| services::is_enabled(host, s.name) == Some(true)) {
@@ -149,10 +149,15 @@ mod tests {
             let (_t, c, r, mut s) = setup();
             let h = FakeHost::default()
                 .with_service("SysMain", StartType::Automatic)
-                .with_service("Fax", StartType::Manual);
+                .with_service("Fax", StartType::Manual)
+                .with_service("XblGameSave", StartType::Manual)
+                .with_service("XboxGipSvc", StartType::Manual);
             assert!(apply_recommendations(&c, &r, &h, &mut s, class).is_empty());
             assert_eq!(services::is_enabled(&h, "SysMain"), Some(sysmain), "{class:?}");
             assert_eq!(services::is_enabled(&h, "Fax"), Some(fax), "{class:?}");
+            for name in ["XblGameSave", "XboxGipSvc"] {
+                assert_eq!(services::is_enabled(&h, name), Some(true), "{class:?}: games need {name}");
+            }
             assert_eq!(tuning::effects(&r), effects);
             assert_eq!(s.guard.privacy.as_ref().unwrap().len(), privacy::ITEMS.len(), "Guard watches all of it now");
             let rows = history::load(&c);

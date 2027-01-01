@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use sweep_core::Job;
+use sweep_core::games;
 use sweep_core::programs::Program;
 use sweep_core::uninstall::leftovers::Kind;
 use sweep_core::uninstall::watch::Control;
@@ -714,7 +715,13 @@ fn flow_page(app: &App, flow: &Flow) -> View {
                 act("uninstall-yes", w.t("Удалить", "Uninstall"), true),
             ];
             pane.title = w.t("Как это будет", "What happens");
-            pane.text = if all == 1 {
+            let by_launcher = flow.programs.iter().any(games::removed_by_launcher);
+            pane.text = if all == 1 && by_launcher {
+                w.t(
+                    "Эту игру удаляет её лаунчер, например Steam: подтвердите в его окне. Потом Sweep покажет, что осталось. Сохранения и настройки он сам не отмечает.",
+                    "This game is removed by its launcher, Steam for example: confirm it in its window. Then Sweep shows what is left. It never ticks saves and settings by itself.",
+                )
+            } else if all == 1 {
                 w.t(
                     "Откроется деинсталлятор самой программы. Потом Sweep покажет, что после неё осталось, и вы решите, что убрать.",
                     "The program's own uninstaller opens. Then Sweep shows what is left behind, and you decide what goes.",
@@ -767,11 +774,24 @@ fn flow_page(app: &App, flow: &Flow) -> View {
                 };
             }
             let name = flow.programs.get(*at).map(|p| p.name.clone()).unwrap_or_default();
+            let by_launcher = flow.programs.get(*at).is_some_and(games::removed_by_launcher);
             v.number = (at + 1).to_string();
             v.number_tail = format!("{} {all}", w.t("из", "of"));
             v.say = w.t("Удаляю ", "Uninstalling ") + &name;
             pane.title = name;
-            if all == 1 {
+            if by_launcher {
+                v.say_more = w.t("подтвердите в окне лаунчера", "confirm it in the launcher's window");
+                pane.text = w.t(
+                    "Игру удаляет её лаунчер: Steam, Ubisoft Connect или другой. Как только она исчезнет, Sweep продолжит сам.",
+                    "The game is removed by its launcher: Steam, Ubisoft Connect or another one. Once it is gone, Sweep goes on by itself.",
+                );
+                let stop = if all == 1 {
+                    w.t("Не ждать", "Do not wait")
+                } else {
+                    w.t("Остановить после этой", "Stop after this one")
+                };
+                v.acts = vec![act("uninstall-stop", stop, false)];
+            } else if all == 1 {
                 v.say_more = w.t("пройдите шаги в окне программы", "go through the steps in its window");
                 pane.text = w.t(
                     "Работает деинсталлятор программы. Когда он закончит, Sweep начнёт искать остатки сам.",
@@ -806,7 +826,14 @@ fn flow_page(app: &App, flow: &Flow) -> View {
                 };
                 pane.acts = std::mem::replace(&mut v.acts, vec![if all == 1 { force(true) } else { skip(true) }]);
             } else {
-                pane.note = w.t("Если деинсталлятор завис, ждать его не нужно.", "No need to wait for one that hangs.");
+                pane.note = if by_launcher {
+                    w.t(
+                        "Передумали? Закройте окно лаунчера и не ждите.",
+                        "Changed your mind? Close its window and do not wait.",
+                    )
+                } else {
+                    w.t("Если деинсталлятор завис, ждать его не нужно.", "No need to wait for one that hangs.")
+                };
                 pane.acts = vec![if all == 1 { force(false) } else { skip(false) }];
             }
         }
@@ -996,8 +1023,8 @@ fn choice(app: &App, items: &[Left], ticks: &[bool], v: &mut View, pane: &mut Pa
     ];
     pane.note = if chosen.is_some_and(|l| l.what.personal) {
         w.t(
-            "Внутри есть то, что могли сделать вы: документы, записи, сохранения игр или закладки. Поэтому галочки нет, решать вам.",
-            "Something inside may be yours: documents, recordings, saved games or bookmarks. So it is not ticked, you decide.",
+            "Здесь может быть ваше: документы, записи, закладки, сохранения, моды и настройки игр или другие игры. Поэтому галочки нет, решать вам.",
+            "Something here may be yours: documents, recordings, bookmarks, saves, mods and settings of games, or other games. So it is not ticked, you decide.",
         )
     } else if chosen.is_some_and(|l| !l.what.exact) {
         w.t(

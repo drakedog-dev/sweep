@@ -91,6 +91,8 @@ per_system! {
     pub fn processes() -> Vec<Process> = crate::win::process::all, else Vec::new();
     /// Ask the windows of these processes to close, the way the cross in the corner does.
     pub fn close_windows(processes: &[u32]) -> () = crate::win::process::close_windows, else ();
+    /// The next window of another program may come to the front.
+    pub fn let_others_in_front() -> () = crate::win::process::let_others_in_front, else ();
     pub fn pulse(processes: &[u32]) -> Pulse = crate::win::process::pulse, else Pulse::default();
     /// End a process at once.
     pub fn end_process(id: u32) -> io::Result<()> = crate::win::process::end, else Err(io::ErrorKind::Unsupported.into());

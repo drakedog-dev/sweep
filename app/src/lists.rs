@@ -8,7 +8,7 @@ use sweep_core::pc::Info;
 use sweep_core::privacy::{self, Group, ITEMS};
 use sweep_core::quarantine::{KEEP, Session};
 use sweep_core::regclean::{self, Backup, Found};
-use sweep_core::services::SERVICES;
+use sweep_core::services::{Advice, SERVICES};
 use sweep_core::settings::{CloseAction, Settings, UpdateMode};
 use sweep_core::sys;
 
@@ -816,10 +816,15 @@ fn services_page(app: &App) -> View {
         Pane {
             title: w.of(&s.title).into(),
             text: w.of(&s.hint).into(),
-            note: if s.weak_only {
-                w.t("На мощном компьютере отключать незачем", "No need to switch it off on a fast PC")
-            } else {
-                String::new()
+            note: match s.advice {
+                Advice::Off => String::new(),
+                Advice::OffOnWeak => {
+                    w.t("На мощном компьютере отключать незачем", "No need to switch it off on a fast PC")
+                }
+                Advice::ByHand => w.t(
+                    "Windows запускает её, только когда она нужна. Отключайте, если точно знаете, что она вам не понадобится.",
+                    "Windows starts it only when it is needed. Switch it off if you are sure that you will not need it.",
+                ),
             },
             acts: vec![act(
                 "flip",

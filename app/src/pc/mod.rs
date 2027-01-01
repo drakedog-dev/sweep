@@ -768,20 +768,16 @@ fn demo_files(of: &Of) -> Vec<Item> {
             (r"C:\Users\User\AppData\Local\Zoom", 186),
             (r"C:\Users\User\AppData\Local\Temp\NVIDIA installer", 912),
             (r"D:\Downloads\film.mkv.crdownload", 640),
-            (r"D:\Games\Quake\qconsole.log", 96),
+            (r"D:\Video\encoder.log", 96),
             (r"C:\Users\User\AppData\Local\CrashDumps\Discord.exe.8812.dmp", 61),
         ],
         Of::Drive(_, 1) => &[
             (r"C:\Downloads\film.mkv.crdownload", 640),
             (r"C:\Downloads\setup.part", 420),
             (r"C:\Video\render_0412.tmp", 131),
-            (r"C:\Games\Quake\cache.tmp", 74),
+            (r"C:\Backup\phone.tmp", 74),
         ],
-        _ => &[
-            (r"C:\Games\Quake\qconsole.log", 96),
-            (r"C:\Tools\Render\render.dmp", 61),
-            (r"C:\Tools\Render\last year.log", 12),
-        ],
+        _ => &[(r"C:\Backup\phone.log", 96), (r"C:\Video\render.dmp", 61), (r"C:\Video\last year.log", 12)],
     };
     let copy = |n: usize| {
         if matches!(of, Of::Session(_)) { format!(r"C:\ProgramData\Sweep\Quarantine\{n}") } else { String::new() }

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use super::names;
+use crate::games;
 use crate::host::{self, Host};
 use crate::keep::Keep;
 use crate::programs::{self, Program};
@@ -36,7 +37,7 @@ pub struct Leftover {
     /// Surely the program's own. The rest only looks like it and is not ticked.
     #[serde(rename = "exact", serialize_with = "exact")]
     unsure: bool,
-    /// The program's folder, but with something in it that the user may have made. Not ticked either.
+    /// The program's own, but with something in it that the user may have made. Not ticked either.
     pub personal: bool,
     pub path: String,
     pub bytes: u64,
@@ -67,8 +68,8 @@ impl Pile {
         self.0.push(Leftover { kind, unsure: !exact, personal: false, path, bytes });
     }
 
-    fn mark_personal(&mut self, path: &str) {
-        for l in self.0.iter_mut().filter(|l| l.kind == Kind::Folder && l.path.to_lowercase() == path.to_lowercase()) {
+    fn mark_personal(&mut self, kind: Kind, path: &str) {
+        for l in self.0.iter_mut().filter(|l| l.kind == kind && l.path.to_lowercase() == path.to_lowercase()) {
             (l.personal, l.unsure) = (true, true);
         }
     }
@@ -130,6 +131,16 @@ fn only_shortcuts(folder: &Path) -> bool {
         only
     });
     only
+}
+
+/// Somewhere near the top there is still a program to start.
+fn has_program(folder: &Path) -> bool {
+    let (top, mut found) = (folder.components().count(), false);
+    fsx::walk(folder, &mut |path, md| {
+        found |= md.is_file() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"));
+        !found && path.components().count() - top < 4
+    });
+    found
 }
 
 /// May this folder be taken for a leftover at all? Not when there is a project in it, not when it lies among the user's
@@ -245,18 +256,24 @@ fn of_with(
     let (env, keep) = (&ctx.env, Keep::load(ctx));
     let others: Vec<&Program> = others.iter().filter(|p| p.key != program.key).collect();
     let taken: BTreeSet<String> = others.iter().flat_map(|p| names::of(p)).collect();
+    // The uninstaller of World of Warcraft lies in the folder of Battle.net, and a game may live in the folder of its launcher
     let is_home = |folder: &str| {
-        let lives = |p: &&&Program| !p.location.is_empty() && names::is_inside(&p.location, folder);
-        others.iter().find(lives).is_some()
+        let lives = |p: &&Program| !p.location.is_empty() && names::is_inside(&p.location, folder);
+        others.iter().any(|p| lives(p) || names::mentions(&sys::expand_vars(&p.uninstall), folder))
     };
     let (own, publishers) = (names::of(program), names::publishers(program));
+    let (full, in_publisher) = (names::full(program), names::in_publisher(program));
+    // A name that only makes sense next to the publisher's says too little among the folders of all programs
+    let sure = |name: &String| full.contains(name) && !taken.contains(name);
+    // Saves and settings of a game lie outside its folder, under its name, in files called anything
+    let (is_game, low) = (games::is_game(program), text(&env.user.join("AppData").join("LocalLow")));
     let location = names::own_home(env, program);
     if location.is_empty() && !program.location.is_empty() {
         ctx.log(&format!("uninstall {}: {} is not a folder of its own, left alone", program.name, program.location));
     }
     let mut out = Pile::default();
 
-    let mut folder = |path: &Path, exact: bool| {
+    let mut folder = |path: &Path, exact: bool, may_be_saves: bool| {
         if is_home(&text(path)) || keep.has(path) {
             return;
         }
@@ -264,51 +281,62 @@ fn of_with(
             ctx.log(&format!("uninstall {}: {} looks like somebody's work, left alone", program.name, path.display()));
             return;
         }
-        let personal = work::inside(path) != Inside::Nothing;
+        let personal = may_be_saves || work::inside(path) != Inside::Nothing;
         out.add(Kind::Folder, text(path), exact && !personal);
         if personal {
-            out.mark_personal(&text(path));
+            out.mark_personal(Kind::Folder, &text(path));
         }
     };
     if !location.is_empty() && Path::new(location).is_dir() {
         // Installed where the user wanted it: when the folder is not called like the program, it may be a folder of the
         // user that holds more than the program
         let is_usual = env.program_places().iter().any(|p| names::is_inside(location, &text(p)));
-        let is_named = || {
-            let name = names::plain(names::last_part(location));
-            names::of(&Program { location: String::new(), ..program.clone() }).contains(&name)
-        };
-        folder(Path::new(location), is_usual || is_named());
+        let name = names::plain(names::last_part(location));
+        let is_named = || names::in_publisher(&Program { location: String::new(), ..program.clone() }).contains(&name);
+        let is_publishers = publishers.contains(&name) && !is_named();
+        // When the uninstaller of a game has done its work, what is left are saves, settings and add-ons
+        let only_saves = is_game && !has_program(Path::new(location));
+        folder(Path::new(location), (is_usual || is_named()) && !is_publishers, only_saves);
     }
     for place in env.program_places() {
+        // Almost only games keep something in LocalLow
+        let may_be_saves = is_game || names::is_inside(&text(&place), &low);
         for path in subfolders(&place) {
             let name = names::plain(names::last_part(&text(&path)));
             if own.contains(&name) {
-                folder(&path, !taken.contains(&name));
+                folder(&path, sure(&name), may_be_saves);
             } else if publishers.contains(&name) {
                 // Publisher\Product: the publisher's folder itself stays
                 for product in subfolders(&path) {
                     let name = names::plain(names::last_part(&text(&product)));
-                    if own.contains(&name) {
-                        folder(&product, !taken.contains(&name));
+                    if in_publisher.contains(&name) {
+                        folder(&product, !taken.contains(&name), may_be_saves);
                     }
                 }
             } else if own.iter().any(|n| n.chars().count() >= 5 && name.starts_with(n.as_str())) {
-                folder(&path, false);
+                folder(&path, false, may_be_saves);
             }
         }
     }
 
     for base in SOFTWARE {
+        // Many games keep their progress in the registry of the user
+        let may_be_saves = is_game && base.starts_with("HKCU");
+        let mut key = |key: String, exact: bool| {
+            out.add(Kind::Key, &key, exact && !may_be_saves);
+            if may_be_saves {
+                out.mark_personal(Kind::Key, &key);
+            }
+        };
         for name in reg.subkeys(base) {
-            let (key, name) = (format!(r"{base}\{name}"), names::plain(&name));
+            let (path, name) = (format!(r"{base}\{name}"), names::plain(&name));
             if own.contains(&name) {
-                out.add(Kind::Key, key, !taken.contains(&name));
+                key(path, sure(&name));
             } else if publishers.contains(&name) {
-                for product in reg.subkeys(&key) {
+                for product in reg.subkeys(&path) {
                     let name = names::plain(&product);
-                    if own.contains(&name) {
-                        out.add(Kind::Key, format!(r"{key}\{product}"), !taken.contains(&name));
+                    if in_publisher.contains(&name) {
+                        key(format!(r"{path}\{product}"), !taken.contains(&name));
                     }
                 }
             }
@@ -345,7 +373,7 @@ fn of_with(
     for path in &traces.menus {
         let name = names::plain(names::last_part(&text(path)));
         if long.contains(&&name) && only_shortcuts(path) && !keep.has(path) {
-            out.add(Kind::Folder, text(path), !taken.contains(&name));
+            out.add(Kind::Folder, text(path), sure(&name));
         }
     }
     for (path, starts) in &traces.tasks {
@@ -455,7 +483,7 @@ fn of_gone_with(
                     let sure = l.is_exact() && t.listed.is_some();
                     pile.add(l.kind, l.path.clone(), sure);
                     if l.personal {
-                        pile.mark_personal(&l.path);
+                        pile.mark_personal(l.kind, &l.path);
                     }
                 }
             }
@@ -639,6 +667,74 @@ pub(crate) mod tests {
                 s(Kind::Service, true, "FooSvc"),
             ]
         );
+    }
+
+    #[test]
+    fn a_launcher_goes_and_the_games_stay() {
+        let pc = Pc::new();
+        // Battle.net: the uninstaller of World of Warcraft is in its folder
+        let agent = pc.folder("ProgramData/Battle.net/Agent");
+        pc.folder("Users/Test/AppData/Local/Battle.net");
+        let mut wow = pc.installed("World of Warcraft", "Blizzard Entertainment", &pc.folder("World of Warcraft"));
+        wow.uninstall = format!("\"{agent}/Blizzard Uninstaller.exe\" --uid=wow");
+        let battle = pc.installed("Battle.net", "Blizzard Entertainment", &pc.folder("Program Files (x86)/Battle.net"));
+        let folders = |program: &Program, others: &[Program]| {
+            let mut found = pc.short(&of(&pc.ctx, &pc.reg, &pc.traces(), program, others));
+            found.retain(|(kind, _, _)| *kind == Kind::Folder);
+            found.into_iter().map(|(_, exact, path)| (exact, path)).collect::<Vec<_>>()
+        };
+        let s = |exact, path: &str| (exact, path.to_string());
+        assert_eq!(
+            folders(&battle, &[wow, battle.clone()]),
+            [s(true, "Program Files (x86)|Battle.net"), s(true, "Users|Test|AppData|Local|Battle.net")]
+        );
+        // Epic Games Launcher calls the folder of all its games its own, and Windows does not know about them
+        pc.folder("Program Files (x86)/Epic Games/Launcher");
+        pc.folder("Program Files/Epic Games/Fortnite/FortniteGame");
+        pc.folder("Program Files/Epic Games/Launcher");
+        pc.folder("Users/Test/AppData/Local/Launcher");
+        let home = text(&pc.temp.path().join("Program Files (x86)").join("Epic Games"));
+        let epic = pc.installed("Epic Games Launcher", "Epic Games, Inc.", &home);
+        assert_eq!(
+            folders(&epic, &[]),
+            [
+                s(true, "Program Files (x86)|Epic Games|Launcher"),
+                s(true, "Program Files|Epic Games|Launcher"),
+                s(false, "Program Files (x86)|Epic Games"),
+            ]
+        );
+        // Steam keeps the games in its own folder
+        pc.folder("Program Files (x86)/Steam/steamapps/common/Portal 3");
+        let home = text(&pc.temp.path().join("Program Files (x86)").join("Steam"));
+        let steam = pc.installed("Steam", "Valve Corporation", &home);
+        assert_eq!(folders(&steam, &[]), [s(false, "Program Files (x86)|Steam")]);
+    }
+
+    #[test]
+    fn saves_of_a_game_are_never_ticked() {
+        let pc = Pc::new();
+        let home = pc.folder("SteamLibrary/steamapps/common/Hollow Knight");
+        let mut game = pc.installed("Hollow Knight", "Team Cherry", &home);
+        game.uninstall = r#""C:\Steam\steam.exe" steam://uninstall/367520"#.into();
+        pc.folder("Users/Test/AppData/LocalLow/Team Cherry/Hollow Knight");
+        pc.folder("Users/Test/AppData/Local/Hollow Knight");
+        pc.reg.set(r"HKCU\Software\Team Cherry\Hollow Knight", "slot1", &value("x")).unwrap();
+        pc.reg.set(r"HKLM\SOFTWARE\Team Cherry\Hollow Knight", "path", &value("x")).unwrap();
+        let found = of(&pc.ctx, &pc.reg, &pc.traces(), &game, &[]);
+        let ticked: Vec<&str> = found.iter().filter(|l| l.is_exact()).map(|l| l.path.as_str()).collect();
+        assert_eq!(ticked, [game.key.as_str(), r"HKLM\SOFTWARE\Team Cherry\Hollow Knight"]);
+        // Its folder holds no program any more, so what is left there was made by the user
+        assert_eq!(found.iter().filter(|l| l.personal).count(), 4, "{found:?}");
+        // The uninstaller did not work, and the game itself has to go
+        fs::write(Path::new(&home).join("hollow_knight.exe"), "x").unwrap();
+        let found = of(&pc.ctx, &pc.reg, &pc.traces(), &game, &[]);
+        assert!(found.iter().any(|l| l.path == home && l.is_exact()), "{found:?}");
+        // Other programs are as sure as before, except in LocalLow
+        let tool = pc.installed("Foo Tool", "Team Cherry", "");
+        pc.folder("Users/Test/AppData/LocalLow/Foo Tool");
+        pc.folder("Users/Test/AppData/Roaming/Foo Tool");
+        let found = of(&pc.ctx, &pc.reg, &pc.traces(), &tool, &[]);
+        assert_eq!(found.iter().filter(|l| l.kind == Kind::Folder && l.is_exact()).count(), 1, "{found:?}");
     }
 
     /// Sweep 2.0.0 took the shortcut to a project for a trace of a program called like the folder around it.

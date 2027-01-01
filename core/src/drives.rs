@@ -1,4 +1,5 @@
-//! Junk scattered over a whole drive: leftovers of downloads, old logs, thumbnails, old Windows installations.
+//! Junk scattered over a whole drive: leftovers of downloads, old logs, thumbnails, old Windows installations. Projects and
+//! the folders of programs and games are not entered, wherever they are.
 
 use std::fs::Metadata;
 use std::path::{Path, PathBuf};
@@ -6,6 +7,7 @@ use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 
+use crate::games::{self, Homes};
 use crate::keep::Keep;
 use crate::quarantine::{self, Moved};
 use crate::{Ctx, Job, Text, fsx, sys, work};
@@ -40,8 +42,8 @@ pub const ROWS: [Row; 5] = [
         id: "tmp",
         name: Text::new("Временные и недокачанные файлы", "Temporary and unfinished downloads"),
         hint: Text::new(
-            "*.tmp, *.temp и ~$-файлы Office старше суток, недокачанные *.crdownload и *.part старше недели",
-            "*.tmp, *.temp and Office ~$ files older than a day, unfinished *.crdownload and *.part older than a week",
+            "*.tmp, *.temp и ~$-файлы Office старше суток, недокачанные *.crdownload и *.part старше недели. В папки программ и игр Sweep не заходит",
+            "*.tmp, *.temp and Office ~$ files older than a day, unfinished *.crdownload and *.part older than a week. Folders of programs and games are not entered",
         ),
     },
     Row {
@@ -49,8 +51,8 @@ pub const ROWS: [Row; 5] = [
         id: "logs",
         name: Text::new("Старые журналы и дампы", "Old logs and dumps"),
         hint: Text::new(
-            "*.log старше 30 дней, кроме лежащих среди ваших документов, дампы сбоев *.dmp, обрывки файлов в found.000",
-            "*.log older than 30 days, except among your documents, crash dumps *.dmp, pieces of files in found.000",
+            "*.log старше 30 дней, кроме лежащих среди ваших документов и в папках программ и игр, дампы сбоев *.dmp, обрывки файлов в found.000",
+            "*.log older than 30 days, except among your documents and in folders of programs and games, crash dumps *.dmp, pieces of files in found.000",
         ),
     },
     Row {
@@ -89,7 +91,7 @@ const ROOT_SKIP: [&str; 9] = [
     "programdata",
 ];
 /// Not entered anywhere. Programs keep live data in AppData and in databases: a LevelDB ".log" is a journal, not a log.
-const NEVER: [&str; 11] = [
+const NEVER: [&str; 10] = [
     "appdata",
     "leveldb",
     "indexeddb",
@@ -98,7 +100,6 @@ const NEVER: [&str; 11] = [
     "databases",
     ".git",
     "node_modules",
-    "steamapps",
     "$sysreset",
     "recovery",
 ];
@@ -158,13 +159,14 @@ impl DriveJunk {
 
 /// Look through a drive. Changes nothing. A cancelled scan returns what it has found so far.
 pub fn scan(ctx: &Ctx, letter: char, job: &Job) -> DriveJunk {
-    let mut out = scan_folder(Path::new(&format!("{letter}:\\")), &Keep::load(ctx), job);
+    let homes = Homes::read(&ctx.env, &sys::registry());
+    let mut out = scan_folder(Path::new(&format!("{letter}:\\")), &Keep::load(ctx), &homes, job);
     let bin = sys::recycle_bin(Some(letter));
     out.bin = Pile { bytes: bin.bytes, items: bin.items, paths: Vec::new() };
     out
 }
 
-pub(crate) fn scan_folder(root: &Path, keep: &Keep, job: &Job) -> DriveJunk {
+pub(crate) fn scan_folder(root: &Path, keep: &Keep, homes: &Homes, job: &Job) -> DriveJunk {
     let mut out = DriveJunk::default();
     let ago = |days: u64| SystemTime::now().checked_sub(Duration::from_secs(days * 86400));
     // A .tmp touched today may still be written
@@ -196,7 +198,7 @@ pub(crate) fn scan_folder(root: &Path, keep: &Keep, job: &Job) -> DriveJunk {
                 }
                 return false;
             }
-            return !NEVER.contains(&name.as_str());
+            return !NEVER.contains(&name.as_str()) && !games::is_library(&name) && !homes.has(path);
         }
         if lives_in_the_cloud(md) {
             return false;
@@ -217,10 +219,14 @@ pub(crate) fn scan_folder(root: &Path, keep: &Keep, job: &Job) -> DriveJunk {
     };
     fsx::walk_folders(root, &mut |folder, inside| {
         let below = folder.strip_prefix(root).unwrap_or(folder);
-        // Whatever a project holds is somebody's work, down to its logs
-        let may_be_project = folder != root && !work::is_place(below);
-        let marks = |path: &Path| work::marks_project(&path.file_name().unwrap_or_default().to_string_lossy());
-        if may_be_project && inside.iter().any(|(path, _)| marks(path)) {
+        // Whatever a project holds is somebody's work, down to its logs, and the folder of a program or a game is its own
+        // business. A program that was downloaded makes no program of all the downloads
+        let is_place = folder == root || work::is_place(below);
+        let marks = |path: &Path| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            work::marks_project(&name) || games::marks_program(&name)
+        };
+        if !is_place && inside.iter().any(|(path, _)| marks(path)) {
             return Vec::new();
         }
         let personal = work::is_personal(below);
@@ -293,8 +299,8 @@ mod tests {
         let r = t.path();
         let tmp = put(r.join("Downloads/old.TMP"), 60);
         let office = put(r.join("Docs/~$report.docx"), 2);
-        let log = put(r.join("Games/old.log"), 60);
-        let dump = put(r.join("Games/crash.dmp"), 0);
+        let log = put(r.join("Stuff/old.log"), 60);
+        let dump = put(r.join("Stuff/crash.dmp"), 0);
         fs::write(&dump, "MDMP5").unwrap();
         let piece = put(r.join("FILE0003.CHK"), 0);
         let film = put(r.join("Downloads/old film.part"), 9);
@@ -307,7 +313,7 @@ mod tests {
         put(r.join("Windows.old/Users/x.log"), 90);
         for keep in [
             "Downloads/film.mkv.part",
-            "Games/new.log",
+            "Stuff/new.log",
             "Docs/report.docx",
             "App/leveldb/000003.log",
             "Users/a/AppData/Local/x.tmp",
@@ -335,7 +341,8 @@ mod tests {
             };
             put(r.join(keep), days);
         }
-        let got = scan_folder(r, &Keep::of(&[r.join("Kept").to_string_lossy().into_owned()]), &Job::silent());
+        let got =
+            scan_folder(r, &Keep::of(&[r.join("Kept").to_string_lossy().into_owned()]), &Homes::none(), &Job::silent());
         let mut names = got.tmp.paths.clone();
         names.sort();
         assert_eq!(names, [office, film, tmp, home]);
@@ -347,12 +354,62 @@ mod tests {
         assert_eq!(got.bytes(), 10 * 5);
     }
 
+    /// A game goes on needing what looks like junk in its folder, and programs start to fail without it.
+    #[test]
+    fn games_and_programs_are_not_entered_wherever_they_are() {
+        let t = tempfile::tempdir().unwrap();
+        let r = t.path();
+        for file in [
+            // World of Warcraft the way Battle.net installs it, where the user wanted it
+            "World of Warcraft/.build.info",
+            "World of Warcraft/World of Warcraft Launcher.exe",
+            "World of Warcraft/Data/data/data.000.tmp",
+            "World of Warcraft/Data/indices/old.tmp",
+            "World of Warcraft/_retail_/Wow.exe",
+            "World of Warcraft/_retail_/Cache/ADB/enUS/DBCache.tmp",
+            "World of Warcraft/_retail_/Logs/Client.log",
+            "World of Warcraft/_retail_/Errors/crash.mdmp",
+            "World of Warcraft/_retail_/WTF/Account/A/SavedVariables/addon.tmp",
+            "World of Warcraft/_retail_/Interface/AddOns/Thumbs.db",
+            // Its files moved one by one by the user, and an old client without a launcher
+            "Blizzard/_classic_/Logs/old.log",
+            "Old client/Wow.exe",
+            "Old client/Cache/WDB/itemcache.tmp",
+            // Other launchers and games without any
+            "SteamLibrary/steamapps/downloading/730/x.part",
+            "SteamLibrary/steamapps/shadercache/730/x.tmp",
+            "Epic Games/Fortnite/.egstore/x.tmp",
+            "XboxGames/Forza/Content/old.log",
+            "Shooter/Binaries/Win64/Shooter.exe",
+            "Shooter/Shooter/Saved/Logs/old.log",
+            "Server/server.jar",
+            "Server/logs/old.log",
+            "Users/a/Games/Quake/old.log",
+            "Игры/Ведьмак/save.tmp",
+            // Only Windows knows that this is a program
+            "Emulator/states/one.tmp",
+            "Tools/App/app.exe",
+            "Tools/App/work/queue.tmp",
+        ] {
+            put(r.join(file), 90);
+        }
+        let homes = Homes::of(&[r.join("Emulator")]);
+        // A downloaded program does not make one of all the downloads
+        put(r.join("Users/a/Downloads/setup.exe"), 90);
+        let junk = [put(r.join("Users/a/Downloads/film.part"), 90), put(r.join("Tools/old.tmp"), 90)];
+        let got = scan_folder(r, &Keep::default(), &homes, &Job::silent());
+        let mut names = got.tmp.paths.clone();
+        names.sort();
+        assert_eq!(names, [junk[1].clone(), junk[0].clone()]);
+        assert_eq!((got.logs.paths, got.thumbs.paths), (vec![], vec![]));
+    }
+
     #[test]
     fn what_is_kept_leaves_the_piles() {
         let t = tempfile::tempdir().unwrap();
-        let kept = put(t.path().join("Game/old.tmp"), 5);
+        let kept = put(t.path().join("Kept/old.tmp"), 5);
         let other = put(t.path().join("Other/old.tmp"), 5);
-        let mut got = scan_folder(t.path(), &Keep::default(), &Job::silent());
+        let mut got = scan_folder(t.path(), &Keep::default(), &Homes::none(), &Job::silent());
         assert_eq!((got.tmp.items, got.tmp.bytes), (2, 10));
         got.leave_out(&Keep::of(&[kept.parent().unwrap().to_string_lossy().into_owned()]));
         assert_eq!((got.tmp.items, got.tmp.bytes, got.tmp.paths), (1, 5, vec![other]));
@@ -362,7 +419,7 @@ mod tests {
     fn a_deeper_folder_named_windows_is_an_ordinary_one() {
         let t = tempfile::tempdir().unwrap();
         let f = put(t.path().join("Backup/Windows/x.tmp"), 5);
-        assert_eq!(scan_folder(t.path(), &Keep::default(), &Job::silent()).tmp.paths, [f]);
+        assert_eq!(scan_folder(t.path(), &Keep::default(), &Homes::none(), &Job::silent()).tmp.paths, [f]);
     }
 
     #[test]
@@ -371,6 +428,6 @@ mod tests {
         put(t.path().join("a/b/x.tmp"), 5);
         let job = Job::silent();
         job.cancel();
-        assert_eq!(scan_folder(t.path(), &Keep::default(), &job).bytes(), 0);
+        assert_eq!(scan_folder(t.path(), &Keep::default(), &Homes::none(), &job).bytes(), 0);
     }
 }

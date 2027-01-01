@@ -19,6 +19,7 @@ pub mod ctx;
 pub mod drives;
 pub mod firefox;
 pub mod fsx;
+pub mod games;
 pub mod guard;
 pub mod health;
 pub mod history;

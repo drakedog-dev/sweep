@@ -12,13 +12,23 @@ pub struct Service {
     pub name: &'static str,
     pub title: Text,
     pub hint: Text,
+    pub advice: Advice,
+}
+
+/// What "Apply recommendations" does with a service.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Advice {
+    Off,
     /// Worth switching off only on a weak PC.
-    pub weak_only: bool,
+    OffOnWeak,
+    /// Only the user knows: games or a phone stop working without it. It hardly costs anything, Windows starts it when it
+    /// is needed.
+    ByHand,
 }
 
 impl Service {
-    const fn new(name: &'static str, title: Text, hint: Text, weak_only: bool) -> Self {
-        Self { name, title, hint, weak_only }
+    const fn new(name: &'static str, title: Text, hint: Text, advice: Advice) -> Self {
+        Self { name, title, hint, advice }
     }
 }
 
@@ -30,7 +40,7 @@ pub const SERVICES: [Service; 12] = [
             "Предзагрузка программ. На старых HDD чаще мешает, на SSD не нужна",
             "Preloads programs. Hurts on old HDDs, unnecessary on SSDs",
         ),
-        true,
+        Advice::OffOnWeak,
     ),
     Service::new(
         "WSearch",
@@ -39,67 +49,73 @@ pub const SERVICES: [Service; 12] = [
             "Ускоряет поиск файлов, но постоянно грузит диск на слабых ПК",
             "Speeds up file search but keeps the disk busy on weak PCs",
         ),
-        true,
+        Advice::OffOnWeak,
     ),
     Service::new(
         "XblAuthManager",
         Text::new("Xbox: вход", "Xbox: sign-in"),
-        Text::new("Нужна только для игр Xbox", "Only needed for Xbox games"),
-        false,
+        Text::new(
+            "Вход в учётную запись Xbox. Нужна играм из Game Pass и Microsoft Store, Minecraft и части игр в Steam",
+            "Signs in to Xbox. Needed by games from Game Pass and Microsoft Store, Minecraft and some games on Steam",
+        ),
+        Advice::ByHand,
     ),
     Service::new(
         "XblGameSave",
         Text::new("Xbox: сохранения", "Xbox: game saves"),
-        Text::new("Нужна только для игр Xbox", "Only needed for Xbox games"),
-        false,
+        Text::new(
+            "Хранит сохранения игр в облаке Xbox. Без неё часть игр не сохраняется",
+            "Keeps saved games in the Xbox cloud. Some games cannot save without it",
+        ),
+        Advice::ByHand,
     ),
     Service::new(
         "XboxNetApiSvc",
         Text::new("Xbox: сеть", "Xbox: networking"),
-        Text::new("Нужна только для игр Xbox", "Only needed for Xbox games"),
-        false,
+        Text::new("Нужна для сетевой игры и голоса в играх Xbox", "Needed to play and talk online in Xbox games"),
+        Advice::ByHand,
     ),
     Service::new(
         "XboxGipSvc",
         Text::new("Xbox: геймпад", "Xbox: controller"),
-        Text::new("Нужна только для геймпада Xbox", "Only needed for an Xbox controller"),
-        false,
+        Text::new("Нужна для геймпада и других устройств Xbox", "Needed for an Xbox controller and other Xbox devices"),
+        Advice::ByHand,
     ),
     Service::new(
         "MapsBroker",
         Text::new("Загрузка карт", "Maps download"),
         Text::new("Офлайн-карты Windows", "Windows offline maps"),
-        false,
+        Advice::Off,
     ),
     Service::new(
         "RetailDemo",
         Text::new("Демо-режим магазина", "Retail demo mode"),
         Text::new("Только для витринных компьютеров", "Only for display PCs in shops"),
-        false,
+        Advice::Off,
     ),
     Service::new(
         "Fax",
         Text::new("Факс", "Fax"),
         Text::new("Если нет факса, не нужна", "Not needed without a fax machine"),
-        false,
+        Advice::Off,
     ),
     Service::new(
         "RemoteRegistry",
         Text::new("Удалённый реестр", "Remote Registry"),
         Text::new("Правка реестра по сети. Дома не нужна", "Registry editing over the network. Not for home use"),
-        false,
+        Advice::Off,
     ),
     Service::new(
         "WMPNetworkSvc",
         Text::new("Общий доступ Media Player", "Media Player sharing"),
         Text::new("Раздача музыки по домашней сети", "Streams music over the home network"),
-        false,
+        Advice::Off,
     ),
     Service::new(
         "PhoneSvc",
         Text::new("Телефонная служба", "Phone service"),
         Text::new("Связь с телефоном через «Связь с Windows»", "Phone Link connection"),
-        false,
+        Advice::ByHand,
     ),
 ];
 

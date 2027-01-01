@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 
+use crate::games;
 use crate::keep::Keep;
 use crate::quarantine::{self, Moved};
 use crate::registry::Registry;
@@ -236,6 +237,7 @@ pub fn items(ctx: &Ctx, category: &Category, reg: &impl Registry) -> Vec<PathBuf
             work::Inside::Perhaps => fsx::older_than(p, month),
             _ => false,
         });
+        found.retain(|p| !games::holds_shaders(p));
     }
     let pending = sys::pending_renames(reg);
     found.retain(|p| !waits_for_restart(p, &pending));
