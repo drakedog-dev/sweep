@@ -28,6 +28,7 @@ pub mod host;
 pub mod job;
 pub mod junk;
 pub mod keep;
+pub mod mft;
 pub mod pc;
 pub mod privacy;
 pub mod programs;

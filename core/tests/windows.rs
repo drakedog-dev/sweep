@@ -431,17 +431,43 @@ fn what_takes_the_room() {
     assert_eq!(found.largest[0], (film, 5 << 20));
     assert!(found.largest[1].0.ends_with("deep.bin"));
 
+    // The whole drive out of its file table. What both ways say about one folder must fit together
     let used = sys::volumes().iter().find(|v| v.letter == 'C').map(|v| v.total - v.free).unwrap();
     let start = std::time::Instant::now();
-    let c = space::look(Path::new(r"C:\"), &Job::silent(), || ()).unwrap();
-    println!("C: {} files, {} GB of {} GB used, {:?}", c.root.files, c.root.bytes >> 30, used >> 30, start.elapsed());
-    for (n, node) in c.root.inside.iter().enumerate().take(12) {
+    let (c, way) = space::look_at_drive('C', used, &Job::silent(), || ());
+    let c = c.unwrap();
+    println!(
+        "C: {} files, {} GB of {} GB used, {:?}, {way}",
+        c.root.files,
+        c.root.bytes >> 30,
+        used >> 30,
+        start.elapsed()
+    );
+    for (n, node) in c.root.inside.iter().enumerate().take(14) {
         let about = space::about(&c.path(&[n])).map(|a| a.whose);
         println!("  {:>7} MB  {}  {about:?}", node.bytes >> 20, node.name);
     }
     c.largest.iter().take(8).for_each(|(path, bytes)| println!("  {:>7} MB  {}", bytes >> 20, path.display()));
-    assert!(c.root.bytes > used / 2, "most of the drive is seen");
-    assert!(c.root.inside.iter().any(|n| n.name == "Windows" && n.bytes > 5 << 30));
+    let find = |path: &str| {
+        path.split('\\')
+            .fold(Some(&c.root), |node, name| node?.inside.iter().find(|n| n.name.eq_ignore_ascii_case(name)))
+    };
+    let windows = find("Windows").unwrap();
+    println!(
+        "  WinSxS {} MB, System32 {} MB",
+        find(r"Windows\WinSxS").unwrap().bytes >> 20,
+        find(r"Windows\System32").unwrap().bytes >> 20
+    );
+    assert!(windows.bytes > 5 << 30 && c.root.bytes > used / 2);
+    if sys::is_admin() {
+        assert_eq!(way, "file table");
+        assert!(c.root.bytes.abs_diff(used) < used / 20, "the sum is what Windows calls used");
+        assert!(start.elapsed() < Duration::from_secs(90), "and it does not take long");
+        let other = space::look(Path::new(r"C:\Program Files\Git"), &Job::silent(), || ()).unwrap();
+        let git = find(r"Program Files\Git").unwrap();
+        println!("  Git: {} and {} bytes, {} and {} files", git.bytes, other.root.bytes, git.files, other.root.files);
+        assert_eq!(git.files, other.root.files);
+    }
 }
 
 #[test]

@@ -17,7 +17,7 @@ fn file(name: &str, mb: u64) -> Node {
 }
 
 fn dir(name: &str, inside: Vec<Node>) -> Node {
-    folder_of(name.into(), inside)
+    folder_of(name.into(), inside, (0, 0))
 }
 
 fn system() -> Node {

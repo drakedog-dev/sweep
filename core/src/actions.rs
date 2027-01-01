@@ -151,12 +151,13 @@ mod tests {
                 .with_service("SysMain", StartType::Automatic)
                 .with_service("Fax", StartType::Manual)
                 .with_service("XblGameSave", StartType::Manual)
+                .with_service("WSearch", StartType::Delayed)
                 .with_service("XboxGipSvc", StartType::Manual);
             assert!(apply_recommendations(&c, &r, &h, &mut s, class).is_empty());
             assert_eq!(services::is_enabled(&h, "SysMain"), Some(sysmain), "{class:?}");
             assert_eq!(services::is_enabled(&h, "Fax"), Some(fax), "{class:?}");
-            for name in ["XblGameSave", "XboxGipSvc"] {
-                assert_eq!(services::is_enabled(&h, name), Some(true), "{class:?}: games need {name}");
+            for name in ["XblGameSave", "XboxGipSvc", "WSearch"] {
+                assert_eq!(services::is_enabled(&h, name), Some(true), "{class:?}: games and Start need {name}");
             }
             assert_eq!(tuning::effects(&r), effects);
             assert_eq!(s.guard.privacy.as_ref().unwrap().len(), privacy::ITEMS.len(), "Guard watches all of it now");

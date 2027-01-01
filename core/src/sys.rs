@@ -215,6 +215,14 @@ pub fn start(command: &str) -> io::Result<Started> {
     }
 }
 
+/// A drive as one long file, only for reading. Windows gives it to administrators.
+pub fn open_drive(letter: char) -> io::Result<std::fs::File> {
+    if !cfg!(windows) || !letter.is_ascii_alphabetic() {
+        return Err(io::ErrorKind::Unsupported.into());
+    }
+    std::fs::File::open(format!(r"\\.\{letter}:"))
+}
+
 /// The disk behind this letter may be taken away, and another one may have the letter tomorrow. What is missing on such a
 /// disk now may be back with the right one. Never the disk of Windows itself. Asked for every missing file, so the answer
 /// is kept for a few seconds.

@@ -40,7 +40,8 @@ Repository: `drakedog-dev/sweep`. Version 1.x (Python, PySide6) lives in the bra
   then put together from sprites; `overview.rs` decides what every block shows.
 - `tray.rs` (window) and `core/src/win/tray.rs` (Windows): the icon next to the clock, its menu, notifications, and the word of a
   second copy or an installer. `App::say` shows a notification, `say_if_hidden` only when nobody sees the window.
-- `core/src/space.rs`: what takes the room on a drive, and `about`, the words for well-known folders; `app/src/space.rs`: its page with the map. It only
+- `core/src/space.rs`: what takes the room on a drive, and `about`, the words for well-known folders; `core/src/mft.rs` reads the file table of an NTFS drive
+  (seconds), and where that is not possible the folders are walked through (minutes); `app/src/space.rs`: its page with the map. It only
   shows: nothing may ever be deleted from there.
 - `core/src/before.rs`: what stood in the registry before a switch changed it. Whatever changes a setting of Windows notes it there first and brings
   exactly that back.
@@ -70,7 +71,7 @@ Reports are git notes, pictures and the program are one commit without a past:
 
 ```bash
 git fetch origin "+refs/notes/*:refs/notes/*"
-git notes --ref=linux show HEAD; git notes --ref=windows show HEAD; git notes --ref=window show HEAD; git notes --ref=release show HEAD
+git notes --ref=linux show HEAD; git notes --ref=windows show HEAD; git notes --ref=window show HEAD; git notes --ref=installer show HEAD; git notes --ref=release show HEAD
 git fetch origin +refs/builds/window:refs/builds/window && git archive refs/builds/window | tar -x
 ```
 

@@ -108,20 +108,12 @@ jobs:
           Get-Content out/bench.txt | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\look.txt"
           python tools/look.py out/sweep.exe out/screen 2>&1 | Tee-Object -Append -FilePath "$env:RUNNER_TEMP\look.txt"
           exit $LASTEXITCODE
-      - name: Installer, also over Sweep 1.x
-        if: always()
-        timeout-minutes: 15
-        run: |
-          [Console]::OutputEncoding = [Text.Encoding]::UTF8
-          $setup = Get-Item target/installer/Sweep-Setup-*.exe
-          Copy-Item $setup out/
-          python tools/installer_test.py $setup.FullName out/installer 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\installer.txt"
-          exit $LASTEXITCODE
       - name: Hand over
         if: always() && github.event_name != 'pull_request'
         shell: bash
         run: |
           [ -d out ] || exit 0
+          cp target/installer/Sweep-Setup-*.exe out/ || true
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           export GIT_INDEX_FILE="$RUNNER_TEMP/index"
@@ -130,4 +122,44 @@ jobs:
           git push -f origin "$commit:refs/builds/window"
       - name: Report
         if: always() && github.event_name != 'pull_request'
-        run: python tools/ci_report.py window ${{ job.status }} "$env:RUNNER_TEMP\build.txt" "$env:RUNNER_TEMP\look.txt" "$env:RUNNER_TEMP\installer.txt"
+        run: python tools/ci_report.py window ${{ job.status }} "$env:RUNNER_TEMP\build.txt" "$env:RUNNER_TEMP\look.txt"
+
+  # On a PC where Sweep has never been
+  installer:
+    needs: window
+    if: always() && needs.window.result != 'cancelled' && github.event_name != 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults: { run: { shell: pwsh } }
+    env: { SWEEP_SYSTEM_TESTS: '1', PYTHONIOENCODING: 'utf-8' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.12' }
+      - name: Installer, also over Sweep 1.x
+        timeout-minutes: 15
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          pip install -q pillow
+          git fetch -q origin +refs/builds/window:refs/builds/window
+          git archive --format=zip -o build.zip refs/builds/window
+          Expand-Archive build.zip build
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
+          New-Item -ItemType Directory -Force out | Out-Null
+          $setup = Get-Item build/out/Sweep-Setup-*.exe
+          python tools/installer_test.py $setup.FullName out/installer 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\installer.txt"
+          exit $LASTEXITCODE
+      - name: Hand over
+        if: always()
+        shell: bash
+        run: |
+          [ -d out ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/index"
+          git add -f out
+          commit=$(git commit-tree "$(git write-tree)" -m "Installer of $GITHUB_SHA")
+          git push -f origin "$commit:refs/builds/installer"
+      - name: Report
+        if: always()
+        run: python tools/ci_report.py installer ${{ job.status }} "$env:RUNNER_TEMP\installer.txt"

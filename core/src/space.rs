@@ -10,10 +10,10 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::{Job, Text, fsx, games};
+use crate::{Job, Text, fsx, games, mft, sys};
 
 /// Smaller things are not listed one by one.
-const SMALL: u64 = 1 << 20;
+pub(crate) const SMALL: u64 = 1 << 20;
 /// So many things of one folder are listed.
 const MOST: usize = 300;
 /// So many files are among the largest of the drive.
@@ -73,10 +73,10 @@ struct Seen {
 
 /// The largest files one thread has met.
 #[derive(Default)]
-struct Top(BinaryHeap<Reverse<(u64, PathBuf)>>);
+pub(crate) struct Top(BinaryHeap<Reverse<(u64, PathBuf)>>);
 
 impl Top {
-    fn add(&mut self, bytes: u64, path: impl FnOnce() -> PathBuf) {
+    pub(crate) fn add(&mut self, bytes: u64, path: impl FnOnce() -> PathBuf) {
         if bytes < SMALL || self.0.len() >= LARGEST && self.0.peek().is_some_and(|least| bytes <= least.0.0) {
             return;
         }
@@ -84,6 +84,13 @@ impl Top {
         if self.0.len() > LARGEST {
             self.0.pop();
         }
+    }
+
+    /// The largest first.
+    pub(crate) fn sorted(self) -> Vec<(PathBuf, u64)> {
+        let mut all: Vec<(PathBuf, u64)> = self.0.into_iter().map(|Reverse((bytes, path))| (path, bytes)).collect();
+        all.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        all
     }
 }
 
@@ -110,13 +117,13 @@ fn list(folder: &Path, seen: &Seen, top: &mut Top) -> (Vec<Node>, Vec<(String, P
     (files, folders)
 }
 
-/// A folder out of what lies in it.
-pub fn folder_of(name: String, mut inside: Vec<Node>) -> Node {
-    let sum = |of: &[Node]| of.iter().fold((0, 0), |(bytes, files), n| (bytes + n.bytes, files + n.files));
-    let (bytes, files) = sum(&inside);
+/// A folder out of what lies in it, and bytes and files of what has been counted already.
+pub fn folder_of(name: String, mut inside: Vec<Node>, small: (u64, u64)) -> Node {
+    let sum = |of: &[Node], with| of.iter().fold(with, |(bytes, files), n| (bytes + n.bytes, files + n.files));
+    let (bytes, files) = sum(&inside, small);
     inside.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.name.cmp(&b.name)));
     let listed = inside.iter().take(MOST).take_while(|n| n.bytes >= SMALL).count();
-    let rest = sum(&inside[listed..]);
+    let rest = sum(&inside[listed..], small);
     inside.truncate(listed);
     inside.shrink_to_fit();
     Node { name, bytes, files, is_folder: true, inside, rest }
@@ -128,7 +135,7 @@ fn walk(name: String, path: &Path, seen: &Seen, top: &mut Top, job: &Job) -> Nod
     }
     let (mut inside, folders) = list(path, seen, top);
     inside.extend(folders.into_iter().map(|(name, path)| walk(name, &path, seen, top, job)));
-    folder_of(name, inside)
+    folder_of(name, inside, (0, 0))
 }
 
 /// The upper folders of the drive. Those at the bottom are still to be walked through, by their number.
@@ -159,9 +166,35 @@ fn join(upper: Upper, walked: &mut [Option<Node>]) -> Node {
         Upper::Later(n) => walked[n].take().unwrap_or_default(),
         Upper::Folder(name, mut inside, below) => {
             inside.extend(below.into_iter().map(|u| join(u, walked)));
-            folder_of(name, inside)
+            folder_of(name, inside, (0, 0))
         }
     }
+}
+
+/// Look through a whole drive: in its file table when Windows lets us read it, which takes seconds, otherwise folder by
+/// folder. Says which way it was.
+pub fn look_at_drive(letter: char, used: u64, job: &Job, begin: fn()) -> (Option<Space>, String) {
+    let root = format!(r"{letter}:\");
+    let read = || mft::read(&mut sys::open_drive(letter)?, &root, job);
+    let why = std::thread::scope(|scope| {
+        // Folders may lie in folders hundreds of times over
+        let thread = std::thread::Builder::new().stack_size(16 << 20);
+        let started = thread.spawn_scoped(scope, || {
+            begin();
+            read()
+        });
+        started.and_then(|t| t.join().unwrap_or_else(|_| Err(std::io::Error::other("the table could not be read"))))
+    });
+    let why = match why {
+        // Half of a drive says nothing about the whole of it
+        Ok(space) if space.root.bytes >= used / 2 => return (Some(space), "file table".into()),
+        Ok(space) => format!("only {} of {used} bytes", space.root.bytes),
+        Err(e) => e.to_string(),
+    };
+    if job.cancelled() {
+        return (None, "cancelled".into());
+    }
+    (look(Path::new(&root), job, begin), format!("folder by folder, {why}"))
 }
 
 /// Look through a folder or a whole drive. `job` hears how many bytes and files have been seen. `None`: it was cancelled.
@@ -200,9 +233,7 @@ pub fn look(root: &Path, job: &Job, begin: fn()) -> Option<Space> {
     if job.cancelled() {
         return None;
     }
-    let mut largest: Vec<(PathBuf, u64)> = top.0.into_iter().map(|Reverse((bytes, path))| (path, bytes)).collect();
-    largest.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    Some(Space { root: join(upper, &mut walked), largest })
+    Some(Space { root: join(upper, &mut walked), largest: top.sorted() })
 }
 
 // ---- what it is ----
@@ -233,13 +264,13 @@ pub fn about(path: &Path) -> Option<About> {
     let (whose, ru, en) = match parts.as_slice() {
         ["windows"] => (
             Whose::Windows,
-            "Сама Windows. Вручную отсюда ничего удалять нельзя: компьютер может не включиться. Часть файлов посчитана дважды, потому что у них по два имени.",
-            "Windows itself. Delete nothing here by hand: the PC may not start any more. Some files are counted twice, because they have two names.",
+            "Сама Windows. Вручную отсюда ничего удалять нельзя: компьютер может не включиться.",
+            "Windows itself. Delete nothing here by hand: the PC may not start any more.",
         ),
         ["windows", "winsxs"] => (
             Whose::Windows,
-            "Запасные части Windows: с ними она обновляется и чинит себя. На деле папка меньше: те же файлы лежат и в соседних. Удалять нельзя.",
-            "Spare parts of Windows, for updates and repairs. It is smaller than it looks: the same files also lie next door. Do not delete it.",
+            "Запасные части Windows: с ними она обновляется и чинит себя. Удалять нельзя.",
+            "Spare parts of Windows, for updates and repairs. Do not delete it.",
         ),
         ["windows", "installer"] => (
             Whose::Windows,
@@ -271,6 +302,11 @@ pub fn about(path: &Path) -> Option<About> {
             Whose::Windows,
             "Файл подкачки: сюда Windows складывает то, что не поместилось в память. Размер она выбирает сама.",
             "The page file: Windows puts here what does not fit into memory. It chooses the size itself.",
+        ),
+        ["$mft" | "$logfile" | "$extend" | "$bitmap" | "$secure" | "$mftmirr", ..] => (
+            Whose::Windows,
+            "Служебные записи самого диска: список всех файлов и журнал изменений. Без них диск не прочитать.",
+            "Records of the drive itself: the list of all files and the journal of changes. It cannot be read without them.",
         ),
         ["hiberfil.sys"] => (
             Whose::Windows,
@@ -408,6 +444,8 @@ mod tests {
             (r"C:\Windows", Some(Whose::Windows)),
             (r"C:\Windows\WinSxS", Some(Whose::Windows)),
             (r"C:\pagefile.sys", Some(Whose::Windows)),
+            (r"C:\$Extend", Some(Whose::Windows)),
+            (r"C:\$Recycle.Bin", Some(Whose::Junk)),
             (r"C:\Windows\Temp", Some(Whose::Junk)),
             (r"C:\Users\Ann\AppData\Local\Temp", Some(Whose::Junk)),
             (r"C:\Windows.old", Some(Whose::Drives)),

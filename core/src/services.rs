@@ -21,8 +21,7 @@ pub enum Advice {
     Off,
     /// Worth switching off only on a weak PC.
     OffOnWeak,
-    /// Only the user knows: games or a phone stop working without it. It hardly costs anything, Windows starts it when it
-    /// is needed.
+    /// Only the user knows: games, a phone or the search in Start stop working the way they did.
     ByHand,
 }
 
@@ -46,10 +45,10 @@ pub const SERVICES: [Service; 12] = [
         "WSearch",
         Text::new("Индексирование поиска", "Windows Search indexing"),
         Text::new(
-            "Ускоряет поиск файлов, но постоянно грузит диск на слабых ПК",
-            "Speeds up file search but keeps the disk busy on weak PCs",
+            "Ускоряет поиск файлов, писем в Outlook и поиск в Пуске, но грузит диск на слабых ПК",
+            "Speeds up the search for files, mail in Outlook and in Start, but keeps the disk busy on weak PCs",
         ),
-        Advice::OffOnWeak,
+        Advice::ByHand,
     ),
     Service::new(
         "XblAuthManager",

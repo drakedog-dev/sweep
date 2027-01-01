@@ -299,10 +299,11 @@ impl Pc {
         match self {
             Self::This(ctx) => {
                 let start = std::time::Instant::now();
-                let found = space::look(Path::new(&format!(r"{letter}:\")), job, crate::win::give_way);
+                let used = self.volumes().iter().find(|v| v.letter == letter).map_or(0, |v| v.total - v.free);
+                let (found, way) = space::look_at_drive(letter, used, job, crate::win::give_way);
                 if let Some(s) = &found {
-                    let (gb, seconds) = (s.root.bytes >> 30, start.elapsed().as_secs());
-                    ctx.log(&format!("space on {letter}: {gb} GB in {} files, {seconds} s", s.root.files));
+                    let (gb, seconds) = (s.root.bytes >> 30, start.elapsed().as_secs_f32());
+                    ctx.log(&format!("space on {letter}: {gb} GB in {} files, {seconds:.1} s, {way}", s.root.files));
                 }
                 found
             }

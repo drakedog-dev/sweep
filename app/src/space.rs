@@ -610,7 +610,11 @@ fn pane(app: &App, thing: Thing, used: u64) -> Pane {
             pane.twins.push(act("space-into", w.t("Открыть", "Open"), false));
         }
     }
-    pane.twins.push(act("space-show", w.t("В Проводнике", "In Explorer"), false));
+    // Explorer does not show the records of the drive itself
+    let inside = path.as_deref().and_then(|p| p.get(3..)).unwrap_or_default().to_lowercase();
+    if !["$mft", "$logfile", "$extend"].iter().any(|r| inside.starts_with(r)) {
+        pane.twins.push(act("space-show", w.t("В Проводнике", "In Explorer"), false));
+    }
     if let Some(about) = path.as_deref().and_then(|p| space::about(p.as_ref())) {
         pane.note = w.of(&about.text).into();
         let (id, ru, en) = match about.whose {

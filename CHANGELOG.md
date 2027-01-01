@@ -6,13 +6,14 @@ All notable changes to Sweep. The newest version is at the top; every version ha
 See what takes the room on your drives, and get every setting back exactly the way it was.
 
 ### New
-- **A map of the drive.** The new page Space shows a drive as tiles, and the size of a tile is the size of a folder. Press a folder twice to go into it, Back or Escape leads out again. The page only shows: nothing can be deleted there
+- **A map of the drive.** The new page Space shows a drive as tiles, and the size of a tile is the size of a folder. Press a folder twice to go into it, Back or Escape leads out again. Sweep reads the file table of the drive, so a million files take seconds. The page only shows: nothing can be deleted there
 - **What a folder is for.** Windows, WinSxS, the page file, AppData, a Steam library: a few words next to the map say what it is, whether Windows needs it, and where it can be cleaned or removed safely
 - **The largest files.** One button lists the two hundred largest files of the drive, wherever they lie, and shows each of them in Explorer
 
 ### Better
 - Text is easier to read, in black and in white: the pale shades are stronger and the smallest letters are larger. It keeps a contrast of 4.5 to 1 and more, whatever wallpaper lies behind the glass
 - "Less animation and transparency", "Full power" and every switch under Tracking and ads bring back exactly what was there before, also your own power plan or a setting made by an administrator. Until now they came back with the values of a new Windows
+- "Set Windows up" leaves the index of Windows Search on, also on a modest PC: Start and Outlook search through it
 - Guard no longer removes an app that you have installed again yourself: it asks. "Leave it" ends the question, and one question is asked once, not every day
 - Install Xbox Game Bar again after removing it here, and recording of games works the way it did before
 - While a game, a film or a presentation takes the whole screen, whatever Sweep does by itself waits: the look of Guard, the weekly cleaning, the search for updates

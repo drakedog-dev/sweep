@@ -37,7 +37,7 @@ And puts everything back if you change your mind.</p>
 
 See what takes the room on your drives, and get every setting back exactly the way it was.
 
-- **A map of the drive.** The new page Space shows a drive as tiles, and the size of a tile is the size of a folder. Press a folder twice to go into it, Back or Escape leads out again. The page only shows: nothing can be deleted there.
+- **A map of the drive.** The new page Space shows a drive as tiles, and the size of a tile is the size of a folder. Press a folder twice to go into it, Back or Escape leads out again.
 - **What a folder is for.** Windows, WinSxS, the page file, AppData, a Steam library: a few words next to the map say what it is, whether Windows needs it, and where it can be cleaned or removed safely.
 - **The largest files.** One button lists the two hundred largest files of the drive, wherever they lie, and shows each of them in Explorer.
 
@@ -85,7 +85,7 @@ New versions come from the makers' own sites through winget, the package manager
 
 ### Shows what takes the room
 
-A drive as a map: the larger the tile, the larger the folder. Go into it with two presses, or list the two hundred largest files of the drive. Well-known folders say what they are for, so nobody deletes half of Windows by mistake. The page only shows, nothing can be deleted there.
+A drive as a map: the larger the tile, the larger the folder. Sweep reads it out of the file table of the drive, a million files in seconds. Go into it with two presses, or list the two hundred largest files of the drive. Well-known folders say what they are for, so nobody deletes half of Windows by mistake. The page only shows, nothing can be deleted there.
 
 ![The map of a drive: folders as tiles, a list and an explanation](docs/space.webp)
 

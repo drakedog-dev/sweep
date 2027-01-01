@@ -24,6 +24,7 @@ user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
 user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, *[ctypes.c_int] * 4, wintypes.UINT]
 TOPMOST = wintypes.HWND(-1)
 failures: list[str] = []
+started: list[subprocess.Popen] = []
 sys.stdout.reconfigure(line_buffering=True)
 faulthandler.dump_traceback_later(1300, exit=True)          # says where it hangs before the step runs out of time
 
@@ -483,6 +484,7 @@ def memory(pid: int) -> float:
 def start(*args: str) -> tuple[subprocess.Popen, int]:
     t = time.time()
     p = subprocess.Popen([EXE, *args])
+    started.append(p)
     hwnd = window_of(p.pid)
     check(f"the window opens {' '.join(args)}", bool(hwnd), f"{time.time() - t:.2f} s")
     if not hwnd:
@@ -588,7 +590,9 @@ def main() -> None:
         shot(f"real-{name}")
     go(hwnd, "space", 2)
     shot("real-space-looking")
-    check("drive C is looked through", said_in(log, "space on C:", 400))
+    check("drive C is looked through", said_in(log, "space on C:", 200))
+    said = [line for line in log.read_text("utf-8").splitlines() if "space on C:" in line][-1:]
+    check("out of its file table", bool(said) and said[0].endswith("file table"), str(said))
     time.sleep(1.5)
     space(hwnd, "real")
     memory(p.pid)
@@ -660,5 +664,8 @@ if __name__ == "__main__":
     try:
         main()
     finally:
+        for one in started:
+            if one.poll() is None:
+                one.kill()
         print("failed:", failures or "nothing")
     sys.exit(1 if failures else 0)

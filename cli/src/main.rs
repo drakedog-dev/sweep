@@ -22,7 +22,7 @@ const HELP: &str = "sweep-cli [--data FOLDER] COMMAND
   registry         registry entries that cleaning would remove
   volumes          drives of this PC
   drive LETTER     junk on one drive, with the files
-  space FOLDER     what takes the room in a folder or on a drive, the largest files
+  space FOLDER     what takes the room in a folder or on a drive (C:), the largest files
   sessions         quarantine and registry backups
   programs         installed programs and Store apps
   leftovers        what every installed program would leave behind
@@ -104,13 +104,21 @@ fn answer(ctx: &Ctx, args: &[&str]) -> Option<Value> {
             json!({ "seconds": took(), "bytes": junk.bytes(), "piles": junk })
         }
         ["space", folder] => {
-            let found = space::look(folder.as_ref(), &Job::silent(), || ())?;
+            let (found, way) = match folder.trim_end_matches('\\').as_bytes() {
+                [letter, b':'] => {
+                    let letter = letter.to_ascii_uppercase() as char;
+                    let used = sys::volumes().iter().find(|v| v.letter == letter).map_or(0, |v| v.total - v.free);
+                    space::look_at_drive(letter, used, &Job::silent(), || ())
+                }
+                _ => (space::look(folder.as_ref(), &Job::silent(), || ()), "folder by folder".into()),
+            };
+            let found = found?;
             let one = |(n, node): (usize, &space::Node)| {
                 let about = space::about(&found.path(&[n])).map(|a| a.text.en);
                 json!({ "name": node.name, "bytes": node.bytes, "files": node.files, "folder": node.is_folder, "about": about })
             };
             let inside: Vec<Value> = found.root.inside.iter().enumerate().map(one).collect();
-            json!({ "seconds": took(), "bytes": found.root.bytes, "files": found.root.files, "rest": found.root.rest, "inside": inside, "largest": found.largest })
+            json!({ "seconds": took(), "way": way, "bytes": found.root.bytes, "files": found.root.files, "rest": found.root.rest, "inside": inside, "largest": found.largest })
         }
         ["sessions"] => json!({ "quarantine": quarantine::sessions(ctx), "registry": regclean::backups(ctx) }),
         ["programs"] => {
