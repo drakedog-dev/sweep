@@ -1,0 +1,65 @@
+release: success
+run: https://github.com/drakedog-dev/sweep/actions/runs/53119507534
+commit: 7dbf761defad6b1bea48f1696b42d21237820c98
+
+--- build.txt (last 26 of 26 lines)
+version 2.3.2, nothing to release: False
+Games are left alone: Sweep looks for no junk in their folders, and their saves are yours to decide about.
+
+### Better
+- The search for junk on a drive no longer enters the folders of programs and games, wherever they are installed. World of Warcraft in `D:\World of Warcraft`, a Steam library, Epic Games, Xbox or an old game without a launcher: caches, logs, add-ons and downloads at work stay as they are
+- The cache of shaders that NVIDIA keeps in the Temp folder is not junk. Without it games stutter until it is made again
+- After a game is removed, its saves, mods and settings are shown and not ticked, in its folder, in AppData and in the registry
+- A game that only Steam, Ubisoft Connect or another launcher can remove: Sweep waits until it is really gone. It used to say that the game is still here while Steam was asking. A launcher that was closed is started with your rights, not as administrator
+- Before a launcher is removed, Sweep names the games in its folder: the uninstaller of Steam takes them along
+- The search over all pages (Ctrl+K) understands words of both languages, and letters typed with the wrong keyboard layout
+
+### Fixed
+- Together with Epic Games Launcher the folder with all its games could be ticked as a leftover, and together with Battle.net the tool that updates and removes World of Warcraft
+- "Set Windows up" switched off the services of Xbox on a modest PC. Game Pass, Minecraft, some games on Steam and the Xbox controller need them, so they are left to you now. If you miss them, they are switched on again under System, Services
+- A program on an external disk was taken for a removed one while another disk had its letter
+- When the power went off in the middle of a move from another disk to quarantine, the file stayed there under a strange name. Now it gets its name back at the next start
+
+### Download
+
+| File | Size | SHA-256 |
+|---|---|---|
+| [Sweep-Setup-2.3.2.exe](https://github.com/drakedog-dev/sweep/releases/download/v2.3.2/Sweep-Setup-2.3.2.exe) | 8.3 MB | `0128220a3375ceead228c98e1df02fef8639643a3c61de40850cea7f0e75f8d4` |
+
+Windows 10 and 11, 64-bit. Installer not signed yet. Check the file in PowerShell: `Get-FileHash .\Sweep-Setup-2.3.2.exe`
+
+Sweep tells about this update by itself when it starts, and your settings, quarantine and history stay. Earlier versions: [changelog](https://github.com/drakedog-dev/sweep/blob/main/CHANGELOG.md)
+
+--- installer.txt (last 32 of 32 lines)
+      made small: CASCADIA_HOSTING_WINDOW_CLASS
+ok    it installs
+ok    it is in the Start menu
+ok    Windows lists it once  (['2.3.2'])
+ok    the installed program opens
+ok    the first start asks about the terms
+ok    an update closes it
+ok    and opens it again
+ok    an installer closes it at any moment
+ok    and next to the clock too  (hidden: True, answer 0 after 0.0 s)
+ok    it uninstalls
+ok    Sweep 1.0.31 is downloaded
+ok    Sweep 1.0.31 installs
+ok    Sweep 1.0.31 took the file to quarantine
+ok    the new version installs over it
+ok    the old window is closed
+ok    the files of Python and Qt are gone  (['LICENSE.txt', 'Sweep.exe', 'THIRD-PARTY.txt', 'unins000.dat', 'unins000.exe'])
+ok    Windows lists one Sweep, the new one  (['2.3.2'])
+ok    one shortcut in the Start menu  (['Sweep.lnk'])
+ok    the tasks of Guard and the weekly cleaning stay
+ok    it opens by itself  ([6100])
+ok    its window is there
+ok    no terms to accept again, junk is counted
+ok    the light theme is the white look
+ok    the file that 1.x cleaned goes back
+ok    the settings are kept  ([])
+ok    Guard looks without a window
+ok    it uninstalls
+ok    its tasks are gone
+ok    its folder is gone
+ok    quarantine and settings stay
+failed: nothing
