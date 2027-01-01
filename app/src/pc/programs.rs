@@ -16,8 +16,9 @@ use sweep_core::uninstall::watch::Control;
 use sweep_core::uninstall::{self, remove};
 use sweep_core::winget::parse::{Package, SearchRow};
 use sweep_core::winget::progress::{Phase, State};
+use sweep_core::winget::source::{Doubt, Proof};
 use sweep_core::winget::updates::{Around, Done, ScanError, Update, Upgrade, with_a_retry};
-use sweep_core::winget::{Winget, identity, identity::Suspect};
+use sweep_core::winget::{Winget, identity};
 use sweep_core::{Job, quarantine, restore_point, sys, tuning};
 
 use super::{DEMO, Pc, TraceItem};
@@ -372,6 +373,7 @@ impl Pc {
                 before: &u.version,
                 target: &u.available,
                 msix: identity::is_msix(&u.package.installer),
+                program: u.program.as_ref(),
                 still_there: &still_there,
                 helper: helper.as_deref(),
             };
@@ -648,21 +650,27 @@ fn demo_updates() -> Vec<Update> {
             sha256: true,
             ..Package::default()
         },
-        program: Some(Program { icon: title.into(), ..Program::default() }),
+        program: Some(Program { icon: title.into(), urls: vec![format!("https://{host}/")], ..Program::default() }),
+        proof: Some(Proof::Listed),
         ..Update::default()
     };
     vec![
-        u("Telegram.TelegramDesktop", "Telegram Desktop", "5.9.0", "5.9.2", "telegram.org"),
-        u("7zip.7zip", "7-Zip", "23.01", "26.04", "7-zip.org"),
-        u("OBSProject.OBSStudio", "OBS Studio", "31.0.0", "32.0.4", "obsproject.com"),
-        Update { running: true, ..u("VideoLAN.VLC", "VLC media player", "3.0.20", "3.0.21", "videolan.org") },
-        Update { store_only: true, ..u("Spotify.Spotify", "Spotify", "1.2.40.599", "1.2.48.405", "spotify.com") },
+        u("Telegram.TelegramDesktop", "Telegram Desktop", "5.9.0", "5.9.2", "github.com/telegramdesktop"),
+        u("7zip.7zip", "7-Zip", "23.01", "26.04", "github.com/ip7z"),
+        u("OBSProject.OBSStudio", "OBS Studio", "31.0.0", "32.0.4", "github.com/obsproject"),
+        Update { running: true, ..u("VideoLAN.VLC", "VLC media player", "3.0.20", "3.0.21", "get.videolan.org") },
         Update {
-            suspect: Some(Suspect::Owner),
+            proof: None,
+            doubt: Some(Doubt::Store),
+            ..u("Spotify.Spotify", "Spotify", "1.2.40.599", "1.2.48.405", "spotify.com")
+        },
+        Update {
+            proof: None,
+            doubt: Some(Doubt::Author),
             installed_name: "FlClash X".into(),
             installed_owner: "pluralplay".into(),
             catalogue_owner: "chen08209".into(),
-            ..u("chen08209.FlClash", "FlClash", "0.4.2", "0.8.92", "github.com")
+            ..u("chen08209.FlClash", "FlClash", "0.4.2", "0.8.92", "github.com/chen08209")
         },
     ]
 }

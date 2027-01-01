@@ -1,11 +1,10 @@
 //! Is the catalogue entry really the installed program?
 //!
 //! winget links an installed program to a catalogue entry by its installer code or by its name. A fork that kept the
-//! original installer code (FlClash X, a fork of FlClash) is then offered the original program as an "update".
+//! original installer code (FlClash X, a fork of FlClash) is then offered the original program as an "update". What follows
+//! from the names and addresses is decided in `source.rs`.
 
 use std::collections::BTreeSet;
-
-use serde::Serialize;
 
 use super::parse::shortened;
 use crate::programs::{Program, StoreApp};
@@ -75,7 +74,7 @@ fn is_letter(c: char) -> bool {
 }
 
 /// Text without what is in round and square brackets.
-fn without_brackets(text: &str) -> String {
+pub(super) fn without_brackets(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
     while let Some(at) = rest.find(['(', '[']) {
@@ -149,26 +148,6 @@ pub fn owners<'a>(urls: impl IntoIterator<Item = &'a String>) -> BTreeSet<String
         })
         .filter(|n| !n.is_empty() && !NOT_ACCOUNTS.contains(&n.as_str()))
         .collect()
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Suspect {
-    Edition,
-    Owner,
-}
-
-/// Why the catalogue entry looks like another program than the installed one.
-pub fn suspect(
-    installed: &str,
-    catalogue: &str,
-    mine: &BTreeSet<String>,
-    theirs: &BTreeSet<String>,
-) -> Option<Suspect> {
-    if !mine.is_empty() && !theirs.is_empty() && mine.is_disjoint(theirs) {
-        return Some(Suspect::Owner);
-    }
-    (relation(installed, catalogue) == Relation::Edition).then_some(Suspect::Edition)
 }
 
 fn letters(name: &str) -> String {
@@ -305,12 +284,9 @@ mod tests {
     }
 
     #[test]
-    fn another_author_is_suspect() {
+    fn accounts_on_github() {
         let set = |u: &str| owners(&[u.to_string()]);
-        let (a, b) = (set("https://github.com/someone/tool"), set("https://www.github.com/Someone-Else/tool"));
-        assert_eq!(suspect("Some Tool", "Some Tool", &a, &b), Some(Suspect::Owner));
-        assert_eq!(suspect("Some Tool", "Some Tool", &a, &a), None);
-        assert_eq!(suspect("Some Tool", "Some Tool", &a, &set("https://tool.org")), None);
+        assert!(set("https://www.github.com/Someone-Else/tool").contains("someone-else"));
         assert!(set("https://github.com/orgs/x").is_empty() && set("https://github.com/").is_empty());
     }
 

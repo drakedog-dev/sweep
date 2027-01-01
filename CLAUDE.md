@@ -46,6 +46,9 @@ Repository: `drakedog-dev/sweep`. Version 1.x (Python, PySide6) lives in the bra
 - `core/src/before.rs`: what stood in the registry before a switch changed it. Whatever changes a setting of Windows notes it there first and brings
   exactly that back.
 - `peek.rs`: the files behind a row, a page on top of the one it was opened from.
+- `core/src/winget/source.rs`: who may be updated or installed. Only what has a proof (the list `MAKERS` with the download addresses of known makers, or the
+  program itself names the same site); everything else is shown with its `Doubt` and cannot be ticked. There is no "update it anyway", and there shall be none.
+  `tests/winget.rs` holds the 41 offers against the catalogue of the day: when a maker moves, its line in `MAKERS` has to follow.
 - `installed.rs` removal in six steps (`core/src/uninstall/watch.rs` notices an uninstaller that hangs), `market.rs` updates, installs and their queue, `watch.rs` Guard, `own.rs` Sweep's own updates.
 - `app/fonts/` are cuts of Inter made by `tools/fonts.py`; `app/sweep.ico` and `docs/logo.png` by `tools/app_icon.py`;
   the button and the numbers of the README by `tools/download_button.py` and `tools/readme_strip.py`; icons by `tools/icons.py`; `installer/THIRD-PARTY.txt` by `tools/licences.py` (after every change of `Cargo.lock`).

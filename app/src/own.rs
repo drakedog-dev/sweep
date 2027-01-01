@@ -25,7 +25,10 @@ const NEWS: (&str, [Text; 5]) = (
             "У известных папок написано, для чего они и можно ли их трогать.",
             "Well-known folders say what they are for, and whether they may be touched.",
         ),
-        Text::new("Текст стал заметнее, в чёрном и в белом виде.", "Text is easier to read, in black and in white."),
+        Text::new(
+            "Программы обновляются только с подтверждённых адресов их авторов. Остальные показаны отдельно, с причиной.",
+            "Programs are updated only from proven addresses of their makers. The others are shown apart, with the reason.",
+        ),
         Text::new(
             "Настройки Windows, которые меняет Sweep, возвращаются точно такими, какими были.",
             "Settings of Windows that Sweep changes come back exactly the way they were.",

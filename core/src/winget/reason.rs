@@ -22,6 +22,8 @@ pub enum Reason {
     Running,
 
     NotFound,
+    /// The download does not come from the maker as far as Sweep can prove, see `source.rs`. Nothing was downloaded.
+    Unproven,
     /// The downloaded file is not the one in the catalogue.
     Hash,
     Download,

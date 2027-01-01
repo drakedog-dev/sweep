@@ -7,10 +7,12 @@ use std::time::Instant;
 
 use sweep_core::Job;
 use sweep_core::catalog::{self, CATEGORIES, Category, PRESETS, PROGRAMS};
-use sweep_core::winget::identity::{self, Suspect};
+use sweep_core::programs::Program;
+use sweep_core::winget::identity;
 use sweep_core::winget::parse::SearchRow;
 use sweep_core::winget::progress::{Phase, State};
 use sweep_core::winget::reason::Reason;
+use sweep_core::winget::source::{Doubt, Proof};
 use sweep_core::winget::updates::{Done, Update};
 
 use crate::installed::pictured;
@@ -47,8 +49,6 @@ pub struct Market {
     /// This winget is too old to be relied on.
     old: bool,
     ticks: HashSet<String>,
-    /// "The same program", said the user about a doubtful row.
-    trusted: HashSet<String>,
 
     here: Option<Here>,
     asking: bool,
@@ -136,16 +136,12 @@ impl Market {
 
     /// Pictures of the first programs that wait for an update.
     pub fn first_pictures(&self, known: &HashMap<String, slint::Image>, most: usize) -> Vec<slint::Image> {
-        let updates = self.updates.iter().flatten().flatten();
+        let updates = self.updates.iter().flatten().flatten().filter(|u| can_update(u));
         updates.filter_map(|u| known.get(&picture_of(u)).cloned()).take(most).collect()
     }
 
     pub fn updates_found(&self) -> Option<usize> {
-        self.updates.as_ref().and_then(|u| u.as_ref().ok()).map(Vec::len)
-    }
-
-    fn can_update(&self, u: &Update) -> bool {
-        !u.store_only && (u.suspect.is_none() || self.trusted.contains(&u.id))
+        self.updates.as_ref().and_then(|u| u.as_ref().ok()).map(|all| all.iter().filter(|u| can_update(u)).count())
     }
 
     fn is_wanted(&self, id: &str) -> bool {
@@ -260,7 +256,7 @@ impl App {
 
     /// Found while the window was away.
     fn tell_updates(&mut self) {
-        let (w, n) = (self.words, self.shown_updates().len());
+        let (w, n) = (self.words, self.market.updates_found().unwrap_or(0));
         if n > 0 {
             let found = w.count(n, ["обновление", "обновления", "обновлений"], ["update", "updates"]);
             let title = w.t("Для программ есть ", "For your programs: ") + &found;
@@ -276,8 +272,10 @@ impl App {
         self.market.updates.as_ref().and_then(|u| u.as_ref().ok()).map_or(&[], Vec::as_slice)
     }
 
-    fn update_at(&self, n: usize) -> Option<Update> {
-        self.shown_updates().get(n).cloned()
+    /// The update in a row. Below those that can be done stands a line of words, then those that Sweep leaves alone.
+    fn update_at(&self, row: usize) -> Option<Update> {
+        let sure = self.market.updates_found().unwrap_or(0);
+        self.shown_updates().get(if row > sure { row - 1 } else { row }).cloned()
     }
 
     pub fn tick_update(&mut self, n: usize) {
@@ -285,7 +283,7 @@ impl App {
             return;
         }
         self.chosen = n;
-        if let Some(u) = self.update_at(n).filter(|u| self.market.can_update(u))
+        if let Some(u) = self.update_at(n).filter(can_update)
             && !self.market.ticks.remove(&u.id)
         {
             self.market.ticks.insert(u.id);
@@ -575,19 +573,19 @@ impl App {
         match id {
             "updates-all" | "updates-ticked" => {
                 let all = id == "updates-all";
-                let wanted = |u: &&Update| self.market.can_update(u) && (all || self.market.ticks.contains(&u.id));
+                let wanted = |u: &&Update| {
+                    can_update(u) && if all { !wants_own_tick(u) } else { self.market.ticks.contains(&u.id) }
+                };
                 let orders = self.shown_updates().iter().filter(wanted).cloned().map(order).collect();
                 self.start_queue(true, orders);
             }
             "update-one" => {
-                let one = self.update_at(self.chosen).filter(|u| self.market.can_update(u));
+                let one = self.update_at(self.chosen).filter(can_update);
                 self.start_queue(true, one.into_iter().map(order).collect());
             }
-            "update-trust" => {
-                if let Some(u) = self.update_at(self.chosen) {
-                    self.market.ticks.insert(u.id.clone());
-                    self.market.trusted.insert(u.id);
-                }
+            "update-site" => {
+                let program = self.update_at(self.chosen).and_then(|u| u.program);
+                program.iter().filter_map(own_site).for_each(|site| self.pc.open(site));
             }
             "update-skip" => {
                 if let (Some(u), Some(Ok(list))) = (self.update_at(self.chosen), &mut self.market.updates) {
@@ -676,6 +674,21 @@ fn is_large(u: &Update) -> bool {
     matches!((first(&u.current), first(&u.available)), (Some(a), Some(b)) if a < b)
 }
 
+/// Only what has a proof, see `core/src/winget/source.rs`.
+fn can_update(u: &Update) -> bool {
+    u.doubt.is_none() && u.proof.is_some()
+}
+
+/// A large step of a program that is not on Sweep's list: "Update all" leaves it to the user.
+fn wants_own_tick(u: &Update) -> bool {
+    is_large(u) && u.proof != Some(Proof::Listed)
+}
+
+/// The site the installed program names as its own.
+fn own_site(p: &Program) -> Option<&str> {
+    p.urls.iter().map(String::as_str).find(|u| u.starts_with("https://") || u.starts_with("http://"))
+}
+
 // ---- the pages ----
 
 pub fn updates_page(app: &App) -> View {
@@ -684,8 +697,12 @@ pub fn updates_page(app: &App) -> View {
     }
     let w = app.words;
     let m = &app.market;
-    let found = app.shown_updates();
+    let all = app.shown_updates();
+    let found: Vec<&Update> = all.iter().filter(|u| can_update(u)).collect();
+    let left: Vec<&Update> = all.iter().filter(|u| !can_update(u)).collect();
     let ticked = m.ticks.len();
+    // The line of words between the two lists cannot be chosen
+    let chosen = app.chosen + usize::from(app.chosen == found.len());
     let mut v = View {
         tools: vec![tool("look", icons::REFRESH_CW, w.t("Проверить снова", "Check again"), m.scan.is_none())],
         number: found.len().to_string(),
@@ -707,14 +724,15 @@ pub fn updates_page(app: &App) -> View {
             column(&w.t("Состояние", "State"), 158.0, true),
         ],
         pictures: true,
-        chosen: Some(app.chosen),
-        remark: if m.checked_at.is_empty() {
-            w.t("Официальные сайты, проверка SHA-256", "Official sites, SHA-256 checked")
-        } else {
-            w.t("Проверено в ", "Checked at ") + &m.checked_at
+        chosen: Some(chosen),
+        remark: {
+            let sources = w
+                .t("Только с адресов авторов, с проверкой SHA-256", "From the makers' addresses only, SHA-256 checked");
+            let checked = w.t(". Проверено в ", ". Checked at ") + &m.checked_at;
+            if m.checked_at.is_empty() { sources } else { sources + &checked }
         },
         cells_press: true,
-        framed: Some(app.chosen).filter(|n| *n < found.len()),
+        framed: Some(chosen).filter(|n| *n < found.len()),
         columns_of_cells: found.len().max(22),
         ..View::default()
     };
@@ -731,18 +749,7 @@ pub fn updates_page(app: &App) -> View {
         v.tools.push(tool("updates-hidden", icons::ROTATE_CCW, label, m.scan.is_none()));
     }
     back_to_queue(app, true, &mut v);
-    v.cells = found
-        .iter()
-        .map(|u| {
-            if !m.can_update(u) {
-                5
-            } else if m.ticks.contains(&u.id) {
-                9
-            } else {
-                1
-            }
-        })
-        .collect();
+    v.cells = found.iter().map(|u| if m.ticks.contains(&u.id) { 9 } else { 1 }).collect();
     if let Some((stage, done, all)) = &m.scan {
         (v.number, v.say) = ("0".into(), w.t("Ищу обновления", "Looking for updates"));
         v.framed = None;
@@ -794,103 +801,172 @@ pub fn updates_page(app: &App) -> View {
         v.say = w.t("Всё обновлено", "Everything is up to date");
         v.say_more = w.t("у программ последние версии", "programs have their newest versions");
         v.cells = vec![7; 22];
+        (v.columns_of_cells, v.cells_press) = (22, false);
         v.empty = w.t(
             "winget знает не все программы, остальные обновляются сами",
             "winget does not know every program, the others update themselves",
         );
-        return v;
+        if left.is_empty() {
+            return v;
+        }
     }
-    let can = found.iter().filter(|u| m.can_update(u)).count();
+    let can = found.iter().filter(|u| !wants_own_tick(u)).count();
     let free = !m.is_working();
     if ticked > 0 && free {
         v.acts = vec![act("updates-ticked", w.t("Обновить выбранные", "Update chosen"), true)];
     } else if can > 0 && free {
         v.acts = vec![act("updates-all", w.t("Обновить всё", "Update all"), true)];
     }
-    v.rows = found
-        .iter()
-        .map(|u| {
-            let (state, tone) = if u.suspect.is_some() && !m.trusted.contains(&u.id) {
-                (w.t("другая программа?", "another program?"), WARN)
-            } else if u.store_only {
-                (w.t("из Microsoft Store", "from Microsoft Store"), DIM)
-            } else if u.running {
-                (w.t("открыта", "open"), WARN)
-            } else if is_large(u) {
-                (w.t("крупное обновление", "major update"), DIM)
-            } else {
-                (String::new(), DIM)
-            };
-            Row {
-                tick: if m.can_update(u) { i32::from(m.ticks.contains(&u.id)) } else { 3 },
-                cells: list(vec![cell(u.current.clone(), DIM), cell(u.available.clone(), PLAIN), cell(state, tone)]),
-                ..pictured(app, &picture_of(u), row(u.title.clone(), -1))
-            }
-        })
-        .collect();
-    v.pane = found.get(app.chosen).map(|u| update_pane(app, u));
+    let line = |u: &Update, tick: i32, (state, tone): (String, i32)| {
+        let new = if can_update(u) { PLAIN } else { DIM };
+        let cells = vec![cell(u.current.clone(), DIM), cell(u.available.clone(), new), cell(state, tone)];
+        Row { tick, cells: list(cells), ..pictured(app, &picture_of(u), row(called(u), -1)) }
+    };
+    let sure = found.iter().map(|u| {
+        let state = if u.running {
+            (w.t("открыта", "open"), WARN)
+        } else if wants_own_tick(u) {
+            (w.t("крупное, отметьте сами", "major, tick it yourself"), DIM)
+        } else if is_large(u) {
+            (w.t("крупное обновление", "major update"), DIM)
+        } else {
+            (String::new(), DIM)
+        };
+        line(u, i32::from(m.ticks.contains(&u.id)), state)
+    });
+    v.rows = sure.collect();
+    if !left.is_empty() {
+        let name = w.t("Эти Sweep не обновляет", "These Sweep leaves alone");
+        v.rows.push(Row { head: true, ..row(name, -1) });
+        v.rows.extend(left.iter().map(|u| line(u, 3, (in_short(w, u), DIM))));
+    }
+    v.pane = app.update_at(chosen).map(|u| update_pane(app, &u));
     v
+}
+
+/// What is left alone goes by the name the user knows from Windows, for the catalogue may mean something else.
+fn called(u: &Update) -> String {
+    if can_update(u) || u.installed_name.is_empty() { u.title.clone() } else { u.installed_name.clone() }
+}
+
+/// Why Sweep leaves it alone, for the list.
+fn in_short(w: Words, u: &Update) -> String {
+    match u.doubt {
+        Some(Doubt::Store) => w.t("из Microsoft Store", "from Microsoft Store"),
+        Some(Doubt::Itself) => w.t("обновляется сама", "updates itself"),
+        Some(Doubt::Edition | Doubt::Name | Doubt::Nobody) => w.t("другая программа?", "another program?"),
+        Some(Doubt::Author) => w.t("другой автор", "another author"),
+        Some(Doubt::Line) => w.t("другая ветка", "another line"),
+        Some(Doubt::Early) => w.t("пробная версия", "a trial version"),
+        Some(Doubt::Address) => w.t("источник не подтверждён", "source not proven"),
+        Some(Doubt::Unchecked) | None => w.t("файл не проверить", "cannot be checked"),
+    }
+}
+
+/// The same in whole sentences.
+fn at_length(w: Words, u: &Update) -> String {
+    let (mine, theirs) = (&u.installed_name, &u.title);
+    match u.doubt {
+        Some(Doubt::Store) => w.t(
+            "Программа из Microsoft Store и обновляется там. Версия с сайта встала бы второй копией.",
+            "The program came from Microsoft Store and is updated there. The website's version would be a second copy.",
+        ),
+        Some(Doubt::Itself) => w.t(
+            "Эта программа обновляется сама, вместе с Windows или своим обновлением. Второе поверх только мешает.",
+            "It updates itself, together with Windows or on its own. A second hand would only be in the way.",
+        ),
+        Some(Doubt::Nobody) => w.t(
+            "В списке программ Windows её нет, поэтому сверить не с чем.",
+            "Windows does not list this program, so there is nothing to compare it with.",
+        ),
+        Some(Doubt::Author) if !u.installed_owner.is_empty() && !u.catalogue_owner.is_empty() => match w.0 {
+            Lang::Ru => format!(
+                "Это другая программа: ваша от {}, а в каталоге от {}. Она заменила бы вашу, поэтому Sweep её не ставит.",
+                u.installed_owner, u.catalogue_owner
+            ),
+            Lang::En => format!(
+                "This is another program: yours is by {}, the catalogue's by {}. It would replace yours, so Sweep does not install it.",
+                u.installed_owner, u.catalogue_owner
+            ),
+        },
+        Some(Doubt::Author) => w.t(
+            "В каталоге программа с таким же названием, но от другого автора.",
+            "The catalogue has a program with the same name by another author.",
+        ),
+        Some(Doubt::Edition | Doubt::Name) => match w.0 {
+            Lang::Ru => {
+                format!("У вас «{mine}», а в каталоге «{theirs}». Sweep не уверен, что это одна и та же программа.")
+            }
+            Lang::En => {
+                format!("You have {mine}, the catalogue has {theirs}. Sweep is not sure that they are the same.")
+            }
+        },
+        Some(Doubt::Line) => match w.0 {
+            Lang::Ru => format!("У вас «{mine}», а в каталоге «{theirs}»: другая ветка или другой язык."),
+            Lang::En => format!("You have {mine}, the catalogue has {theirs}: another line or another language."),
+        },
+        Some(Doubt::Early) => w.t(
+            "Новая версия пробная. Sweep предлагает только готовые.",
+            "The new version is a trial one. Sweep offers finished versions only.",
+        ),
+        Some(Doubt::Address) => match w.0 {
+            Lang::Ru => format!(
+                "Каталог скачивает её с {}. Подтвердить, что это адрес автора, не удалось. Новую версию берите на сайте программы.",
+                u.host
+            ),
+            Lang::En => format!(
+                "The catalogue downloads it from {}. Sweep cannot prove that this is its maker's address. Get the new version from the program's site.",
+                u.host
+            ),
+        },
+        Some(Doubt::Unchecked) | None => w.t(
+            "В каталоге нет контрольной суммы или защищённого адреса, проверить файл нечем.",
+            "The catalogue has no checksum or no encrypted address, so the file cannot be checked.",
+        ),
+    }
 }
 
 fn update_pane(app: &App, u: &Update) -> Pane {
     let w = app.words;
-    let doubtful = u.suspect.filter(|_| !app.market.trusted.contains(&u.id));
     let mut pairs = vec![
         pair(w.t("Сейчас", "Now"), u.current.clone()),
         pair(w.t("Новая", "New"), u.available.clone()),
         pair(w.t("Источник", "Source"), u.host.split('/').next().unwrap_or_default().into()),
     ];
     pairs.retain(|p| !p.value.is_empty());
-    let note = match doubtful {
-        Some(Suspect::Owner) => match w.0 {
-            Lang::Ru => format!(
-                "Похоже, это другая программа: ваша от {}, а в каталоге от {}. Если обновить, она заменит вашу.",
-                u.installed_owner, u.catalogue_owner
-            ),
-            Lang::En => format!(
-                "This looks like another program: yours is by {}, the catalogue's by {}. It would replace yours.",
-                u.installed_owner, u.catalogue_owner
-            ),
-        },
-        Some(Suspect::Edition) => match w.0 {
-            Lang::Ru => {
-                format!("Похоже, это другая программа: у вас «{}», в каталоге «{}».", u.installed_name, u.title)
+    let mut acts = vec![act("update-skip", w.t("Не предлагать", "Do not offer"), false)];
+    let note = if can_update(u) {
+        let proof = match u.proof {
+            Some(Proof::SameSite) => {
+                w.t("Адрес автора, его же называет сама программа: ", "The maker's address, the program names it too: ")
             }
-            Lang::En => format!(
-                "This looks like another program: you have {}, the catalogue has {}.",
-                u.installed_name, u.title
-            ),
-        },
-        None if u.store_only => w.t(
-            "Программа из Microsoft Store и обновляется там. Версия с сайта встала бы второй копией.",
-            "The program came from Microsoft Store and is updated there. The website's version would be a second copy.",
-        ),
-        None if u.running => w.t(
+            _ => w.t("Адрес автора проверен: ", "The maker's own address: "),
+        };
+        let notes: String = u.package.notes.chars().take(700).collect();
+        let more = if notes.len() < u.package.notes.len() { "…" } else { "" };
+        let open = w.t(
             "Программа открыта. Закройте её, иначе обновление может не встать.",
             "The program is open. Close it, or the update may not take.",
-        ),
-        None => {
-            let notes: String = u.package.notes.chars().take(700).collect();
-            if notes.len() < u.package.notes.len() { notes + "…" } else { notes }
-        }
-    };
-    let mut acts = Vec::new();
-    if doubtful.is_some() {
-        acts.push(act("update-trust", w.t("Это та же программа", "It is the same program"), false));
-    } else if u.store_only {
-        acts.push(act("store-updates", w.t("Открыть Microsoft Store", "Open Microsoft Store"), false));
-    } else {
+        );
+        let rest = if u.running { open } else { notes + more };
         if !u.package.notes_url.is_empty() || !u.package.homepage.is_empty() {
             acts.push(act("update-notes", w.t("Что нового", "What is new"), false));
         }
         if !app.market.is_working() {
             acts.push(act("update-one", w.t("Обновить только эту", "Update only this one"), false));
         }
-    }
-    acts.insert(0, act("update-skip", w.t("Не предлагать", "Do not offer"), false));
+        format!("{proof}{}\n\n{rest}", u.host).trim_end().to_string()
+    } else {
+        if u.doubt == Some(Doubt::Store) {
+            acts.push(act("store-updates", w.t("Открыть Microsoft Store", "Open Microsoft Store"), false));
+        } else if u.program.as_ref().is_some_and(|p| own_site(p).is_some()) {
+            acts.push(act("update-site", w.t("Сайт программы", "The program's site"), false));
+        }
+        at_length(w, u)
+    };
     Pane {
-        title: u.title.clone(),
-        text: u.package.publisher.clone(),
+        title: called(u),
+        text: if can_update(u) { u.package.publisher.clone() } else { String::new() },
         picture: app.pictures.get(&picture_of(u)).cloned(),
         pairs,
         note,
@@ -1054,8 +1130,8 @@ pub fn install_page(app: &App) -> View {
                     "Already here from Microsoft Store. The website's version would be a second copy.",
                 ),
                 _ => w.t(
-                    "Sweep скачает установщик с сайта автора и сверит его с контрольной суммой из каталога.",
-                    "Sweep downloads the installer from the maker's site and checks it against the catalogue.",
+                    "Sweep проверит, что установщик лежит у автора программы, и сверит контрольную сумму. Если подтвердить не выйдет, ничего не скачает.",
+                    "Sweep makes sure that the installer comes from the program's maker and compares its checksum. Without proof nothing is downloaded.",
                 ),
             },
             acts: if free && !m.is_working() {
@@ -1309,6 +1385,10 @@ fn reason_text(w: Words, reason: Reason, code: u32) -> String {
         Reason::NotFound => w.t(
             "winget не видит эту программу установленной. Обновите её с сайта автора.",
             "winget does not see this program installed. Update it from its maker's site.",
+        ),
+        Reason::Unproven => w.t(
+            "Не удалось подтвердить, что файл лежит у автора программы, поэтому ничего не скачано.",
+            "Sweep could not prove that the file comes from the program's maker, so nothing was downloaded.",
         ),
         Reason::Hash => w.t(
             "Файл не совпал с контрольной суммой, поэтому не запускался.",

@@ -4,10 +4,11 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use sweep_core::catalog::PROGRAMS;
 use sweep_core::winget::progress::{Phase, State};
 use sweep_core::winget::reason::Reason;
 use sweep_core::winget::updates::{Around, Done, Upgrade, with_a_retry};
-use sweep_core::winget::{End, Winget, user};
+use sweep_core::winget::{End, Winget, source, user};
 use sweep_core::{Ctx, Env, Job, sys};
 
 /// The vendor's server failing is not a fault of Sweep: say so and skip what needs it.
@@ -38,7 +39,14 @@ fn winget_for_real() {
     let list = w.updates(&around, &job).unwrap();
     println!("{} updates in {:?}", list.len(), start.elapsed());
     for u in &list {
-        println!("  {} {} -> {} @{} {:?}", u.id, u.current, u.available, u.host, u.suspect);
+        println!(
+            "  {} {} -> {} @{} {:?}",
+            u.id,
+            u.current,
+            u.available,
+            u.host,
+            u.proof.map_or_else(|| format!("{:?}", u.doubt), |p| format!("{p:?}"))
+        );
     }
     assert!(!list.is_empty());
     assert!(
@@ -49,7 +57,29 @@ fn winget_for_real() {
     assert!(known * 10 >= list.len() * 8, "address and checksum known for {known} of {}", list.len());
     let matched = list.iter().filter(|u| u.program.is_some()).count();
     assert!(matched * 10 >= list.len() * 7, "{matched} of {} found in Windows' list", list.len());
-    assert!(list.iter().filter(|u| u.suspect.is_some()).count() <= 2, "almost nothing looks like another program");
+    let proven = list.iter().filter(|u| u.proof.is_some()).count();
+    println!("{proven} of {} have a proof", list.len());
+    assert!(list.iter().all(|u| u.proof.is_some() != u.doubt.is_some()));
+    assert!(list.iter().rposition(|u| u.proof.is_some()).unwrap() < proven, "what can be done stands first");
+    for (id, expected) in [("Google.Chrome", true), ("7zip.7zip", true), ("Microsoft.Edge", false)] {
+        if let Some(u) = list.iter().find(|u| u.id == id) {
+            assert_eq!(u.proof.is_some(), expected, "{id}: {:?}", u.doubt);
+        }
+    }
+
+    // every program Sweep offers comes from its maker, by the catalogue of today
+    let start = Instant::now();
+    let strangers: Vec<String> = PROGRAMS
+        .iter()
+        .filter_map(|o| {
+            let card = w.show(o.id);
+            let doubt = source::may_install(o.id, &card).err()?;
+            Some(format!("{}: {doubt:?}, {:?}", o.id, card.installer))
+        })
+        .collect();
+    println!("{} offers looked at in {:?}, not proven: {strangers:#?}", PROGRAMS.len(), start.elapsed());
+    // A maker that moves house is a reason to look at the list, several at once are a fault
+    assert!(strangers.len() <= 2, "{strangers:#?}");
 
     // a list that fails is a failure, not "up to date"
     let out = w.run(&["upgrade", "--source", "sweep-no-such-source"], Duration::from_secs(120), &mut |_| {});
@@ -66,6 +96,7 @@ fn winget_for_real() {
             before: &u.version,
             target: &u.available,
             msix: false,
+            program: u.program.as_ref(),
             still_there: &|| true,
             helper: None,
         };

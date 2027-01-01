@@ -162,6 +162,8 @@ pub fn take(
             ("removal-choice", Tab::Programs, |a| a.removal_now(&["Steam", "Discord", "Zoom Workplace"], 3)),
             ("removal-over", Tab::Programs, |a| a.removal_now(&["Steam", "Discord", "Zoom Workplace"], 5)),
             ("updates-ticked", Tab::Updates, |a| [0, 2].map(|n| a.tick_update(n)).into_iter().collect()),
+            ("updates-store", Tab::Updates, |a| a.pick(5)),
+            ("updates-author", Tab::Updates, |a| a.pick(6)),
             ("queue", Tab::Updates, |a| a.queue_now(false)),
             ("queue-over", Tab::Updates, |a| a.queue_now(true)),
             ("install-ticked", Tab::Install, |a| a.act("preset-games")),

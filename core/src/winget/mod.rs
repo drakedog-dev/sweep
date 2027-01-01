@@ -9,6 +9,7 @@ pub mod parse;
 pub mod progress;
 pub mod reason;
 pub mod screen;
+pub mod source;
 pub mod updates;
 pub mod user;
 

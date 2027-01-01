@@ -40,6 +40,7 @@ See what takes the room on your drives, and get every setting back exactly the w
 - **A map of the drive.** The new page Space shows a drive as tiles, and the size of a tile is the size of a folder. Press a folder twice to go into it, Back or Escape leads out again.
 - **What a folder is for.** Windows, WinSxS, the page file, AppData, a Steam library: a few words next to the map say what it is, whether Windows needs it, and where it can be cleaned or removed safely.
 - **The largest files.** One button lists the two hundred largest files of the drive, wherever they lie, and shows each of them in Explorer.
+- **2.4.1:** Programs are updated only from addresses that are proven to be their makers'. Fewer updates, and every one the right one.
 
 ![Sweep 2.4.0: See what takes the room on your drives, and get every setting back exactly the way it was.](docs/news.webp)
 
@@ -79,7 +80,7 @@ The program is frozen, its uninstaller does not answer or is broken? Sweep notic
 
 ### Updates and installs programs
 
-New versions come from the makers' own sites through winget, the package manager of Windows, and every file is checked against its SHA-256. You see the real progress in megabytes. On a new PC, tick what you need or take a ready-made set.
+An update is offered only when Sweep can prove that it is the same program and that the file comes from its maker; otherwise the program is left alone, and you read why. The catalogue is that of winget, the package manager of Windows, every file is checked against its SHA-256, and you see the real progress in megabytes. On a new PC, tick what you need or take a ready-made set.
 
 ![Updating four programs one after another](docs/updates.webp)
 

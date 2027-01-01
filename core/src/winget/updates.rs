@@ -8,10 +8,11 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use super::identity::{self, Suspect};
+use super::identity;
 use super::parse::{self, Package, SOURCE, UpgradeRow};
 use super::progress::{Phase, Progress, State};
 use super::reason::{self, Reason};
+use super::source::{self, Doubt, Proof};
 use super::{End, MINUTE, Output, Winget};
 use crate::Job;
 use crate::programs::{Program, StoreApp};
@@ -34,13 +35,12 @@ pub struct Update {
     pub program: Option<Program>,
     /// Its package from Microsoft Store.
     pub store: Option<StoreApp>,
-    /// The catalogue seems to mean another program. It cannot be ticked until the user confirms.
-    pub suspect: Option<Suspect>,
+    /// Why this is surely the right update from its maker, or why Sweep leaves it alone. One of the two is there.
+    pub proof: Option<Proof>,
+    pub doubt: Option<Doubt>,
     pub installed_name: String,
     pub installed_owner: String,
     pub catalogue_owner: String,
-    /// Came from Microsoft Store and is updated there: the website installer would put a second copy next to it.
-    pub store_only: bool,
     /// Open right now: its installer may not be able to replace it.
     pub running: bool,
 }
@@ -116,6 +116,8 @@ pub struct Upgrade<'a> {
     pub target: &'a str,
     /// An MSIX package is not replaced while it is open: Windows switches to the new version when it is closed.
     pub msix: bool,
+    /// The program that is replaced: the catalogue is asked once more whether it means this one.
+    pub program: Option<&'a Program>,
     /// Is the program still on this PC? One removed meanwhile is never installed again.
     pub still_there: &'a dyn Fn() -> bool,
     /// A Sweep program that can act as the helper for installers that refuse administrator rights.
@@ -140,7 +142,23 @@ impl Winget {
         let rows = self.with_full_ids(rows);
         let packages = self.details(&rows, job);
         job.step("match", rows.len() as u64, rows.len() as u64);
-        Ok(rows.into_iter().zip(packages).map(|(row, package)| describe(row, package, around)).collect())
+        let mut all: Vec<Update> =
+            rows.into_iter().zip(packages).map(|(row, package)| describe(row, package, around)).collect();
+        all.retain(|u| {
+            // winget offers some programs for ever, because it cannot read which version is there
+            let known = u.program.as_ref().filter(|_| is_unclear(&u.version));
+            let newer = known.is_none_or(|p| source::is_newer(&u.available, &p.version));
+            if !newer {
+                self.ctx
+                    .log(&format!("updates: {} {} is there already, {} is not newer", u.id, u.current, u.available));
+            }
+            newer
+        });
+        for u in all.iter().filter(|u| u.doubt.is_some()) {
+            self.ctx.log(&format!("updates: {} from {} is left alone: {:?}", u.id, u.host, u.doubt));
+        }
+        all.sort_by_key(|u| u.doubt.is_some()); // what can be done stands first
+        Ok(all)
     }
 
     /// A narrow console shortens long ids with "…"; the full ones are in the export.
@@ -196,7 +214,12 @@ impl Winget {
     ///
     /// The installed version is read again afterwards, so "updated" is never claimed for a version that did not change.
     pub fn upgrade(&self, what: &Upgrade, sink: &mut Sink) -> Done {
-        let mut out = self.package("upgrade", what.id, what.helper, sink);
+        let version = match self.proven(what.id, |card| source::may_update(what.id, &card.version, what.program, card))
+        {
+            Ok(version) => version,
+            Err(done) => return done,
+        };
+        let mut out = self.package("upgrade", what.id, &version, what.helper, sink);
         let mut over = false;
         // winget listed the program a minute ago but cannot pick it now, or says there is nothing for it although the
         // catalogue has a newer version. Its installer does the same thing when it is simply run over the old version
@@ -207,7 +230,7 @@ impl Winget {
         };
         if (lost || refused) && (what.still_there)() {
             self.ctx.log(&format!("updates: {}: installing over the old version", what.id));
-            out = self.package("install", what.id, what.helper, sink);
+            out = self.package("install", what.id, &version, what.helper, sink);
             over = true;
         }
         let mut reason = reason::of(out.end);
@@ -223,7 +246,11 @@ impl Winget {
 
     /// Install a program from the catalogue.
     pub fn install(&self, id: &str, helper: Option<&Path>, sink: &mut Sink) -> Done {
-        let out = self.package("install", id, helper, sink);
+        let version = match self.proven(id, |card| source::may_install(id, card)) {
+            Ok(version) => version,
+            Err(done) => return done,
+        };
+        let out = self.package("install", id, &version, helper, sink);
         let reason = reason::of(out.end).map(|r| if r == Reason::UpToDate { Reason::Already } else { r });
         Done {
             ok: reason.is_none_or(Reason::is_success),
@@ -234,8 +261,31 @@ impl Winget {
         }
     }
 
-    fn package(&self, verb: &str, id: &str, helper: Option<&Path>, sink: &mut Sink) -> Output {
-        let args = [verb, "--id", id, "--exact", "--source", SOURCE, "--silent", "--accept-package-agreements"];
+    /// The card of a package right before it is downloaded: an entry may have changed since the list was made. Returns the
+    /// version that was looked at, and only that one is installed.
+    fn proven(&self, id: &str, check: impl Fn(&Package) -> Result<Proof, Doubt>) -> Result<String, Done> {
+        let mut card = self.show(id);
+        if card.installer.is_empty() {
+            card = self.show(id);
+        }
+        match check(&card) {
+            Ok(proof) => {
+                self.ctx.log(&format!("winget: {id} {} from {}: {proof:?}", card.version, card.installer));
+                Ok(card.version)
+            }
+            Err(doubt) => {
+                self.ctx.log(&format!("winget: {id} is not touched, {doubt:?}: {}", card.installer));
+                let reason = Some(Reason::Unproven);
+                Err(Done { ok: false, reason, code: 0, after: String::new(), over: false })
+            }
+        }
+    }
+
+    fn package(&self, verb: &str, id: &str, version: &str, helper: Option<&Path>, sink: &mut Sink) -> Output {
+        let mut args = vec![verb, "--id", id, "--exact", "--source", SOURCE, "--silent", "--accept-package-agreements"];
+        if !version.is_empty() {
+            args.extend(["--version", version]);
+        }
         let start = Instant::now();
         let mut progress = Progress::new(sink);
         let mut out = self.run(&args, 30 * MINUTE, &mut |t| progress.feed(t));
@@ -275,6 +325,11 @@ fn code(end: End) -> u32 {
     if let End::Exit(code) = end { code } else { 0 }
 }
 
+/// winget could not read which version is installed, or only guesses.
+fn is_unclear(version: &str) -> bool {
+    version.starts_with(['<', '>']) || version.eq_ignore_ascii_case("unknown")
+}
+
 fn describe(row: UpgradeRow, package: Package, around: &Around) -> Update {
     let program = identity::find_program(&row.name, &row.version, &around.programs).cloned();
     let title = if package.name.is_empty() {
@@ -288,7 +343,7 @@ fn describe(row: UpgradeRow, package: Package, around: &Around) -> Update {
     let mine = program.as_ref().map(|p| identity::owners(&p.urls)).unwrap_or_default();
     let theirs = identity::owners(&package.urls);
     let first = |set: &BTreeSet<String>| set.first().cloned().unwrap_or_default();
-    let unclear = row.version.starts_with(['<', '>']) || row.version.eq_ignore_ascii_case("unknown");
+    let unclear = is_unclear(&row.version);
     let current = program.as_ref().map(|p| p.version.clone()).filter(|v| unclear && !v.is_empty());
     let folder = match (&program, &store) {
         (Some(p), _) => p.location.to_lowercase(),
@@ -297,12 +352,16 @@ fn describe(row: UpgradeRow, package: Package, around: &Around) -> Update {
     };
     let folder = folder.trim_end_matches('\\');
     let inside = format!("{folder}\\");
+    let verdict = match store {
+        Some(_) => Err(Doubt::Store),
+        None => source::may_update(&row.id, &row.available, program.as_ref(), &package),
+    };
     Update {
-        suspect: identity::suspect(installed, &package.name, &mine, &theirs),
+        proof: verdict.ok(),
+        doubt: verdict.err(),
         installed_name: identity::clean_title(installed),
         installed_owner: first(&mine),
         catalogue_owner: first(&theirs),
-        store_only: store.is_some() && !identity::is_msix(&package.installer),
         running: folder.len() >= 4 && around.running.iter().any(|p| p.starts_with(&inside)),
         host: identity::host(&package.installer),
         current: current.unwrap_or_else(|| row.version.clone()),
@@ -327,8 +386,39 @@ mod tests {
         format!("Name  Id  Version\n----------------\nGit  Git.Git  {version}\n")
     }
 
+    const SHA: &str = "  Installer SHA256: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+
+    fn card(id: &str, name: &str, version: &str, publisher: &str, home: &str, installer: &str) -> String {
+        format!(
+            "Found {name} [{id}]\nVersion: {version}\nPublisher: {publisher}\nHomepage: {home}\n  \
+             Installer Url: {installer}\n{SHA}"
+        )
+    }
+
+    fn git_card(installer: &str) -> (End, String) {
+        (
+            End::Exit(0),
+            card("Git.Git", "Git", "2.46", "The Git Development Community", "https://gitforwindows.org", installer),
+        )
+    }
+
+    const GIT: &str = "https://github.com/git-for-windows/git/releases/Git-2.46-64-bit.exe";
+
+    fn here() -> &'static Program {
+        static GIT: std::sync::OnceLock<Program> = std::sync::OnceLock::new();
+        GIT.get_or_init(|| Program { name: "Git".into(), version: "2.45".into(), ..Program::default() })
+    }
+
     fn git<'a>(still_there: &'a dyn Fn() -> bool) -> Upgrade<'a> {
-        Upgrade { id: "Git.Git", before: "2.45", target: "2.46", msix: false, still_there, helper: None }
+        Upgrade {
+            id: "Git.Git",
+            before: "2.45",
+            target: "2.46",
+            msix: false,
+            program: Some(here()),
+            still_there,
+            helper: None,
+        }
     }
 
     #[test]
@@ -337,15 +427,21 @@ mod tests {
             let text = match args {
                 ["upgrade", ..] => format!(
                     "{HEAD}FlClash X  chen08209.FlClash  0.3.2  0.9.2\nSpotify  Spotify.Spotify  1.2.40  1.2.48\n\
-                     Python Launcher  Python.Launcher  < 3.14.7  3.14.8\n"
+                     Python Launcher  Python.Launcher  < 3.14.7  3.14.8\nGit  Git.Git  < 2.46  2.46\n"
                 ),
-                ["show", "--id", "chen08209.FlClash", ..] => {
-                    "Found FlClash [chen08209.FlClash]\nVersion: 0.9.2\nPublisher: chen08209\nHomepage: https://github.com/chen08209/FlClash\n  Installer Url: https://github.com/chen08209/x.exe".into()
+                ["show", "--id", id @ "chen08209.FlClash", ..] => {
+                    let maker = "https://github.com/chen08209/FlClash";
+                    card(id, "FlClash", "0.9.2", "chen08209", maker, "https://github.com/chen08209/x.exe")
                 }
-                ["show", "--id", "Spotify.Spotify", ..] => {
-                    "Found Spotify [Spotify.Spotify]\nVersion: 1.2.48\nPublisher: Spotify AB\nHomepage: https://www.spotify.com\n  Installer Url: https://download.scdn.co/SpotifyFullSetup.exe".into()
+                ["show", "--id", id @ "Spotify.Spotify", ..] => {
+                    let (home, from) = ("https://www.spotify.com", "https://download.scdn.co/SpotifyFullSetup.exe");
+                    card(id, "Spotify", "1.2.48", "Spotify AB", home, from)
                 }
-                _ => "Found Python Launcher [Python.Launcher]\nVersion: 3.14.8\nPublisher: PSF\nHomepage: https://python.org\n  Installer Url: https://www.python.org/ftp/x.exe".into(),
+                ["show", "--id", "Git.Git", ..] => git_card(GIT).1,
+                _ => {
+                    let from = "https://www.python.org/ftp/x.exe";
+                    card("Python.Launcher", "Python Launcher", "3.14.8", "PSF", "https://python.org", from)
+                }
             };
             (End::Exit(0), text)
         });
@@ -356,7 +452,11 @@ mod tests {
             ..Program::default()
         };
         let around = Around {
-            programs: vec![program("FlClash X", "0.3.2", r"C:\FlClash X"), program("Python Launcher", "3.12.10", "")],
+            programs: vec![
+                program("FlClash X", "0.3.2", r"C:\FlClash X"),
+                program("Python Launcher", "3.12.10", ""),
+                program("Git", "2.46", ""),
+            ],
             store_apps: vec![StoreApp { name: "SpotifyAB.SpotifyMusic".into(), ..StoreApp::default() }],
             running: vec![r"c:\flclash x\app.exe".into()],
         };
@@ -364,16 +464,17 @@ mod tests {
         let heard = steps.clone();
         let job = Job::new(move |stage, done, total| heard.lock().unwrap().push((stage.to_string(), done, total)));
         let list = w.updates(&around, &job).unwrap();
-        assert_eq!(list.len(), 3);
-        let (clash, spotify, python) = (&list[0], &list[1], &list[2]);
-        assert_eq!((clash.suspect, clash.running, clash.title.as_str()), (Some(Suspect::Edition), true, "FlClash"));
+        assert_eq!(list.len(), 3, "Git 2.46 is there already, whatever winget says");
+        let (python, clash, spotify) = (&list[0], &list[1], &list[2]);
+        assert_eq!((python.proof, python.doubt), (Some(Proof::Listed), None), "what can be done stands first");
+        assert_eq!((clash.doubt, clash.running, clash.title.as_str()), (Some(Doubt::Edition), true, "FlClash"));
         assert_eq!((clash.host.as_str(), clash.installed_name.as_str()), ("github.com/chen08209", "FlClash X"));
-        assert!(spotify.store_only && spotify.suspect.is_none() && !spotify.running);
+        assert!(spotify.doubt == Some(Doubt::Store) && spotify.proof.is_none() && !spotify.running);
         assert_eq!(spotify.host, "download.scdn.co");
         assert_eq!((python.version.as_str(), python.current.as_str()), ("< 3.14.7", "3.12.10"));
         let steps = steps.lock().unwrap();
-        assert_eq!((steps[0].0.as_str(), steps.last().unwrap()), ("list", &("match".to_string(), 3, 3)));
-        assert!(steps.contains(&("details".to_string(), 3, 3)));
+        assert_eq!((steps[0].0.as_str(), steps.last().unwrap()), ("list", &("match".to_string(), 4, 4)));
+        assert!(steps.contains(&("details".to_string(), 4, 4)));
     }
 
     #[test]
@@ -401,6 +502,7 @@ mod tests {
     #[test]
     fn an_update_that_changed_nothing_is_not_called_done() {
         let (_t, w, _) = actor(|args| match args {
+            ["show", ..] => git_card(GIT),
             ["list", ..] => (End::Exit(0), at("2.45")),
             _ => (End::Exit(0), "Successfully installed".into()),
         });
@@ -417,6 +519,7 @@ mod tests {
     fn installing_over_the_old_version() {
         let run = |answer: u32, installed: &'static str, there: bool| {
             let (_t, w, calls) = actor(move |args| match args {
+                ["show", ..] => git_card(GIT),
                 ["upgrade", ..] => (End::Exit(answer), String::new()),
                 ["list", ..] => (End::Exit(0), at(installed)),
                 _ => (End::Exit(0), String::new()),
@@ -434,6 +537,30 @@ mod tests {
         assert_eq!(installs, 1, "the catalogue has a newer version, whatever winget says");
         let (done, installs) = run(reason::NOT_APPLICABLE, "2.46", true);
         assert_eq!((done.reason, installs), (Some(Reason::UpToDate), 0));
+    }
+
+    #[test]
+    fn what_is_installed_is_what_was_looked_at() {
+        let run = |installer: &'static str| {
+            let (_t, w, calls) = actor(move |args| match args {
+                ["show", ..] => git_card(installer),
+                ["list", ..] => (End::Exit(0), at("2.46")),
+                _ => (End::Exit(0), String::new()),
+            });
+            let yes = || true;
+            let done = [w.upgrade(&git(&yes), &mut |_| {}), w.install("Git.Git", None, &mut |_| {})];
+            let calls = calls.lock().unwrap().clone();
+            let started: Vec<String> =
+                calls.into_iter().filter(|c| c.starts_with("upgrade") || c.starts_with("install")).collect();
+            (done, started)
+        };
+        let (done, started) = run(GIT);
+        assert!(done.iter().all(|d| d.ok) && started.len() == 2);
+        assert!(started.iter().all(|c| c.contains("--version 2.46")), "{started:?}");
+        // Since the list was made somebody has changed the address
+        let (done, started) = run("https://git.example.com/Git-2.46.exe");
+        assert!(done.iter().all(|d| !d.ok && d.reason == Some(Reason::Unproven)));
+        assert!(started.is_empty(), "nothing is downloaded");
     }
 
     #[test]

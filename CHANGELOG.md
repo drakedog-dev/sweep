@@ -2,6 +2,20 @@
 
 All notable changes to Sweep. The newest version is at the top; every version has its date, a line about what matters most, and what is new, better, fixed and removed. The release notes on GitHub and the ones inside Sweep are made from this file. Versions up to 1.0.31 were written in Python, their code is in the branch [`1.x`](https://github.com/drakedog-dev/sweep/tree/1.x).
 
+## 2.4.1 - 2027-01-02
+Programs are updated only from addresses that are proven to be their makers'. Fewer updates, and every one the right one.
+
+### Better
+- Before an update is offered, Sweep makes sure that it is the same program, by the same author, in the same edition and language, and that the file comes from its maker: the address is on a list kept in the code, or the installed program names the same site itself
+- What cannot be proven is no longer updated. Such programs stand below the others with the reason, and lead to their own site or to Microsoft Store. The button "It is the same program" is gone
+- Trial versions are not offered in place of finished ones. Microsoft Edge, OneDrive, Teams, Steam and others that update themselves are left alone
+- The address is checked once more right before the download, and exactly the version that was checked is installed
+- "Update all" leaves out major updates of less known programs: tick them yourself
+- The same check stands before every installation from the catalogue, also for programs found by the search
+
+### Fixed
+- Programs that are up to date were offered again and again when winget could not read their version
+
 ## 2.4.0 - 2027-01-01
 See what takes the room on your drives, and get every setting back exactly the way it was.
 
