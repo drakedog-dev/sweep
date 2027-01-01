@@ -1242,7 +1242,7 @@ impl App {
     }
 
     pub fn find(&mut self, text: &str) {
-        sync(&self.shown.hits, pages::find(self, text));
+        sync(&self.shown.hits, pages::find(self.words, text));
         self.find_choose(0);
     }
 

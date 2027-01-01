@@ -332,7 +332,7 @@ const PLACES: [(Tab, &str, Text, &str); 20] = [
         Tab::Programs,
         icons::BOX,
         Text::new("Установленные программы", "Installed programs"),
-        "удалить удаление деинсталляция uninstall remove",
+        "удалить удаление деинсталляция игры uninstall remove games",
     ),
     (
         Tab::Builtin,
@@ -377,7 +377,12 @@ const PLACES: [(Tab, &str, Text, &str); 20] = [
         Text::new("Скорость", "Speed"),
         "питание анимация производительность ускорить power animation performance faster",
     ),
-    (Tab::Services, icons::COG, Text::new("Службы Windows", "Windows services"), "отключить services disable"),
+    (
+        Tab::Services,
+        icons::COG,
+        Text::new("Службы Windows", "Windows services"),
+        "отключить xbox геймпад disable controller",
+    ),
     (
         Tab::System,
         icons::CPU,
@@ -406,37 +411,49 @@ const PLACES: [(Tab, &str, Text, &str); 20] = [
 ];
 
 /// What fits the letters, the best first: pages, and two actions that people look for among them.
-pub fn find(app: &App, text: &str) -> Vec<Section> {
-    let w = app.words;
+pub fn find(w: Words, text: &str) -> Vec<Section> {
     let text = text.trim().to_lowercase();
+    let found = hits(w, &text);
+    if found.is_empty() { hits(w, &other_layout(&text)) } else { found }
+}
+
+fn hits(w: Words, text: &str) -> Vec<Section> {
+    let look = Text::new("Чёрное или белое оформление", "Black or white look");
     let actions = [
-        (
-            "theme",
-            icons::SUN_MOON,
-            w.t("Чёрное или белое оформление", "Black or white look"),
-            "тема стиль светлая тёмная theme dark light",
-        ),
-        ("language", icons::LANGUAGES, "English / Русский".to_string(), "язык language английский русский"),
+        ("theme", icons::SUN_MOON, look, "тема стиль светлая тёмная theme dark light"),
+        ("language", icons::LANGUAGES, Text::same("English / Русский"), "язык language английский русский"),
     ];
-    let places = PLACES.iter().map(|(tab, icon, name, words)| (name_of(*tab), *icon, w.of(name).to_string(), *words));
+    let places = PLACES.iter().map(|(tab, icon, name, words)| (name_of(*tab), *icon, *name, *words));
     let mut hits: Vec<(usize, Section)> = places
         .chain(actions)
         .filter_map(|(id, icon, name, words)| {
-            let low = name.to_lowercase();
-            let rank = if low.starts_with(&text) {
+            let begins = |words: &str| words.to_lowercase().split(' ').any(|word| word.starts_with(text));
+            let (shown, low) = (w.of(&name), w.of(&name).to_lowercase());
+            let rank = if low.starts_with(text) {
                 0
-            } else if low.contains(&text) {
+            } else if low.contains(text) {
                 1
-            } else if words.split(' ').any(|word| word.starts_with(&text)) {
+            } else if begins(words) || begins(name.ru) || begins(name.en) {
                 2
             } else {
                 return None;
             };
-            Some((rank, Section { id: id.into(), icon: icon.into(), text: name.into(), ..Section::default() }))
+            Some((rank, Section { id: id.into(), icon: icon.into(), text: shown.into(), ..Section::default() }))
         })
         .collect();
     hits.sort_by_key(|h| h.0);
     hits.into_iter().map(|h| h.1).take(8).collect()
+}
+
+/// The same keys with the other layout of the keyboard: `ghjuhfvvs` is `программы`, `вшыл` is `disk`.
+fn other_layout(text: &str) -> String {
+    const LATIN: &str = "`qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+    const RUSSIAN: &str = "ёйцукенгшщзхъфывапролджэячсмитьбю";
+    let other = |c: char| {
+        let find = |from: &str, to: &str| from.chars().position(|x| x == c).and_then(|n| to.chars().nth(n));
+        find(LATIN, RUSSIAN).or_else(|| find(RUSSIAN, LATIN)).unwrap_or(c)
+    };
+    text.chars().map(other).collect()
 }
 
 // ---- the big number and what stands next to it ----
@@ -916,6 +933,22 @@ mod tests {
         assert_eq!((one, starts), (MIB, vec![0, 2]));
         assert_eq!(cells, [1, 1, 2, 1, 1, 2], "column after column");
         assert_eq!(field(&[(0, 1)], 4, 1).0, [0; 4]);
+    }
+
+    #[test]
+    fn pages_are_found_in_both_languages_and_layouts() {
+        let first = |lang, text: &str| find(Words(lang), text).first().map(|s| s.id.to_string());
+        for (lang, text, page) in [
+            (Lang::Ru, "исто", "history"),
+            (Lang::Ru, "History", "history"),
+            (Lang::En, "карантин", "quarantine"),
+            (Lang::Ru, "fdnjpfuh", "startup"),
+            (Lang::Ru, "геймпад", "services"),
+            (Lang::En, "вкшмуы", "drives"),
+        ] {
+            assert_eq!(first(lang, text).as_deref(), Some(page), "{text}");
+        }
+        assert_eq!(first(Lang::Ru, "нет такого"), None);
     }
 
     #[test]

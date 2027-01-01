@@ -95,6 +95,22 @@ def notice_place() -> bytes:
     return ImageGrab.grab((w - 360, h - 170, w - 20, h - 60)).tobytes()
 
 
+def clear_desk() -> None:
+    """The program that runs all of this on the PC of CI has a console window behind ours. A click that misses marks text
+    in it, and then it stands still for ever, and the whole PC with it: twice a run ended so. It is made small."""
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        name = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(hwnd, name, 64)
+        if name.value in ("CASCADIA_HOSTING_WINDOW_CLASS", "ConsoleWindowClass") and user32.IsWindowVisible(hwnd):
+            print("      made small:", name.value)
+            user32.ShowWindow(hwnd, 7)
+        return True
+
+    user32.EnumWindows(each, 0)
+    time.sleep(1)
+
+
 def window_of(pid: int, seconds: float = 20) -> int:
     found: list[int] = []
 
@@ -600,6 +616,7 @@ def can_clean(hwnd: int) -> bool:
 if __name__ == "__main__":
     EXE, OUT = sys.argv[1], Path(sys.argv[2])
     OUT.mkdir(parents=True, exist_ok=True)
+    clear_desk()
     try:
         main()
     finally:

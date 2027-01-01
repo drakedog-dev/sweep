@@ -208,7 +208,7 @@ def over_old(setup: Path, version: str) -> None:
         press(hwnd, 1089, 685, 6)                            # Put the files back
         shot("upgrade-returned")
         check("the file that 1.x cleaned goes back", OLD_FILE.exists())
-        look.find("history")
+        look.find("history")                                 # the window speaks Russian, a word of the other language fits too
         shot("upgrade-history")
         press(hwnd, -24, 31, 2)
     now = json.loads((DATA / "settings.json").read_text("utf-8"))
@@ -230,6 +230,7 @@ if __name__ == "__main__":
     look.OUT.mkdir(parents=True, exist_ok=True)
     number = file.stem.removeprefix("Sweep-Setup-")
     stop()
+    look.clear_desk()
     try:
         fresh(file, number)
         over_old(file, number)

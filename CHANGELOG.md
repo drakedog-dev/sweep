@@ -11,6 +11,8 @@ Games are left alone: Sweep looks for no junk in their folders, and their saves 
 - After a game is removed, its saves, mods and settings are shown and not ticked, in its folder, in AppData and in the registry
 - A game that only Steam, Ubisoft Connect or another launcher can remove: Sweep waits until it is really gone. It used to say that the game is still here while Steam was asking. A launcher that was closed is started with your rights, not as administrator
 
+- The search over all pages (Ctrl+K) understands words of both languages, and letters typed with the wrong keyboard layout
+
 ### Fixed
 - Together with Epic Games Launcher the folder with all its games could be ticked as a leftover, and together with Battle.net the tool that updates and removes World of Warcraft
 - "Set Windows up" switched off the services of Xbox on a modest PC. Game Pass, Minecraft, some games on Steam and the Xbox controller need them, so they are left to you now. If you miss them, they are switched on again under System, Services
