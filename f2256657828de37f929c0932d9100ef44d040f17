@@ -1,114 +1,114 @@
 windows: success
-run: https://github.com/drakedog-dev/sweep/actions/runs/53156780637
+run: https://github.com/drakedog-dev/sweep/actions/runs/53156780526
 commit: f2256657828de37f929c0932d9100ef44d040f17
 
 --- lint.txt (last 123 of 123 lines)
     Updating crates.io index
  Downloading crates ...
-  Downloaded shlex v2.0.1
   Downloaded autocfg v1.5.2
   Downloaded bitflags v2.13.2
+  Downloaded block-buffer v0.12.3
   Downloaded cfg-if v1.0.5
-  Downloaded windows-interface v0.101.0
   Downloaded windows-link v0.2.1
-  Downloaded windows-strings v0.101.0
-  Downloaded windows-reference v0.101.0
-  Downloaded windows-implement v0.101.0
-  Downloaded windows-link v0.101.0
-  Downloaded windows-numerics v0.101.0
-  Downloaded windows-threading v0.101.0
-  Downloaded itoa v1.0.19
   Downloaded windows-result v0.101.0
   Downloaded crypto-common v0.2.2
+  Downloaded itoa v1.0.19
+  Downloaded windows-threading v0.101.0
+  Downloaded windows-link v0.101.0
+  Downloaded windows-reference v0.101.0
+  Downloaded windows-interface v0.101.0
+  Downloaded windows-strings v0.101.0
+  Downloaded windows-numerics v0.101.0
   Downloaded fallible-streaming-iterator v0.1.9
-  Downloaded block-buffer v0.12.3
-  Downloaded pkg-config v0.3.34
   Downloaded windows-future v0.101.0
-  Downloaded fastrand v2.5.0
-  Downloaded windows-collections v0.101.0
   Downloaded windows-time v0.101.0
-  Downloaded zmij v1.0.23
+  Downloaded windows-collections v0.101.0
   Downloaded cpufeatures v0.3.2
+  Downloaded fallible-iterator v0.3.0
+  Downloaded pkg-config v0.3.34
+  Downloaded windows-implement v0.101.0
+  Downloaded zmij v1.0.23
+  Downloaded shlex v2.0.1
   Downloaded quote v1.0.47
+  Downloaded fastrand v2.5.0
+  Downloaded foldhash v0.2.0
+  Downloaded smallvec v1.16.7
+  Downloaded hashlink v0.12.3
   Downloaded digest v0.11.3
   Downloaded find-msvc-tools v0.1.18
-  Downloaded once_cell v1.21.4
-  Downloaded fallible-iterator v0.3.0
-  Downloaded hashlink v0.12.3
   Downloaded hybrid-array v0.4.16
+  Downloaded once_cell v1.21.4
   Downloaded sha2 v0.11.3
-  Downloaded smallvec v1.16.7
-  Downloaded tempfile v3.27.0
-  Downloaded proc-macro2 v1.0.112
   Downloaded const-oid v0.10.3
-  Downloaded foldhash v0.2.0
-  Downloaded serde_core v1.0.230
-  Downloaded num-traits v0.2.19
-  Downloaded unicode-ident v1.0.27
-  Downloaded getrandom v0.4.4
   Downloaded windows-core v0.101.0
+  Downloaded getrandom v0.4.4
+  Downloaded proc-macro2 v1.0.112
+  Downloaded unicode-ident v1.0.27
+  Downloaded tempfile v3.27.0
   Downloaded serde_derive v1.0.230
+  Downloaded num-traits v0.2.19
+  Downloaded serde_core v1.0.230
   Downloaded regex-lite v0.1.9
-  Downloaded serde v1.0.230
   Downloaded typenum v1.20.1
   Downloaded memchr v2.8.4
+  Downloaded serde v1.0.230
   Downloaded cc v1.16.0
-  Downloaded serde_json v1.0.157
   Downloaded hashbrown v0.17.2
+  Downloaded serde_json v1.0.157
   Downloaded rusqlite v0.44.0
-  Downloaded vcpkg v0.2.15
   Downloaded chrono v0.4.46
+  Downloaded vcpkg v0.2.15
   Downloaded syn v2.0.119
   Downloaded syn v3.0.10
-  Downloaded windows-sys v0.101.0
   Downloaded windows-sys v0.61.2
+  Downloaded windows-sys v0.101.0
   Downloaded libsqlite3-sys v0.41.0
   Downloaded windows v0.101.0
    Compiling proc-macro2 v1.0.112
    Compiling unicode-ident v1.0.27
    Compiling quote v1.0.47
     Checking windows-link v0.101.0
-    Checking windows-strings v0.101.0
     Checking windows-result v0.101.0
-    Checking typenum v1.20.1
+    Checking windows-strings v0.101.0
    Compiling find-msvc-tools v0.1.18
    Compiling shlex v2.0.1
-   Compiling cc v1.16.0
+    Checking typenum v1.20.1
     Checking hybrid-array v0.4.16
-   Compiling pkg-config v0.3.34
-   Compiling serde_core v1.0.230
-   Compiling syn v2.0.119
-   Compiling autocfg v1.5.2
+   Compiling cc v1.16.0
    Compiling vcpkg v0.2.15
+   Compiling autocfg v1.5.2
+   Compiling syn v2.0.119
+   Compiling serde_core v1.0.230
+   Compiling pkg-config v0.3.34
    Compiling num-traits v0.2.19
+    Checking cfg-if v1.0.5
+    Checking windows-link v0.2.1
    Compiling cpufeatures v0.3.2
    Compiling zmij v1.0.23
-    Checking windows-link v0.2.1
     Checking foldhash v0.2.0
-    Checking cfg-if v1.0.5
     Checking hashbrown v0.17.2
-   Compiling libsqlite3-sys v0.41.0
    Compiling syn v3.0.10
-    Checking block-buffer v0.12.3
+   Compiling libsqlite3-sys v0.41.0
     Checking crypto-common v0.2.2
+    Checking block-buffer v0.12.3
     Checking windows-threading v0.101.0
    Compiling serde v1.0.230
     Checking const-oid v0.10.3
    Compiling serde_json v1.0.157
     Checking digest v0.11.3
     Checking hashlink v0.12.3
+   Compiling sweep-core v2.4.1 (D:\a\sweep\sweep\core)
+    Checking smallvec v1.16.7
+    Checking fallible-iterator v0.3.0
+    Checking itoa v1.0.19
+    Checking memchr v2.8.4
     Checking bitflags v2.13.2
     Checking fallible-streaming-iterator v0.1.9
-    Checking memchr v2.8.4
-    Checking fallible-iterator v0.3.0
-   Compiling sweep-core v2.4.1 (D:\a\sweep\sweep\core)
-    Checking itoa v1.0.19
-    Checking smallvec v1.16.7
     Checking sha2 v0.11.3
     Checking chrono v0.4.46
     Checking windows-sys v0.101.0
-   Compiling getrandom v0.4.4
     Checking regex-lite v0.1.9
+   Compiling getrandom v0.4.4
     Checking windows-sys v0.61.2
    Compiling serde_derive v1.0.230
     Checking once_cell v1.21.4
@@ -118,14 +118,14 @@ commit: f2256657828de37f929c0932d9100ef44d040f17
    Compiling windows-implement v0.101.0
     Checking windows-core v0.101.0
     Checking windows-time v0.101.0
-    Checking windows-reference v0.101.0
-    Checking windows-future v0.101.0
     Checking windows-numerics v0.101.0
     Checking windows-collections v0.101.0
+    Checking windows-future v0.101.0
+    Checking windows-reference v0.101.0
     Checking windows v0.101.0
     Checking rusqlite v0.44.0
     Checking sweep-cli v2.4.1 (D:\a\sweep\sweep\cli)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 12s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 14s
 
 --- unit.txt (last 202 of 202 lines)
    Compiling getrandom v0.4.4
@@ -135,7 +135,7 @@ commit: f2256657828de37f929c0932d9100ef44d040f17
    Compiling sweep-cli v2.4.1 (D:\a\sweep\sweep\cli)
    Compiling tempfile v3.27.0
    Compiling sweep-core v2.4.1 (D:\a\sweep\sweep\core)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.35s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.59s
      Running unittests src\main.rs (target\debug\build\sweep-cli/ccb92b126919c5ed\out\sweep_cli-ccb92b126919c5ed.exe)
 
 running 0 tests
@@ -153,9 +153,9 @@ test automatic::tests::a_game_is_not_disturbed ... ok
 test apps::tests::only_apps_from_the_list_are_removed ... ok
 test automatic::tests::guard_asks_before_it_removes_an_app_again ... ok
 test before::tests::every_kind_of_value_comes_back ... ok
-test automatic::tests::guard_speaks_only_when_there_is_something_to_say ... ok
 test boot::tests::a_pc_without_measurements ... ok
 test boot::tests::an_event_as_windows_writes_it ... ok
+test automatic::tests::guard_speaks_only_when_there_is_something_to_say ... ok
 test boot::tests::starts_and_what_slowed_them ... ok
 test catalog::tests::the_catalogue_is_whole ... ok
 test drives::tests::a_cancelled_scan_stops ... ok
@@ -213,25 +213,25 @@ test quarantine::tests::old_sessions_go_and_fresh_ones_stay ... ok
 test quarantine::tests::one_file_out_of_many ... ok
 test quarantine::tests::space_now ... ok
 test quarantine::tests::stopping_keeps_what_is_done_and_leaves_the_rest ... ok
-test history::tests::newest_first_and_limited ... ok
 test quarantine::tests::there_and_back_again ... ok
+test quarantine::tests::what_the_user_keeps_stays ... ok
 test regclean::tests::a_command_is_dead_only_when_no_reading_of_it_finds_a_program ... ok
 test regclean::tests::file_types_and_default_programs_are_out_of_reach ... ok
-test quarantine::tests::what_the_user_keeps_stays ... ok
 test regclean::tests::finds_only_leftovers_of_missing_programs ... ok
 test regclean::tests::history_lists_are_not_problems_and_are_emptied_whole ... ok
+test regclean::tests::nothing_is_removed_without_a_backup ... ok
 test regclean::tests::only_what_is_surely_missing_is_gone ... ok
 test regclean::tests::programs_in_command_lines ... ok
 test registry::tests::memory_registry_behaves_like_the_real_one ... ok
-test regclean::tests::nothing_is_removed_without_a_backup ... ok
+test history::tests::newest_first_and_limited ... ok
 test release::tests::a_broken_download_goes_on ... ok
 test release::tests::old_installers_do_not_stay ... ok
-test release::tests::a_wrong_file_is_never_kept ... ok
-test release::tests::versions_in_order ... ok
 test release::tests::the_release_from_the_api_or_from_the_page ... ok
-test release::tests::when_to_give_up ... ok
+test release::tests::versions_in_order ... ok
+test release::tests::a_wrong_file_is_never_kept ... ok
 test services::tests::a_service_comes_back_the_way_it_started ... ok
 test services::tests::services_sweep_knows_nothing_about ... ok
+test release::tests::when_to_give_up ... ok
 test settings::tests::one_spoiled_value_costs_only_itself ... ok
 test settings::tests::times ... ok
 test shortcut::tests::a_folder_and_a_document_are_not_programs ... ok
@@ -251,32 +251,32 @@ test tuning::tests::sundays ... ok
 test tuning::tests::the_power_plan_from_before ... ok
 test tuning::tests::the_weekly_cleaning ... ok
 test uninstall::leftovers::tests::a_folder_of_everyone_is_not_the_programs ... ok
-test space::tests::sizes_add_up_and_the_largest_come_first ... ok
+test uninstall::leftovers::tests::a_launcher_goes_and_the_games_stay ... ok
 test uninstall::leftovers::tests::a_task_knows_its_name ... ok
 test uninstall::leftovers::tests::everything_a_program_left ... ok
-test uninstall::leftovers::tests::a_launcher_goes_and_the_games_stay ... ok
-test firefox::tests::an_open_or_unknown_database_is_left_alone ... ok
 test uninstall::leftovers::tests::products_behind_paths ... ok
-test tuning::tests::effects_come_back_the_way_they_were ... ok
 test uninstall::leftovers::tests::programs_that_are_long_gone ... ok
-test uninstall::leftovers::tests::what_windows_installer_remembers ... ok
-test uninstall::leftovers::tests::what_another_program_uses_is_not_ticked ... ok
-test uninstall::names::tests::folders_that_are_nobodys ... ok
-test uninstall::names::tests::a_home_that_the_program_did_not_name ... ok
-test uninstall::names::tests::names_of_a_program ... ok
-test uninstall::names::tests::paths_and_commands ... ok
+test space::tests::sizes_add_up_and_the_largest_come_first ... ok
+test tuning::tests::effects_come_back_the_way_they_were ... ok
 test uninstall::leftovers::tests::saves_of_a_game_are_never_ticked ... ok
-test uninstall::remove::tests::locked_keys ... ok
+test firefox::tests::an_open_or_unknown_database_is_left_alone ... ok
+test uninstall::leftovers::tests::what_windows_installer_remembers ... ok
+test uninstall::leftovers::tests::projects_and_shortcuts_to_them_are_nobodys_leftovers ... ok
+test uninstall::names::tests::a_home_that_the_program_did_not_name ... ok
+test uninstall::names::tests::folders_that_are_nobodys ... ok
+test uninstall::names::tests::paths_and_commands ... ok
+test uninstall::names::tests::names_of_a_program ... ok
+test uninstall::leftovers::tests::what_another_program_uses_is_not_ticked ... ok
 test uninstall::tests::a_path_with_spaces_gets_its_quotes ... ok
 test uninstall::tests::commands ... ok
 test uninstall::tests::games_in_the_folder_of_their_launcher ... ok
+test uninstall::remove::tests::locked_keys ... ok
 test uninstall::tests::helpers_of_an_uninstaller ... ok
 test uninstall::watch::tests::slow_waiting_and_stuck ... ok
-test uninstall::watch::tests::who_belongs_to_the_uninstaller ... ok
 test uninstall::remove::tests::without_a_copy_nothing_is_removed ... ok
+test uninstall::watch::tests::who_belongs_to_the_uninstaller ... ok
 test wild::tests::unsafe_places_are_refused ... ok
 test wild::tests::wildcards ... ok
-test uninstall::leftovers::tests::projects_and_shortcuts_to_them_are_nobodys_leftovers ... ok
 test winget::identity::tests::a_fork_is_not_the_original ... ok
 test winget::identity::tests::a_program_that_is_already_here_from_the_store ... ok
 test winget::identity::tests::accounts_on_github ... ok
@@ -284,16 +284,16 @@ test winget::identity::tests::addresses ... ok
 test winget::identity::tests::rows_find_their_programs ... ok
 test winget::identity::tests::rows_find_their_store_apps ... ok
 test winget::identity::tests::titles ... ok
-test winget::parse::tests::a_russian_table_and_the_second_one_after_it ... ok
 test winget::parse::tests::a_package_card ... ok
-test wild::tests::finds_files_and_takes_brackets_literally ... ok
+test winget::parse::tests::a_russian_table_and_the_second_one_after_it ... ok
 test winget::parse::tests::a_table_with_the_source_column ... ok
+test wild::tests::finds_files_and_takes_brackets_literally ... ok
 test winget::parse::tests::nothing_to_update ... ok
+test winget::parse::tests::search_results ... ok
 test winget::parse::tests::an_english_table ... ok
 test winget::parse::tests::the_installed_version ... ok
-test winget::parse::tests::search_results ... ok
-test winget::progress::tests::a_real_update_through_a_pipe ... ok
 test winget::progress::tests::a_pseudo_console_with_the_taskbar ... ok
+test winget::progress::tests::a_real_update_through_a_pipe ... ok
 test winget::progress::tests::a_store_package_shows_its_percentage ... ok
 test winget::progress::tests::russian_units ... ok
 test winget::reason::tests::codes ... ok
@@ -305,34 +305,38 @@ test winget::screen::tests::scrolling_keeps_what_went_up ... ok
 test winget::source::tests::a_maker_from_the_list ... ok
 test winget::source::tests::a_program_that_names_the_site_itself ... ok
 test winget::source::tests::another_program_is_never_an_update ... ok
-test winget::source::tests::newer_versions ... ok
 test winget::source::tests::names_that_differ_and_mean_the_same ... ok
+test uninstall::remove::tests::away_and_back ... ok
+test winget::source::tests::newer_versions ... ok
 test winget::source::tests::the_list_is_in_order ... ok
 test winget::source::tests::trial_versions_and_those_that_update_themselves ... ok
 test winget::source::tests::who_stands_behind_an_address ... ok
-test uninstall::remove::tests::away_and_back ... ok
-test winget::tests::an_old_winget_does_not_get_young_flags ... ok
-test winget::tests::a_broken_catalogue_is_repaired_once ... ok
+test winget::progress::tests::pieces_of_any_size_give_the_same ... ok
 test winget::tests::a_search_is_never_a_flag ... ok
+test winget::tests::an_old_winget_does_not_get_young_flags ... ok
 test winget::tests::versions ... ok
 test winget::updates::tests::a_dropped_connection_gets_a_second_try ... ok
-test winget::progress::tests::pieces_of_any_size_give_the_same ... ok
-test winget::updates::tests::an_update_that_changed_nothing_is_not_called_done ... ok
+test winget::tests::a_broken_catalogue_is_repaired_once ... ok
 test winget::updates::tests::shortened_ids_are_completed_or_left_out ... ok
+test winget::updates::tests::an_update_that_changed_nothing_is_not_called_done ... ok
 test winget::updates::tests::the_list_with_everything_known_about_a_program ... ok
 test winget::updates::tests::installing_over_the_old_version ... ok
 test winget::updates::tests::what_is_installed_is_what_was_looked_at ... ok
-test work::tests::a_single_file ... ok
 test work::tests::places_and_what_is_personal ... ok
+test work::tests::a_single_file ... ok
 test winget::updates::tests::a_failed_list_is_not_up_to_date ... ok
 test work::tests::projects_documents_and_programs ... ok
 test winget::user::tests::the_answer_is_read_when_it_is_complete ... ok
 
-test result: ok. 182 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.20s
+test result: ok. 182 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.14s
 
---- tests.txt (last 250 of 344 lines)
+--- tests.txt (last 250 of 340 lines)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.54s
+
+     Running tests\windows_settings.rs (target\debug\build\sweep-core/3eefff656dd71726\out\windows_settings-3eefff656dd71726.exe)
+
 running 15 tests
-test a_game_that_its_launcher_removes ... Ended { code: None, still_listed: false, by_force: false } after 5.6568198s
+test a_game_that_its_launcher_removes ... Ended { code: None, still_listed: false, by_force: false } after 5.6583045s
 steam://uninstall/999990
 
 GROUP INFORMATION
@@ -353,25 +357,25 @@ LOCAL                                                         Well-known group S
 NT AUTHORITY\NTLM Authentication                              Well-known group S-1-5-64-10  Mandatory group, Enabled by default, Enabled group
 Mandatory Label\High Mandatory Level                          Label            S-1-16-12288
 
-2027-01-01 15:14:55  uninstall Sweep Game: "C:\Users\RUNNER~1\AppData\Local\Temp\.tmpFGN34d\steam launcher.cmd" steam://uninstall/999990: Ended { code: None, still_listed: false, by_force: false }
+2027-01-01 15:15:01  uninstall Sweep Game: "C:\Users\RUNNER~1\AppData\Local\Temp\.tmpM8GaXe\steam launcher.cmd" steam://uninstall/999990: Ended { code: None, still_listed: false, by_force: false }
 
 ok
 test a_program_that_hangs_together_with_its_uninstaller ...
 running 1 test
 
 running 1 test
-Ended { code: None, still_listed: true, by_force: true } after 6.0841289s
+Ended { code: None, still_listed: true, by_force: true } after 6.0689453s
 
 running 1 test
 test hangs has been running for over 60 seconds
 test hangs has been running for over 60 seconds
-Ended { code: None, still_listed: true, by_force: true } after 129.3926059s
+Ended { code: None, still_listed: true, by_force: true } after 129.355484s
 [Leftover { kind: Folder, unsure: false, personal: false, path: "C:\\Program Files\\SweepRustHang", bytes: 10009600 }, Leftover { kind: Key, unsure: false, personal: false, path: "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SweepRustHang", bytes: 0 }]
-2027-01-01 15:15:00  uninstall SweepRustHang 3.1: ended by Sweep: remove.exe
-2027-01-01 15:15:03  uninstall SweepRustHang 3.1: "C:\Program Files\SweepRustHang\bin\remove.exe" --exact hangs --ignored: Ended { code: None, still_listed: true, by_force: true }
-2027-01-01 15:17:03  uninstall SweepRustHang 3.1: no answer
-2027-01-01 15:17:03  uninstall SweepRustHang 3.1: ended by Sweep: remove.exe
-2027-01-01 15:17:06  uninstall SweepRustHang 3.1: "C:\Program Files\SweepRustHang\bin\remove.exe" --exact hangs --ignored: Ended { code: None, still_listed: true, by_force: true }
+2027-01-01 15:15:05  uninstall SweepRustHang 3.1: ended by Sweep: remove.exe
+2027-01-01 15:15:08  uninstall SweepRustHang 3.1: "C:\Program Files\SweepRustHang\bin\remove.exe" --exact hangs --ignored: Ended { code: None, still_listed: true, by_force: true }
+2027-01-01 15:17:09  uninstall SweepRustHang 3.1: no answer
+2027-01-01 15:17:09  uninstall SweepRustHang 3.1: ended by Sweep: remove.exe
+2027-01-01 15:17:12  uninstall SweepRustHang 3.1: "C:\Program Files\SweepRustHang\bin\remove.exe" --exact hangs --ignored: Ended { code: None, still_listed: true, by_force: true }
 
 ok
 test a_program_that_runs_from_temp_keeps_its_folder ...
@@ -379,8 +383,8 @@ running 1 test
 Windows renames the folder of a running program: Ok(())
 
 running 1 test
-Some("C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\.tmp2g3A0J\\second\\inner\\app.exe") in 11.0531ms
-at work in Temp: [], all of it looked through in 24.303ms
+Some("C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\.tmpThcf7h\\second\\inner\\app.exe") in 10.8153ms
+at work in Temp: [], all of it looked through in 22.0331ms
 something takes the whole screen: false
 ok
 test a_stubborn_program_is_removed_whole ...   Folder true C:\ProgramData\SweepRustApp 3
@@ -396,12 +400,12 @@ test a_stubborn_program_is_removed_whole ...   Folder true C:\ProgramData\SweepR
   Task true \SweepRustApp Обновление 0
   Service true SweepRustAppSvc 0
 Removed { items: 12, bytes: 650, after_restart: 1, failed: [] }
-2027-01-01 15:17:18  uninstall SweepRustApp 1.2.3 (x64): "C:\SweepRustApp\remove it.cmd": Ended { code: Some(0), still_listed: true, by_force: false }
-2027-01-01 15:17:18  registry: HKLM\SOFTWARE\Sweep Test\SweepRustApp was locked by its program, now removed
+2027-01-01 15:17:23  uninstall SweepRustApp 1.2.3 (x64): "C:\SweepRustApp\remove it.cmd": Ended { code: Some(0), still_listed: true, by_force: false }
+2027-01-01 15:17:24  registry: HKLM\SOFTWARE\Sweep Test\SweepRustApp was locked by its program, now removed
 
-2027-01-01 15:17:18  uninstall SweepRustApp 1.2.3 (x64): "C:\SweepRustApp\remove it.cmd": Ended { code: Some(0), still_listed: true, by_force: false }
-2027-01-01 15:17:18  registry: HKLM\SOFTWARE\Sweep Test\SweepRustApp was locked by its program, now removed
-2027-01-01 15:17:18  restore 20270101_151718: 5 put back, 0 kept
+2027-01-01 15:17:23  uninstall SweepRustApp 1.2.3 (x64): "C:\SweepRustApp\remove it.cmd": Ended { code: Some(0), still_listed: true, by_force: false }
+2027-01-01 15:17:24  registry: HKLM\SOFTWARE\Sweep Test\SweepRustApp was locked by its program, now removed
+2027-01-01 15:17:24  restore 20270101_151724: 5 put back, 0 kept
 
 gone: EdgeUpdate [(Task, true, "\\MicrosoftEdgeUpdateBrowserReplacementTask"), (Task, true, "\\MicrosoftEdgeUpdateTaskMachineCore{386EB828-4B9D-4E98-A4F6-79C7C2A84FCA}"), (Task, true, "\\MicrosoftEdgeUpdateTaskMachineUA{54B524B1-C376-4135-BEF5-4D347987C0A0}"), (Service, true, "edgeupdate"), (Service, true, "edgeupdatem")]
 gone: SweepRustApp 1.2.3 (x64) [(Folder, true, "C:\\ProgramData\\SweepRustApp"), (Folder, true, "C:\\Users\\runneradmin\\AppData\\Local\\SweepRustApp"), (Folder, true, "C:\\Users\\runneradmin\\AppData\\Roaming\\SweepRustApp"), (Shortcut, true, "C:\\Users\\runneradmin\\Desktop\\SweepRustApp.lnk"), (Key, true, "HKCU\\Software\\SweepRustApp"), (Key, true, "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SweepRustApp"), (Key, true, "HKLM\\SOFTWARE\\Sweep Test\\SweepRustApp"), (Key, true, "HKLM\\SOFTWARE\\WOW6432Node\\SweepRustApp"), (Startup, true, "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\SweepRustApp"), (Task, true, "\\SweepRustApp Обновление"), (Service, true, "SweepRustAppSvc")]
@@ -438,7 +442,7 @@ Café: Windows says C:\Users\runneradmin\Documents\SweepRustCodex\Café, read So
     "C:\\Users\\runneradmin\\Desktop\\SweepRustTool.lnk",
 ]
 []
-2027-01-01 15:19:33  uninstall SweepRustCodex: C:\Users\runneradmin\Documents\SweepRustCodex is not a folder of its own, left alone
+2027-01-01 15:19:37  uninstall SweepRustCodex: C:\Users\runneradmin\Documents\SweepRustCodex is not a folder of its own, left alone
 
 ok
 test startup_entries_like_in_task_manager ... Store apps: 40, for example [("1527c705-839a-4832-9118-54d4Bd6a0c89_cw5n1h2txyewy", ""), ("c5e2524a-ea46-4f67-841f-6a9465d9d515_cw5n1h2txyewy", "File Explorer"), ("E2A4F912-2574-4A75-9BB0-0D023378592B_cw5n1h2txyewy", "App Resolver"), ("F46D4000-FD22-4DB4-AC8E-4E1DDDE828FE_cw5n1h2txyewy", "Add Folder Suggestions dialog")]
@@ -463,7 +467,7 @@ test what_the_pc_is_made_of ... Info {
     threads: 4,
     memory: Memory {
         total: 17174360064,
-        free: 14220058624,
+        free: 14247272448,
     },
     modules: [
         Module {
@@ -490,39 +494,35 @@ test what_the_pc_is_made_of ... Info {
     ],
     disks: [
         Disk {
-            name: "Virtual_Disk NVME Premium",
+            name: "Msft Virtual Disk",
             bytes: 161061273600,
-            ssd: Some(
-                true,
-            ),
-            bus: "NVMe",
+            ssd: None,
+            bus: "SCSI",
         },
         Disk {
-            name: "Microsoft NVMe Direct Disk v2",
-            bytes: 236223201280,
-            ssd: Some(
-                true,
-            ),
-            bus: "NVMe",
+            name: "Msft Virtual Disk",
+            bytes: 161061273600,
+            ssd: None,
+            bus: "SCSI",
         },
     ],
-    uptime: 682,
+    uptime: 747,
 }
-Profile { class: Mid, score: 5, ram_gb: 16, threads: 4, ssd: true }
+Profile { class: Weak, score: 3, ram_gb: 16, threads: 4, ssd: false }
 graphics by Windows: ["Microsoft Hyper-V Video"]
 temperatures: []
-Load { processor: 29.870129, memory: Memory { total: 17174360064, free: 14187687936 }, disk_mb: 51.750706 }
+Load { processor: 2.702701, memory: Memory { total: 17174360064, free: 14232539136 }, disk_mb: 28.021116 }
 start-up: Report { boots: [], culprits: [], window: 0 }
 effects Balanced, power High
 ok
 
-test result: ok. 14 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 295.24s
+test result: ok. 14 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 292.92s
 
      Running tests\winget.rs (target\debug\build\sweep-core/6ee175bfbcab80f3\out\winget-6ee175bfbcab80f3.exe)
 
 running 1 test
 test winget_for_real ... winget [1, 11, 510]
-21 updates in 8.2146944s
+21 updates in 8.2887526s
   7zip.7zip 26.06 -> 26.07 @github.com/ip7z Listed
   ImageMagick.ImageMagick 7.1.2.25 -> 7.1.2.38 @github.com/ImageMagick Listed
   Amazon.AWSCLI 2.43.7.0 -> 2.44.8 @awscli.amazonaws.com Listed
@@ -545,38 +545,38 @@ test winget_for_real ... winget [1, 11, 510]
   Microsoft.AppInstaller 1.26.510.0 -> 1.30.320 @github.com/microsoft no: Store
   Microsoft.WindowsTerminal 1.23.20211.0 -> 1.25.3551.0 @github.com/microsoft no: Store
 12 of 21 have a proof
-41 offers looked at in 35.1225257s, not proven: []
+41 offers looked at in 32.8811039s, not proven: []
 a source that is not there: Exit(2316632082) Some("  winget")
 GitHub.cli: Done { ok: true, reason: None, code: 0, after: "2.108.0", over: false }, 3 steps, last Some(State { phase: Install, got: 15623782.4, total: 15623782.4 })
 SumatraPDF.SumatraPDF: Done { ok: true, reason: None, code: 0, after: "", over: false }, 4 steps
 again: Done { ok: true, reason: Some(Already), code: 2316632107, after: "", over: false }
 as Some("runnervm8z2it\\runneradmin"): Exit(0) "v1.11.510\r\n"
 --- log
-2027-01-01 15:19:45  winget [1, 11, 510] at C:\Users\runneradmin\AppData\Local\Microsoft\WindowsApps\winget.exe
-2027-01-01 15:19:48  updates: Exit(0), 21 rows, 3 s
-2027-01-01 15:19:54  updates: ShiningLight.OpenSSL.Dev from slproweb.com is left alone: Edition
-2027-01-01 15:19:54  updates: StrawberryPerl.StrawberryPerl from github.com/StrawberryPerl is left alone: Address
-2027-01-01 15:19:54  updates: MongoDB.Server from fastdl.mongodb.org is left alone: Name
-2027-01-01 15:19:54  updates: Microsoft.VisualStudio.Enterprise from download.microsoft.com is left alone: Itself
-2027-01-01 15:19:54  updates: Microsoft.EdgeWebView2Runtime from msedge.sf.dl.delivery.mp.microsoft.com is left alone: Itself
-2027-01-01 15:19:54  updates: Microsoft.Edge from download.microsoft.com is left alone: Itself
-2027-01-01 15:19:54  updates: sbt.sbt from github.com/sbt is left alone: Address
-2027-01-01 15:19:54  updates: Microsoft.AppInstaller from github.com/microsoft is left alone: Store
-2027-01-01 15:19:54  updates: Microsoft.WindowsTerminal from github.com/microsoft is left alone: Store
-2027-01-01 15:20:30  winget: GitHub.cli 2.108.0 from https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_windows_amd64.msi: Listed
-2027-01-01 15:20:37  winget upgrade GitHub.cli: Exit(0) in 7 s, drawn: true   nor does it grant any licenses to, third-party packages. | Downloading https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_windows_amd64.msi | ██████████████████████████████  14.9 MB / 14.9 MB | Successfully verified installer hash | Starting package install... | Successfully installed
-2027-01-01 15:20:40  updates: GitHub.cli 2.107.0 -> 2.108.0, None, over: false
-2027-01-01 15:20:41  winget: GitHub.cli 2.108.0 from https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_windows_amd64.msi: Listed
-2027-01-01 15:20:43  winget upgrade GitHub.cli: Exit(2316632107) in 3 s, drawn: true  No available upgrade found. | No newer package versions are available from the configured sources.
-2027-01-01 15:20:49  updates: GitHub.cli 2.107.0 -> 2.108.0, Some(UpToDate), over: false
-2027-01-01 15:20:50  winget search: Exit(0), 12 found
-2027-01-01 15:20:51  winget search: Exit(2316632084), 0 found
-2027-01-01 15:20:52  winget: SumatraPDF.SumatraPDF 3.6.1 from https://www.sumatrapdfreader.org/dl/rel/3.6.1/SumatraPDF-3.6.1-64-install.exe: Listed
-2027-01-01 15:20:56  winget install SumatraPDF.SumatraPDF: Exit(0) in 4 s, drawn: true   for, nor does it grant any licenses to, third-party packages. | Downloading https://www.sumatrapdfreader.org/dl/rel/3.6.1/SumatraPDF-3.6.1-64-install.exe | ██████████████████████████████  10.5 MB / 10.5 MB | Successfully verified installer hash | Starting package install... | Successfully installed
-2027-01-01 15:21:00  winget: SumatraPDF.SumatraPDF 3.6.1 from https://www.sumatrapdfreader.org/dl/rel/3.6.1/SumatraPDF-3.6.1-64-install.exe: Listed
-2027-01-01 15:21:02  winget install SumatraPDF.SumatraPDF: Exit(2316632107) in 1 s, drawn: true  Found an existing package already installed. Trying to upgrade the installed package... | No available upgrade found. | No newer package versions are available from the configured sources.
-2027-01-01 15:21:02  winget: runnervm8z2it\runneradmin runs ["--version"]
+2027-01-01 15:19:49  winget [1, 11, 510] at C:\Users\runneradmin\AppData\Local\Microsoft\WindowsApps\winget.exe
+2027-01-01 15:19:51  updates: Exit(0), 21 rows, 3 s
+2027-01-01 15:19:57  updates: ShiningLight.OpenSSL.Dev from slproweb.com is left alone: Edition
+2027-01-01 15:19:57  updates: StrawberryPerl.StrawberryPerl from github.com/StrawberryPerl is left alone: Address
+2027-01-01 15:19:57  updates: MongoDB.Server from fastdl.mongodb.org is left alone: Name
+2027-01-01 15:19:57  updates: Microsoft.VisualStudio.Enterprise from download.microsoft.com is left alone: Itself
+2027-01-01 15:19:57  updates: Microsoft.EdgeWebView2Runtime from msedge.sf.dl.delivery.mp.microsoft.com is left alone: Itself
+2027-01-01 15:19:57  updates: Microsoft.Edge from download.microsoft.com is left alone: Itself
+2027-01-01 15:19:57  updates: sbt.sbt from github.com/sbt is left alone: Address
+2027-01-01 15:19:57  updates: Microsoft.AppInstaller from github.com/microsoft is left alone: Store
+2027-01-01 15:19:57  updates: Microsoft.WindowsTerminal from github.com/microsoft is left alone: Store
+2027-01-01 15:20:31  winget: GitHub.cli 2.108.0 from https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_windows_amd64.msi: Listed
+2027-01-01 15:20:38  winget upgrade GitHub.cli: Exit(0) in 7 s, drawn: true   nor does it grant any licenses to, third-party packages. | Downloading https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_windows_amd64.msi | ██████████████████████████████  14.9 MB / 14.9 MB | Successfully verified installer hash | Starting package install... | Successfully installed
+2027-01-01 15:20:42  updates: GitHub.cli 2.107.0 -> 2.108.0, None, over: false
+2027-01-01 15:20:42  winget: GitHub.cli 2.108.0 from https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_windows_amd64.msi: Listed
+2027-01-01 15:20:45  winget upgrade GitHub.cli: Exit(2316632107) in 3 s, drawn: true  No available upgrade found. | No newer package versions are available from the configured sources.
+2027-01-01 15:20:52  updates: GitHub.cli 2.107.0 -> 2.108.0, Some(UpToDate), over: false
+2027-01-01 15:20:52  winget search: Exit(0), 12 found
+2027-01-01 15:20:53  winget search: Exit(2316632084), 0 found
+2027-01-01 15:20:54  winget: SumatraPDF.SumatraPDF 3.6.1 from https://www.sumatrapdfreader.org/dl/rel/3.6.1/SumatraPDF-3.6.1-64-install.exe: Listed
+2027-01-01 15:20:58  winget install SumatraPDF.SumatraPDF: Exit(0) in 4 s, drawn: true   for, nor does it grant any licenses to, third-party packages. | Downloading https://www.sumatrapdfreader.org/dl/rel/3.6.1/SumatraPDF-3.6.1-64-install.exe | ██████████████████████████████  10.5 MB / 10.5 MB | Successfully verified installer hash | Starting package install... | Successfully installed
+2027-01-01 15:21:03  winget: SumatraPDF.SumatraPDF 3.6.1 from https://www.sumatrapdfreader.org/dl/rel/3.6.1/SumatraPDF-3.6.1-64-install.exe: Listed
+2027-01-01 15:21:04  winget install SumatraPDF.SumatraPDF: Exit(2316632107) in 1 s, drawn: true  Found an existing package already installed. Trying to upgrade the installed package... | No available upgrade found. | No newer package versions are available from the configured sources.
+2027-01-01 15:21:04  winget: runnervm8z2it\runneradmin runs ["--version"]
 
 ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 77.73s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 76.43s
