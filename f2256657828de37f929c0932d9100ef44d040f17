@@ -1,5 +1,5 @@
 installer: success
-run: https://github.com/drakedog-dev/sweep/actions/runs/53156780637
+run: https://github.com/drakedog-dev/sweep/actions/runs/53156780526
 commit: f2256657828de37f929c0932d9100ef44d040f17
 
 --- installer.txt (last 36 of 36 lines)
@@ -27,7 +27,7 @@ ok    the files of Python and Qt are gone  (['LICENSE.txt', 'Sweep.exe', 'THIRD-
 ok    Windows lists one Sweep, the new one  (['2.4.1'])
 ok    one shortcut in the Start menu  (['Sweep.lnk'])
 ok    the tasks of Guard and the weekly cleaning stay
-ok    it opens by itself  ([2028])
+ok    it opens by itself  ([9364])
 ok    its window is there
 ok    no terms to accept again, junk is counted
 ok    the light theme is the white look
