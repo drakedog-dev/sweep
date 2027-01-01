@@ -1,0 +1,41 @@
+installer: success
+run: https://github.com/drakedog-dev/sweep/actions/runs/53144595463
+commit: f975201929fa1314a1df8bcf2944d4abdd815cde
+
+--- installer.txt (last 36 of 36 lines)
+      made small: CASCADIA_HOSTING_WINDOW_CLASS
+ok    it installs
+ok    it is in the Start menu
+ok    Windows lists it once  (['2.4.0'])
+ok    the installed program opens
+ok    the first start asks about the terms
+ok    an update closes it
+ok    and opens it again
+ok    an installer closes it at any moment
+ok    and next to the clock too  (hidden: True, answer 0 after 0.0 s)
+ok    Sweep waits while a game takes the screen  (Windows says 6)
+ok    an installer closes the one that waits  (answer 0 after 0.0 s)
+ok    and goes on when the game is over  (waited: True, 0)
+ok    it uninstalls
+ok    the uninstaller closes the open Sweep
+ok    Sweep 1.0.31 is downloaded
+ok    Sweep 1.0.31 installs
+ok    Sweep 1.0.31 took the file to quarantine
+ok    the new version installs over it
+ok    the old window is closed
+ok    the files of Python and Qt are gone  (['LICENSE.txt', 'Sweep.exe', 'THIRD-PARTY.txt', 'unins000.dat', 'unins000.exe'])
+ok    Windows lists one Sweep, the new one  (['2.4.0'])
+ok    one shortcut in the Start menu  (['Sweep.lnk'])
+ok    the tasks of Guard and the weekly cleaning stay
+ok    it opens by itself  ([2824])
+ok    its window is there
+ok    no terms to accept again, junk is counted
+ok    the light theme is the white look
+ok    the file that 1.x cleaned goes back
+ok    the settings are kept  ([])
+ok    Guard looks without a window
+ok    it uninstalls
+ok    its tasks are gone
+ok    its folder is gone
+ok    quarantine and settings stay
+failed: nothing
