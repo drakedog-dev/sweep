@@ -1,0 +1,384 @@
+window: failure
+run: https://github.com/drakedog-dev/sweep/actions/runs/53127602533
+commit: 81eddba4c7a478d1fc704312b1b000c9d7a72d14
+
+--- build.txt (last 250 of 862 lines)
+    Checking i-slint-renderer-software v1.19.1
+    Checking arboard v3.7.0
+    Checking block-buffer v0.12.3
+    Checking crypto-common v0.2.2
+    Checking softbuffer v0.4.8
+    Checking windows-time v0.101.0
+   Compiling i-slint-backend-selector v1.19.1
+    Checking windows-threading v0.101.0
+    Checking const-oid v0.10.3
+    Checking scoped-tls-hkt v0.1.5
+    Checking imgref v1.12.3
+    Checking digest v0.11.3
+   Compiling slint-build v1.19.1
+    Checking windows-future v0.101.0
+    Checking windows-reference v0.101.0
+   Compiling winresource v0.1.34
+    Checking windows-collections v0.101.0
+    Checking windows-numerics v0.101.0
+    Checking hashlink v0.12.3
+   Compiling sweep-core v2.3.2 (D:\a\sweep\sweep\core)
+    Checking fallible-streaming-iterator v0.1.9
+    Checking fallible-iterator v0.3.0
+    Checking windows v0.101.0
+    Checking sha2 v0.11.3
+    Checking windows-sys v0.101.0
+    Checking regex-lite v0.1.9
+   Compiling sweep-app v2.3.2 (D:\a\sweep\sweep\app)
+   Compiling slint-macros v1.19.1
+    Checking rusqlite v0.44.0
+    Checking slint v1.19.1
+    Finished `release` profile [optimized] target(s) in 3m 01s
+   Compiling stable_deref_trait v1.2.1
+   Compiling zerofrom v0.1.8
+   Compiling smallvec v1.16.7
+   Compiling windows-link v0.2.1
+   Compiling bytemuck v1.25.2
+   Compiling writeable v0.6.4
+   Compiling yoke v0.8.4
+   Compiling bitflags v2.13.2
+   Compiling foldhash v0.2.0
+   Compiling zerovec v0.11.9
+   Compiling litemap v0.8.3
+   Compiling critical-section v1.2.0
+   Compiling zerotrie v0.2.5
+   Compiling portable-atomic v1.15.0
+   Compiling font-types v0.12.7
+   Compiling once_cell v1.21.4
+   Compiling utf_types v1.0.0
+   Compiling tinystr v0.8.5
+   Compiling potential_utf v0.1.6
+   Compiling cfg-if v1.0.5
+   Compiling icu_locale_core v2.4.0
+   Compiling utf8_iter v1.1.0
+   Compiling libm v0.2.16
+   Compiling windows-strings v0.5.1
+   Compiling windows-result v0.4.1
+   Compiling simd-adler32 v0.3.10
+   Compiling arrayvec v0.7.9
+   Compiling windows-core v0.62.2
+   Compiling icu_collections v2.4.0
+   Compiling icu_provider v2.4.0
+   Compiling num-traits v0.2.19
+   Compiling hashbrown v0.17.2
+   Compiling adler2 v2.0.1
+   Compiling crc32fast v1.5.6
+   Compiling icu_properties_data v2.4.0
+   Compiling miniz_oxide v0.9.1
+   Compiling read-fonts v0.41.0
+   Compiling windows-threading v0.2.1
+   Compiling log v0.4.35
+   Compiling flate2 v1.1.11
+   Compiling windows-future v0.3.2
+   Compiling icu_normalizer_data v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling windows-collections v0.3.2
+   Compiling windows-numerics v0.3.1
+   Compiling memchr v2.8.4
+   Compiling windows-link v0.101.0
+   Compiling icu_locale_fallback_data v2.4.0
+   Compiling windows v0.62.2
+   Compiling icu_normalizer v2.4.0
+   Compiling float-cmp v0.9.0
+   Compiling strict-num v0.1.1
+   Compiling icu_locale_fallback v2.4.0
+   Compiling slotmap v1.1.1
+   Compiling miniz_oxide v0.8.9
+   Compiling euclid v0.22.14
+   Compiling polycool v0.4.0
+   Compiling fdeflate v0.3.7
+   Compiling arrayref v0.3.9
+   Compiling weezl v0.1.12
+   Compiling quick-error v2.0.1
+   Compiling zune-core v0.5.6
+   Compiling zune-jpeg v0.5.19
+   Compiling tiny-skia-path v0.12.0
+   Compiling skrifa v0.44.0
+   Compiling harfrust v0.12.0
+   Compiling png v0.18.1
+   Compiling kurbo v0.13.2
+   Compiling parlance v0.1.2
+   Compiling uuid v1.30.0
+   Compiling linebender_resource_handle v0.1.1
+   Compiling byteorder-lite v0.1.0
+   Compiling tinyvec v1.13.3
+   Compiling memmap2 v0.9.12
+   Compiling color_quant v1.1.0
+   Compiling siphasher v1.0.6
+   Compiling gif v0.14.2
+   Compiling fontique v0.12.0
+   Compiling svgtypes v0.16.2
+   Compiling fontdb v0.24.0
+   Compiling image-webp v0.2.5
+   Compiling accesskit v0.25.2
+   Compiling zerocopy v0.8.66
+   Compiling memoffset v0.9.1
+   Compiling icu_segmenter_data v2.4.0
+   Compiling lyon_geom v1.0.20
+   Compiling roxmltree v0.21.3
+   Compiling windows-result v0.101.0
+   Compiling windows-strings v0.101.0
+   Compiling simplecss v0.2.2
+   Compiling pico-args v0.5.0
+   Compiling unicode-bidi v0.3.18
+   Compiling xmlwriter v0.1.0
+   Compiling data-url v0.3.2
+   Compiling unicode-vo v0.1.0
+   Compiling base64 v0.23.1
+   Compiling imagesize v0.15.0
+   Compiling unicode-script v0.5.9
+   Compiling windows-core v0.101.0
+   Compiling usvg v0.49.0
+   Compiling half v2.7.1
+   Compiling icu_decimal_data v2.4.0
+   Compiling lyon_path v1.0.19
+   Compiling icu_segmenter v2.4.0
+   Compiling field-offset v0.3.7
+   Compiling windows_x86_64_msvc v0.52.6
+   Compiling thiserror v2.0.24
+   Compiling tiny-skia v0.12.0
+   Compiling parley_data v0.12.0
+   Compiling read-fonts v0.47.0
+   Compiling fixed_decimal v0.7.3
+   Compiling rgb v0.8.53
+   Compiling fax v0.2.7
+   Compiling pin-project-lite v0.2.19
+   Compiling unicase v2.10.0
+   Compiling tracing-core v0.1.37
+   Compiling unicode-segmentation v1.14.0
+   Compiling parley_emoji v0.12.0
+   Compiling pxfm v0.2.4
+   Compiling equivalent v1.0.3
+   Compiling allocator-api2 v0.2.22
+   Compiling hashbrown v0.16.1
+   Compiling moxcms v0.8.2
+   Compiling parley_engine v0.12.0
+   Compiling tracing v0.1.45
+   Compiling pulldown-cmark v0.13.6
+   Compiling tiff v0.11.3
+   Compiling skrifa v0.50.0
+   Compiling const-field-offset v0.2.1
+   Compiling resvg v0.49.0
+   Compiling icu_decimal v2.4.0
+   Compiling windows-targets v0.52.6
+   Compiling idna_adapter v1.2.2
+   Compiling chrono v0.4.46
+   Compiling derive_more v2.1.1
+   Compiling windows-sys v0.61.2
+   Compiling yazi v0.2.2
+   Compiling htmlparser v0.2.1
+   Compiling typenum v1.20.1
+   Compiling raw-window-handle v0.6.2
+   Compiling zeno v0.3.3
+   Compiling percent-encoding v2.3.2
+   Compiling dpi v0.1.2
+   Compiling swash v0.2.11
+   Compiling form_urlencoded v1.2.3
+   Compiling hybrid-array v0.4.16
+   Compiling i-slint-common v1.19.1
+   Compiling vtable v0.5.1
+   Compiling pin-project v1.2.0
+   Compiling idna v1.1.0
+   Compiling windows-sys v0.52.0
+   Compiling image v0.25.10
+   Compiling parley v0.12.0
+   Compiling crossbeam-utils v0.8.23
+   Compiling clru v0.6.3
+   Compiling lyon_extra v1.1.0
+   Compiling lyon_algorithms v1.0.22
+   Compiling accesskit_consumer v0.39.3
+   Compiling taffy v0.15.1
+   Compiling strum v0.28.0
+   Compiling sys-locale v0.3.2
+   Compiling cursor-icon v1.2.0
+   Compiling static_assertions v1.1.0
+   Compiling smol_str v0.2.2
+   Compiling scopeguard v1.2.0
+   Compiling error-code v3.4.1
+   Compiling unicode-linebreak v0.1.5
+   Compiling slab v0.4.12
+   Compiling pin-weak v1.1.0
+   Compiling clipboard-win v5.5.1
+   Compiling i-slint-core v1.19.1
+   Compiling winit v0.30.13
+   Compiling accesskit_windows v0.35.3
+   Compiling crossbeam-channel v0.5.17
+   Compiling url v2.5.9
+   Compiling keyboard-types v0.8.3
+   Compiling either v1.19.0
+   Compiling muda v0.21.2
+   Compiling itertools v0.15.0
+   Compiling webbrowser v1.2.9
+   Compiling accesskit_winit v0.34.3
+   Compiling arboard v3.7.0
+   Compiling i-slint-renderer-software v1.19.1
+   Compiling serde_core v1.0.230
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.3
+   Compiling softbuffer v0.4.8
+   Compiling windows-time v0.101.0
+   Compiling windows-threading v0.101.0
+   Compiling scoped-tls-hkt v0.1.5
+   Compiling const-oid v0.10.3
+   Compiling imgref v1.12.3
+   Compiling digest v0.11.3
+   Compiling i-slint-backend-winit v1.19.1
+   Compiling zmij v1.0.23
+   Compiling windows-future v0.101.0
+   Compiling windows-reference v0.101.0
+   Compiling libsqlite3-sys v0.41.0
+   Compiling cpufeatures v0.3.2
+   Compiling windows-collections v0.101.0
+   Compiling windows-numerics v0.101.0
+   Compiling hashlink v0.12.3
+   Compiling fallible-iterator v0.3.0
+   Compiling itoa v1.0.19
+   Compiling sweep-core v2.3.2 (D:\a\sweep\sweep\core)
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling rusqlite v0.44.0
+   Compiling serde_json v1.0.157
+   Compiling windows v0.101.0
+   Compiling sweep-app v2.3.2 (D:\a\sweep\sweep\app)
+   Compiling sha2 v0.11.3
+   Compiling i-slint-backend-selector v1.19.1
+   Compiling serde v1.0.230
+   Compiling windows-sys v0.101.0
+   Compiling regex-lite v0.1.9
+   Compiling slint v1.19.1
+    Finished `release` profile [optimized] target(s) in 6m 59s
+sweep.exe: 19.1 MB
+Sweep-Setup-2.3.2.exe: 8.26 MB
+
+--- look.txt (last 89 of 89 lines)
+drawn pictures: exit code 0
+prepare a 4K wallpaper 97.3 ms
+ms                        lens   glass   paint    page   hover     row    tick  eraser
+1220 x 800 at 100 %        6.5     3.3     3.1     4.1     1.0     1.7     1.9     5.5
+1830 x 1200 at 150 %       6.4     5.1     4.7     4.9     1.1     1.6     2.6     9.1
+1920 x 1040 at 100 %       6.0     6.2     4.7     3.9     0.4     0.7     0.8     8.9
+2560 x 1400 at 100 %      10.1    11.0     6.3     5.7     0.4     0.6     0.7    13.0
+2560 x 1400 at 150 %       5.3     7.8     7.5     5.8     0.4     0.6     0.9    14.8
+3840 x 2100 at 200 %       6.1    15.3    14.3    11.3     0.5     0.8     1.0    17.2
+      made small: CASCADIA_HOSTING_WINDOW_CLASS
+screen (1920, 1080)
+      wallpaper set
+      do not disturb: Off
+      a notification was seen, try 2
+ok    the window opens --demo  (0.10 s)
+ok    a press on the notification opens the new version
+window (1220, 800) dpi 96
+      memory 60 MB, processor time 1.8125 s
+ok    the glass follows the window
+      60 steps of moving took 0.68 s
+      memory 60 MB, processor time 2.921875 s
+      wallpaper set
+ok    the glass takes the new wallpaper
+ok    maximised  ((-8, -8, 1928, 1040))
+ok    Escape leaves it open
+ok    the cross closes it
+ok    the window opens   (0.16 s)
+ok    the terms are accepted
+ok    junk can be cleaned  (after 0 s)
+      memory 61 MB, processor time 2.140625 s
+ok    a file is on the list of what is never touched  (['C:\\Users\\runneradmin\\AppData\\Local\\Temp\\VSTelem'])
+ok    and its path is the long one  (['C:\\Users\\runneradmin\\AppData\\Local\\Temp\\VSTelem'])
+ok    and off it again  ([])
+ok    a folder chosen in the dialog of Windows is on the list  (['C:\\SweepKept'])
+ok    and off it  ([])
+ok    the overview offers to clean
+ok    nothing of the user is gone  ([])
+      junk that is still there: ['C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\SweepLook installer\\data.cab']
+ok    one file goes back, the rest stays  ([{'t': '2027-01-01T11:01:24', 'kind': 'restored', 'n': 1, 'what': '20270101_110115'}])
+ok    and is never touched again  (['C:\\Users\\runneradmin\\AppData\\Local\\Temp\\VSTelem'])
+ok    drive C is left out  (False)
+ok    and is looked at again  (True)
+ok    a dead entry goes, a live one stays  (C:\Program Files\7-Zip\7z, 6 s)
+ok    the copy brings it back
+ok    Guard is on
+ok    its task is there
+ok    it looks without a window
+ok    Guard is off
+ok    its task is gone
+ok    winget lists updates
+ok    SumatraPDF and Notepad++ are installed  ([True, True])
+ok    Windows draws no bright line over the window  ((13, 18, 40))
+ok    SumatraPDF is removed
+ok    Notepad++ is removed
+ok    Windows does not list them any more  (['2027-01-01 11:04:51  uninstall Notepad++ (64-bit x64): "C:\\Program Files\\Notepad++\\uninstall.exe" /S: Ended { code: Some(0), still_listed: false, by_force: false }', '2027-01-01 11:04:52  uninstall SumatraPDF: "C:\\Users\\runneradmin\\AppData\\Local\\SumatraPDF\\SumatraPDF.exe" -uninstall -silent: Ended { code: Some(0), still_listed: false, by_force: false }'])
+      memory 54 MB, processor time 8.71875 s
+2027-01-01 11:01:15  found 20270101_110115: 46 files, 640861158 bytes to quarantine, 1 left in use, 0 without room, 0 bytes from the Recycle Bin, errors: []
+2027-01-01 11:01:24  restore 20270101_110115: 1 put back, 0 kept
+2027-01-01 11:01:29  restore C:\Windows\SoftwareDistribution\Download\SharedFileCache: the folder exists again, kept in quarantine
+2027-01-01 11:01:29  restore 20270101_110115: 44 put back, 1 kept
+2027-01-01 11:02:16  restore point: This functionality is not supported on this operating system.
+2027-01-01 11:02:16  registry 20270101_110216: 1 of 1 entries
+2027-01-01 11:02:29  guard: on
+2027-01-01 11:02:33  guard: Found { drift: Drift { privacy: [], apps: [], build: "26100.34034" }, build_changed: false }, fixed: false
+2027-01-01 11:02:33  guard: off
+2027-01-01 11:02:38  winget [1, 11, 510] at C:\Users\runneradmin\AppData\Local\Microsoft\WindowsApps\winget.exe
+2027-01-01 11:02:41  updates: Exit(0), 21 rows, 3 s
+2027-01-01 11:04:08  winget install SumatraPDF.SumatraPDF: Exit(0) in 6 s, drawn: true   for, nor does it grant any licenses to, third-party packages. | Downloading https://www.sumatrapdfreader.org/dl/rel/3.6.1/SumatraPDF-3.6.1-64-install.exe | ██████████████████████████████  10.5 MB / 10.5 MB | Successfully verified installer hash | Starting package install... | Successfully installed
+2027-01-01 11:04:23  winget install Notepad++.Notepad++: Exit(0) in 15 s, drawn: true  es to, third-party packages. | Downloading https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/npp.8.9.9.1.Installer.x64.exe | ██████████████████████████████  6.72 MB / 6.72 MB | Successfully verified installer hash | Starting package install... | Successfully installed
+2027-01-01 11:04:50  restore point: This functionality is not supported on this operating system.
+2027-01-01 11:04:51  uninstall Notepad++ (64-bit x64): "C:\Program Files\Notepad++\uninstall.exe" /S: Ended { code: Some(0), still_listed: false, by_force: false }
+2027-01-01 11:04:52  uninstall SumatraPDF: "C:\Users\runneradmin\AppData\Local\SumatraPDF\SumatraPDF.exe" -uninstall -silent: Ended { code: Some(0), still_listed: false, by_force: false }
+
+ok    it cleaned and wrote it down
+ok    a switch went off and on again  ([('uninstall', None), ('uninstall', None), ('uninstall', None), ('install', None), ('regrestored', None), ('registry', None), ('restored', None), ('restored', None), ('found', None), ('privacy', False), ('privacy', True)])
+ok    the files went back
+ok    and in the end nothing of the user is gone either
+      left in quarantine: ['20270101_110115']
+ok    it is still alive
+ok    the icon has a window of its own
+ok    the window waits next to the clock  (tray)
+      memory 51 MB, processor time 8.78125 s
+      memory 48 MB, processor time 8.78125 s
+      the menu is there after 0.1 s
+ok    its menu opens the window  (0.0 s)
+ok    the cross asks only once
+ok    a second start opens the first one
+ok    Alt+F4 closes it for good  (0.0 s)
+failed: nothing
+
+--- installer.txt (last 36 of 36 lines)
+      made small: CASCADIA_HOSTING_WINDOW_CLASS
+ok    it installs
+ok    it is in the Start menu
+ok    Windows lists it once  (['2.3.2'])
+ok    the installed program opens
+ok    the first start asks about the terms
+ok    an update closes it
+ok    and opens it again
+ok    an installer closes it at any moment
+ok    and next to the clock too  (hidden: True, answer 0 after 0.0 s)
+ok    Sweep waits while a game takes the screen  (Windows says 6)
+ok    an installer closes the one that waits  (answer 0 after 0.0 s)
+ok    and goes on when the game is over  (waited: True, 0)
+ok    it uninstalls
+ok    the uninstaller closes the open Sweep
+ok    Sweep 1.0.31 is downloaded
+ok    Sweep 1.0.31 installs
+ok    Sweep 1.0.31 took the file to quarantine
+ok    the new version installs over it
+ok    the old window is closed
+ok    the files of Python and Qt are gone  (['LICENSE.txt', 'Sweep.exe', 'THIRD-PARTY.txt', 'unins000.dat', 'unins000.exe'])
+ok    Windows lists one Sweep, the new one  (['2.3.2'])
+FAIL  one shortcut in the Start menu  (['Sweep.lnk', 'Uninstall Sweep.lnk'])
+ok    the tasks of Guard and the weekly cleaning stay
+ok    it opens by itself  ([1316])
+ok    its window is there
+ok    no terms to accept again, junk is counted
+ok    the light theme is the white look
+ok    the file that 1.x cleaned goes back
+ok    the settings are kept  ([])
+ok    Guard looks without a window
+ok    it uninstalls
+ok    its tasks are gone
+ok    its folder is gone
+ok    quarantine and settings stay
+failed: ['one shortcut in the Start menu']
