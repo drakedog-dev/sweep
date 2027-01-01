@@ -119,7 +119,12 @@ jobs:
           export GIT_INDEX_FILE="$RUNNER_TEMP/index"
           git add -f out
           commit=$(git commit-tree "$(git write-tree)" -m "Window of $GITHUB_SHA")
-          git push -f origin "$commit:refs/builds/window"
+          # Another branch may be handing over at this very moment
+          for n in 1 2 3 4; do
+            git push -f origin "$commit:refs/builds/window" && exit 0
+            sleep $((n * 10))
+          done
+          exit 1
       - name: Report
         if: always() && github.event_name != 'pull_request'
         run: python tools/ci_report.py window ${{ job.status }} "$env:RUNNER_TEMP\build.txt" "$env:RUNNER_TEMP\look.txt"
@@ -159,7 +164,12 @@ jobs:
           export GIT_INDEX_FILE="$RUNNER_TEMP/index"
           git add -f out
           commit=$(git commit-tree "$(git write-tree)" -m "Installer of $GITHUB_SHA")
-          git push -f origin "$commit:refs/builds/installer"
+          # Another branch may be handing over at this very moment
+          for n in 1 2 3 4; do
+            git push -f origin "$commit:refs/builds/installer" && exit 0
+            sleep $((n * 10))
+          done
+          exit 1
       - name: Report
         if: always()
         run: python tools/ci_report.py installer ${{ job.status }} "$env:RUNNER_TEMP\installer.txt"
