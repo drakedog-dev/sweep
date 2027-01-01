@@ -1,11 +1,11 @@
 //! What the rest of the core asks from the operating system. On Windows the answers come from `win`;
 //! elsewhere there is nothing to ask, so tests of everything above this layer run on any machine.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::mpsc;
+use std::sync::{Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -118,6 +118,8 @@ per_system! {
     /// Bytes read and written by all disks.
     pub fn disk_traffic() -> u64 = crate::win::hardware::disk_traffic, else 0;
     pub fn disks() -> Vec<Disk> = crate::win::hardware::disks, else Vec::new();
+    /// See [`is_portable`], which remembers the answer.
+    pub fn ask_portable(letter: char) -> bool = crate::win::hardware::is_portable, else { let _ = letter; false };
     /// Names of the graphics cards.
     pub fn graphics() -> Vec<String> = crate::win::hardware::graphics, else Vec::new();
     /// What the maker of the PC wrote into its firmware: SMBIOS structures.
@@ -206,6 +208,26 @@ pub fn start(command: &str) -> io::Result<Started> {
     {
         let _ = command;
         Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+/// The disk behind this letter may be taken away, and another one may have the letter tomorrow. What is missing on such a
+/// disk now may be back with the right one. Never the disk of Windows itself. Asked for every missing file, so the answer
+/// is kept for a few seconds.
+pub fn is_portable(letter: char) -> bool {
+    static KNOWN: Mutex<BTreeMap<char, (Instant, bool)>> = Mutex::new(BTreeMap::new());
+    let letter = letter.to_ascii_uppercase();
+    if expand_vars("%SystemDrive%").starts_with(letter) {
+        return false;
+    }
+    let mut known = KNOWN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    match known.get(&letter) {
+        Some((when, answer)) if when.elapsed() < Duration::from_secs(5) => *answer,
+        _ => {
+            let answer = ask_portable(letter);
+            known.insert(letter, (Instant::now(), answer));
+            answer
+        }
     }
 }
 

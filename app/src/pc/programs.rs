@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use sweep_core::games;
 use sweep_core::guard::{self, Drift};
 use sweep_core::history::{self, Entry};
 use sweep_core::host::ThisPc;
@@ -146,7 +147,7 @@ impl Pc {
     pub fn left_by(&self, list: &[Program]) -> Vec<Left> {
         let Self::This(ctx) = self else {
             self.wait(900);
-            let item = |p: &Program, kind, path: String, mb: u64, exact| Left {
+            let item = |p: &Program, kind, path: String, mb: u64, exact: bool| Left {
                 program: p.name.clone(),
                 what: TraceItem { kind, path, bytes: mb << 20, exact, personal: !exact },
                 source: None,
@@ -155,13 +156,14 @@ impl Pc {
                 .iter()
                 .filter(|p| p.name != "7-Zip")
                 .flat_map(|p| {
-                    let name = &p.name;
+                    // What a game has among the files of the user may be saves
+                    let (name, sure) = (&p.name, !games::is_game(p));
                     [
-                        item(p, Kind::Folder, format!(r"C:\Users\User\AppData\Roaming\{name}"), 214, true),
+                        item(p, Kind::Folder, format!(r"C:\Users\User\AppData\Roaming\{name}"), 214, sure),
                         item(p, Kind::Folder, format!(r"C:\ProgramData\{name}"), 12, true),
                         item(p, Kind::Folder, format!(r"C:\Users\User\AppData\Local\{name}"), 640, false),
                         item(p, Kind::Shortcut, format!(r"C:\Users\User\Desktop\{name}.lnk"), 0, true),
-                        item(p, Kind::Key, format!(r"HKCU\Software\{name}"), 0, true),
+                        item(p, Kind::Key, format!(r"HKCU\Software\{name}"), 0, sure),
                         item(p, Kind::Task, format!(r"\{name} Updater"), 0, true),
                     ]
                 })
@@ -573,6 +575,13 @@ pub fn demo_programs() -> Vec<Program> {
         p("Realtek High Definition Audio Driver", "Realtek Semiconductor Corp.", "6.0.9767.1", "2026-05-03", 64),
         p("Epic Games Launcher", "Epic Games, Inc.", "1.3.149.0", "2026-11-02", 520),
         p("GIMP 3.0.6", "The GIMP Team", "3.0.6", "2026-06-16", 1105),
+        // A game that only Steam can remove
+        Program {
+            key: r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 620".into(),
+            location: r"C:\Program Files (x86)\Steam\steamapps\common\Portal 2".into(),
+            uninstall: r#""C:\Program Files (x86)\Steam\steam.exe" steam://uninstall/620"#.into(),
+            ..p("Portal 2", "Valve", "", "2026-11-21", 12400)
+        },
     ];
     all.sort_by_key(|p| p.name.to_lowercase());
     all

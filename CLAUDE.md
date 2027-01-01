@@ -13,6 +13,8 @@ Repository: `drakedog-dev/sweep`. Version 1.x (Python, PySide6) lives in the bra
 - Nothing happens without the user's click; everything is reversible (quarantine, `.reg` backups, restore point before big changes).
 - Projects and documents are never junk, wherever they lie: `core/src/work.rs` knows them, and every new rule that may take
   a whole folder asks it.
+- Games are left alone: `core/src/games.rs` knows the folders of programs and games, their launchers and the caches of
+  shaders. Nothing searches for junk in them, and saves are shown but never ticked.
 - No telemetry. A new network connection must be described in `PRIVACY.md` and in the first question of the window
   (`ask_for_terms` in `app/src/state.rs`), and `TERMS` there is raised so users are asked again.
 - Never touch Windows activation or licensing.

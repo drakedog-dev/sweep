@@ -2,6 +2,21 @@
 
 All notable changes to Sweep. The newest version is at the top; every version has its date, a line about what matters most, and what is new, better, fixed and removed. The release notes on GitHub and the ones inside Sweep are made from this file. Versions up to 1.0.31 were written in Python, their code is in the branch [`1.x`](https://github.com/drakedog-dev/sweep/tree/1.x).
 
+## 2.3.2 - 2027-01-01
+Games are left alone: Sweep looks for no junk in their folders, and their saves are yours to decide about.
+
+### Better
+- The search for junk on a drive no longer enters the folders of programs and games, wherever they are installed. World of Warcraft in `D:\World of Warcraft`, a Steam library, Epic Games, Xbox or an old game without a launcher: caches, logs, add-ons and downloads at work stay as they are
+- The cache of shaders that NVIDIA keeps in the Temp folder is not junk. Without it games stutter until it is made again
+- After a game is removed, its saves, mods and settings are shown and not ticked, in its folder, in AppData and in the registry
+- A game that only Steam, Ubisoft Connect or another launcher can remove: Sweep waits until it is really gone. It used to say that the game is still here while Steam was asking. A launcher that was closed is started with your rights, not as administrator
+
+### Fixed
+- Together with Epic Games Launcher the folder with all its games could be ticked as a leftover, and together with Battle.net the tool that updates and removes World of Warcraft
+- "Set Windows up" switched off the services of Xbox on a modest PC. Game Pass, Minecraft, some games on Steam and the Xbox controller need them, so they are left to you now. If you miss them, they are switched on again under System, Services
+- A program on an external disk was taken for a removed one while another disk had its letter
+- When the power went off in the middle of a move from another disk to quarantine, the file stayed there under a strange name. Now it gets its name back at the next start
+
 ## 2.3.1 - 2026-12-28
 A notification about a new version is no longer lost while "Do not disturb" is on.
 

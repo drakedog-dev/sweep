@@ -4,7 +4,9 @@ use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::FILETIME;
 use windows_sys::Win32::Graphics::Gdi::{DISPLAY_DEVICE_MIRRORING_DRIVER, DISPLAY_DEVICEW, EnumDisplayDevicesW};
-use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
+use windows_sys::Win32::Storage::FileSystem::{
+    CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDriveTypeW, OPEN_EXISTING,
+};
 use windows_sys::Win32::System::IO::DeviceIoControl;
 use windows_sys::Win32::System::Ioctl::{
     DEVICE_SEEK_PENALTY_DESCRIPTOR, DISK_GEOMETRY_EX, DISK_PERFORMANCE, IOCTL_DISK_GET_DRIVE_GEOMETRY_EX,
@@ -16,6 +18,7 @@ use windows_sys::Win32::System::SystemInformation::{
     RSMB, RelationProcessorCore,
 };
 use windows_sys::Win32::System::Threading::{ALL_PROCESSOR_GROUPS, GetActiveProcessorCount, GetSystemTimes};
+use windows_sys::Win32::System::WindowsProgramming::DRIVE_FIXED;
 
 use super::{Handle, narrow, wide};
 use crate::pc::{Disk, Memory};
@@ -101,7 +104,11 @@ pub fn graphics() -> Vec<String> {
 const DISKS: u32 = 32;
 
 fn open_disk(n: u32) -> Option<Handle> {
-    let path = wide(format!(r"\\.\PhysicalDrive{n}"));
+    open_device(&format!(r"\\.\PhysicalDrive{n}"))
+}
+
+fn open_device(name: &str) -> Option<Handle> {
+    let path = wide(name);
     // SAFETY: the path ends with a zero. No access is asked for: that is enough for questions about the disk
     let raw = unsafe {
         CreateFileW(path.as_ptr(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, null(), OPEN_EXISTING, 0, null_mut())
@@ -138,6 +145,19 @@ fn property(disk: &Handle, id: STORAGE_PROPERTY_ID) -> Option<Answer> {
         STORAGE_PROPERTY_QUERY { PropertyId: id, QueryType: PropertyStandardQuery, AdditionalParameters: [0] };
     let mut answer = Answer([0; 4096]);
     ask(disk, IOCTL_STORAGE_QUERY_PROPERTY, Some(&question), &mut answer).map(|_| answer)
+}
+
+/// A USB stick, an external disk, a drive of the network, a disc: not built in.
+pub fn is_portable(letter: char) -> bool {
+    let root = wide(format!("{letter}:\\"));
+    // SAFETY: the path ends with a zero
+    if unsafe { GetDriveTypeW(root.as_ptr()) } != DRIVE_FIXED {
+        return true;
+    }
+    let about = open_device(&format!(r"\\.\{letter}:")).and_then(|disk| property(&disk, StorageDeviceProperty));
+    // SAFETY: the buffer is aligned, long enough and starts with this structure; all its bits are valid
+    let bus = about.map(|a| unsafe { a.0.as_ptr().cast::<STORAGE_DEVICE_DESCRIPTOR>().read() }.BusType);
+    matches!(bus, Some(4 | 7)) // FireWire and USB
 }
 
 pub fn disks() -> Vec<Disk> {

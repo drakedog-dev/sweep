@@ -136,7 +136,8 @@ pub struct Found {
 /// Is the program behind this path gone for sure?
 ///
 /// Missing only when surely missing: a bare name (`rundll32.exe`) is found through PATH, a Store app alias in
-/// WindowsApps is not an ordinary file, and a disk that is not connected says nothing about its files.
+/// WindowsApps is not an ordinary file, and a disk that is not connected says nothing about its files. Nor does an
+/// external one: another disk may have its letter now, and the games on the first one are not gone.
 pub fn is_gone(path: &str) -> bool {
     let drive = path.get(..3).filter(|p| p.as_bytes()[0].is_ascii_alphabetic() && p.ends_with(r":\"));
     let Some(root) = drive else { return false };
@@ -146,6 +147,7 @@ pub fn is_gone(path: &str) -> bool {
         return false;
     }
     fs::symlink_metadata(path).is_err_and(|e| matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory))
+        && !sys::is_portable(char::from(path.as_bytes()[0]))
 }
 
 /// The program in a command line: `"C:\a b\c.exe" /x` and `C:\a b\c.exe /x` both give `C:\a b\c.exe`.

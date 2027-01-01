@@ -42,6 +42,7 @@ Sweep tells about a new version by itself, and its window can wait next to the c
 - **A word when the work is over.** Hide the window while programs are cleaned, updated or removed, and a notification tells when it is done.
 - **What is new, in your language.** After an update the About page tells in Russian or English what has changed.
 - **2.3.1:** A notification about a new version is no longer lost while "Do not disturb" is on.
+- **2.3.2:** Games are left alone: Sweep looks for no junk in their folders, and their saves are yours to decide about.
 
 ![Sweep 2.3.0: Sweep tells about a new version by itself, and its window can wait next to the clock.](docs/news.webp)
 
@@ -62,6 +63,8 @@ Everything that was added, improved and fixed in every version stands in the [ch
 Temporary files, browser caches, applied Windows updates, old logs and crash reports, forgotten files on the drives you choose. Everything goes to **quarantine for 30 days** first: one button puts it back, another frees the space at once. Every row opens into a list of its files, a single file can come back alone, and a folder you name is **never touched**.
 
 **Your work is never junk.** Folders with a project in them and your documents are left alone, wherever they lie.
+
+**Neither are your games.** Sweep does not enter the folders of programs and games: World of Warcraft, a Steam library or an old game in `D:\Games` keep their caches, add-ons and saves.
 
 ![Cleaning: the eraser goes over the map while files move to quarantine](docs/cleaning.webp)
 
@@ -131,7 +134,7 @@ Two looks without decoration. The menu is glass that takes its colour from *your
 | **Nothing without your click** | Sweep looks first and tells you. Only what you turn on yourself runs on a schedule. |
 | **Everything can be undone** | Quarantine for files, `.reg` backups for the registry, a restore point before big changes. The two exceptions, emptying the Recycle Bin and deleting quarantined files, always ask first. |
 | **Your things stay yours** | Projects, documents, photos, passwords and bookmarks are never junk. Cookies and history go only if you tick them. |
-| **Checked twice** | A last look before every move stops anything that lies among your files, whatever a rule has chosen. Each version is tried on a PC full of projects, documents and saved games, and all of them have to be there afterwards. |
+| **Checked twice** | A last look before every move stops anything that lies among your files, whatever a rule has chosen. Each version is tried on a PC full of projects, documents, games and their saves, and all of them have to be there afterwards. |
 | **Nothing leaves the PC** | No telemetry, no account, no ads. Every connection Sweep makes is listed in the [privacy policy](PRIVACY.md). |
 
 ## Install
@@ -189,6 +192,15 @@ An emptied Recycle Bin, files deleted from quarantine, and a program removed by 
 <br>
 
 By what lies in it: `.git`, `.vscode`, a Visual Studio solution, `package.json`, `Cargo.toml` and many others, or documents such as `.docx`, `.xlsx` and `.psd`. Nothing in Documents, on the Desktop, in Pictures or in OneDrive is ever taken for the folder of a program.
+
+</details>
+
+<details>
+<summary><strong>Can it break a game?</strong></summary>
+
+<br>
+
+The search for junk never enters the folder of a game, and the caches of shaders that Windows and the graphics driver keep stay too. Remove a launcher, and the games in its folder are not ticked. Remove a game, and its saves, mods and settings are shown for you to decide. The services that Xbox games and controllers need are switched off only by your own hand.
 
 </details>
 

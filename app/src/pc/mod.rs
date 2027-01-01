@@ -180,10 +180,13 @@ impl Pc {
         }
     }
 
-    /// Installers of Sweep that have done their work go. And with `purge` what was promised at the cleaning: after 30 days
+    /// What a loss of power has left half done is settled. Installers of Sweep that have done their work go. And with `purge` what was promised at the cleaning: after 30 days
     /// the space becomes free.
     pub fn tidy_up(&self, purge: bool) {
         if let Self::This(ctx) = self {
+            // Another Sweep may be at work: a cleaning from before the start of Windows or from yesterday is nobody's
+            let now = chrono::Local::now().timestamp();
+            quarantine::finish_moves(ctx, now - (sys::uptime() as i64).min(12 * 3600));
             if purge {
                 quarantine::purge(ctx, Some(quarantine::KEEP));
             }

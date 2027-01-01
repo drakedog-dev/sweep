@@ -143,6 +143,38 @@ pub fn stash_copy(ctx: &Ctx, session: &str, bucket: &str, item: &Path) -> io::Re
     note(&home, &target, item)
 }
 
+/// Moves to another disk that were cut short in sessions begun before `limit`, seconds since 1970. Nobody works on those any
+/// more. Returns how many things have their place back.
+pub fn finish_moves(ctx: &Ctx, limit: i64) -> usize {
+    let mut done = 0;
+    let entries = fs::read_dir(&ctx.dirs.quarantine).into_iter().flatten().flatten();
+    for home in entries.map(|e| e.path()) {
+        let time = session_time(&home.file_name().unwrap_or_default().to_string_lossy());
+        if time.is_none_or(|t| t.timestamp() >= limit) {
+            continue;
+        }
+        let text = fs::read_to_string(home.join("manifest.txt")).unwrap_or_default();
+        for (copy, original) in text.lines().filter_map(|l| l.split_once('|')) {
+            let (copy, original) = (Path::new(copy), Path::new(original));
+            if !copy.starts_with(&home) || !original.is_absolute() {
+                continue;
+            }
+            match fsx::finish_move(original, copy, free_name) {
+                Ok(false) => {}
+                Ok(true) => {
+                    done += 1;
+                    ctx.log(&format!(
+                        "quarantine: the move of {} was cut short, now it is settled",
+                        original.display()
+                    ));
+                }
+                Err(e) => ctx.log(&format!("quarantine: the move of {} was cut short: {e}", original.display())),
+            }
+        }
+    }
+    done
+}
+
 /// Remember in the session's manifest that `copy` came from `original`.
 pub fn note(session_dir: &Path, copy: &Path, original: &Path) -> io::Result<()> {
     let mut f = OpenOptions::new().create(true).append(true).open(session_dir.join("manifest.txt"))?;
@@ -447,6 +479,33 @@ mod tests {
         assert!(free_now(&c, &s).unwrap() >= 5);
         assert!(sessions(&c).is_empty() && free_now(&c, &s).is_err() && free_now(&c, "..").is_err());
         assert_eq!(backups(&c, Some(&s)).len(), 1, "registry changes can still be undone");
+    }
+
+    #[test]
+    fn a_move_cut_short_is_settled() {
+        let (t, c) = setup();
+        let s = new_session(&c);
+        let home = c.dirs.quarantine.join(&s);
+        let at = |name: &str| t.path().join("x").join(name);
+        // One was still being copied, the next one only waited to be deleted, and the last one was made anew meanwhile
+        put(&at("half.sweep-moving/file"), "12345");
+        put(&home.join("temp/1_half.part/file"), "12");
+        put(&at("whole.sweep-moving"), "123");
+        put(&home.join("temp/2_whole"), "123");
+        put(&at("again.txt.sweep-moving"), "old");
+        put(&at("again.txt"), "new");
+        for (copy, original) in [("1_half", "half"), ("2_whole", "whole"), ("3_again.txt", "again.txt"), ("4_x", "x")] {
+            note(&home, &home.join("temp").join(copy), &at(original)).unwrap();
+        }
+        let now = Local::now().timestamp();
+        assert_eq!(finish_moves(&c, now - 60), 0, "somebody may be at work on a session of this minute");
+        assert_eq!(finish_moves(&c, now + 60), 3);
+        assert_eq!(fs::read_to_string(at("half").join("file")).unwrap(), "12345");
+        assert!(!home.join("temp/1_half.part").exists() && !at("whole.sweep-moving").exists());
+        assert!(!at("whole").exists() && home.join("temp/2_whole").exists());
+        assert_eq!(fs::read_to_string(at("again.txt")).unwrap(), "new");
+        assert_eq!(fs::read_to_string(at("again (Sweep).txt")).unwrap(), "old");
+        assert_eq!(finish_moves(&c, now + 60), 0);
     }
 
     #[test]

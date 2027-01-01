@@ -7,6 +7,9 @@ use std::time::SystemTime;
 
 /// Room that must stay free on the disk that receives files from another disk.
 const KEEP_FREE: u64 = 1 << 30;
+/// What is being copied to another disk has this at the end of its name.
+const MOVING: &str = ".sweep-moving";
+const PART: &str = ".part";
 
 /// Size of a file, or of everything inside a folder. Links count as nothing.
 pub fn size(path: &Path) -> u64 {
@@ -121,9 +124,9 @@ fn move_across(src: &Path, dst: &Path) -> io::Result<()> {
     }
     // Renaming on the same disk fails at once while anything inside is open, so a program's folder is never
     // taken away by halves
-    let hold = with_suffix(src, ".sweep-moving");
+    let hold = with_suffix(src, MOVING);
     fs::rename(src, &hold)?;
-    let part = with_suffix(dst, ".part");
+    let part = with_suffix(dst, PART);
     if let Err(e) = copy_tree(&hold, &part).and_then(|()| fs::rename(&part, dst)) {
         let _ = remove(&part);
         fs::rename(&hold, src)?;
@@ -132,6 +135,23 @@ fn move_across(src: &Path, dst: &Path) -> io::Result<()> {
     // The copy is complete; whatever cannot be deleted here is only a leftover duplicate
     let _ = remove(&hold);
     Ok(())
+}
+
+/// A move to another disk was cut short: the PC lost power or the program was ended. What was there gets its name back
+/// unless the copy is whole. Returns whether there was anything to do.
+pub fn finish_move(src: &Path, dst: &Path, free: impl Fn(&Path) -> PathBuf) -> io::Result<bool> {
+    let is_there = |p: &Path| fs::symlink_metadata(p).is_ok();
+    let hold = with_suffix(src, MOVING);
+    if !is_there(&hold) {
+        return Ok(false);
+    }
+    if is_there(dst) {
+        remove(&hold)?; // only the second copy was still on its way out
+        return Ok(true);
+    }
+    let _ = remove(&with_suffix(dst, PART));
+    fs::rename(&hold, if is_there(src) { free(src) } else { src.to_path_buf() })?;
+    Ok(true)
 }
 
 fn contains_link(path: &Path) -> bool {

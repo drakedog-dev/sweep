@@ -426,7 +426,7 @@ impl App {
         let gone: HashSet<String> = programs.iter().map(|p| p.name.clone()).filter(|_| step > 2).collect();
         self.chosen = usize::from(step == 3);
         let watch = Arc::new(Control::default());
-        watch.set_stuck(step == 1 && programs.len() == 1);
+        watch.set_stuck(step == 1 && programs.len() == 1 && !games::removed_by_launcher(&programs[0]));
         let step = match step {
             0 => Step::Asking { open: vec!["Discord".into()] },
             1 => Step::Removing { at: Some(usize::from(programs.len() > 1)), job: Arc::new(Job::silent()), watch },

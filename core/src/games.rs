@@ -89,15 +89,14 @@ fn plain(path: &str) -> String {
 pub fn is_game(program: &Program) -> bool {
     let (key, command) = (program.key.to_lowercase(), plain(&program.uninstall));
     let words = ["blizzard uninstaller", "--uninstall-product", "uninstall_game", r"\eainstaller\", "goggame"];
-    // The launcher of Battle.net lives in `Battle.net`, a game in a folder of it
-    let in_library = || {
-        let home = program.location.trim_end_matches(['\\', '/']);
-        home.rsplit(['\\', '/']).skip(1).any(is_library)
-    };
+    // The launcher of Battle.net lives in `Battle.net`, a game in a folder of it. The folder is not known when it is gone
+    let started = regclean::program_of(&program.uninstall);
+    let in_library = |path: &str| path.trim_end_matches(['\\', '/']).rsplit(['\\', '/']).skip(1).any(is_library);
     names::last_part(&key).starts_with("steam app ")
         || removed_by_launcher(program)
         || words.iter().any(|w| command.contains(w))
-        || in_library()
+        || in_library(&program.location)
+        || in_library(started.rsplit_once(['\\', '/']).map_or("", |(folder, _)| folder))
 }
 
 /// The command in the entry only tells a launcher to remove the game: Steam, Ubisoft Connect, Riot, Rockstar. The launcher
@@ -157,6 +156,7 @@ mod tests {
                 false,
             ),
             (r"HKLM\X\Uninstall\Quake_is1", r"D:\Games\Quake", r#""D:\Games\Quake\unins000.exe""#, false),
+            (r"HKLM\X\Uninstall\Moved_is1", "", r#""E:\Games\Moved\unins000.exe""#, false),
         ] {
             let p = program(key, location, command);
             assert!(is_game(&p), "{key}");

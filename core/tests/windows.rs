@@ -117,6 +117,9 @@ fn the_system_answers() {
     let volumes = sys::volumes();
     println!("volumes: {volumes:?}");
     assert!(volumes.iter().any(|v| v.letter == 'C' && v.total > v.free && v.used_percent() <= 100));
+    let portable: Vec<(char, bool)> = volumes.iter().map(|v| (v.letter, sys::ask_portable(v.letter))).collect();
+    println!("portable: {portable:?}");
+    assert!(!sys::is_portable('c') && !portable.contains(&('C', true)) && sys::is_portable('Q'));
     assert!(sys::free_space(Path::new(r"C:\Windows")).unwrap() > 0);
     assert_eq!(
         sys::expand_vars(r"%WINDIR%\x %NoSuchVariable%"),
