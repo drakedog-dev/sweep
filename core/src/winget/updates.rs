@@ -154,8 +154,10 @@ impl Winget {
             }
             newer
         });
-        for u in all.iter().filter(|u| u.doubt.is_some()) {
-            self.ctx.log(&format!("updates: {} from {} is left alone: {:?}", u.id, u.host, u.doubt));
+        for u in &all {
+            if let Some(doubt) = u.doubt {
+                self.ctx.log(&format!("updates: {} from {} is left alone: {doubt:?}", u.id, u.host));
+            }
         }
         all.sort_by_key(|u| u.doubt.is_some()); // what can be done stands first
         Ok(all)

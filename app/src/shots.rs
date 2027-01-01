@@ -166,6 +166,7 @@ pub fn take(
             ("updates-author", Tab::Updates, |a| a.pick(6)),
             ("queue", Tab::Updates, |a| a.queue_now(false)),
             ("queue-over", Tab::Updates, |a| a.queue_now(true)),
+            ("about", Tab::Settings, |a| a.pick(crate::own::ABOUT)),
             ("install-ticked", Tab::Install, |a| a.act("preset-games")),
             ("install-search", Tab::Install, |a| a.searched("note".into())),
         ] {

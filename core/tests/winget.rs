@@ -40,12 +40,12 @@ fn winget_for_real() {
     println!("{} updates in {:?}", list.len(), start.elapsed());
     for u in &list {
         println!(
-            "  {} {} -> {} @{} {:?}",
+            "  {} {} -> {} @{} {}",
             u.id,
             u.current,
             u.available,
             u.host,
-            u.proof.map_or_else(|| format!("{:?}", u.doubt), |p| format!("{p:?}"))
+            u.proof.map_or_else(|| format!("no: {:?}", u.doubt.unwrap()), |p| format!("{p:?}"))
         );
     }
     assert!(!list.is_empty());

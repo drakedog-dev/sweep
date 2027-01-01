@@ -725,11 +725,10 @@ pub fn updates_page(app: &App) -> View {
         ],
         pictures: true,
         chosen: Some(chosen),
-        remark: {
-            let sources = w
-                .t("Только с адресов авторов, с проверкой SHA-256", "From the makers' addresses only, SHA-256 checked");
-            let checked = w.t(". Проверено в ", ". Checked at ") + &m.checked_at;
-            if m.checked_at.is_empty() { sources } else { sources + &checked }
+        remark: if m.checked_at.is_empty() {
+            w.t("Только с адресов авторов", "From the makers' addresses only")
+        } else {
+            w.t("Только с адресов авторов. Проверено в ", "Makers' addresses only. Checked at ") + &m.checked_at
         },
         cells_press: true,
         framed: Some(chosen).filter(|n| *n < found.len()),
