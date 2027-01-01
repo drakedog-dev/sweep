@@ -102,6 +102,23 @@ begin
   Result := '';
 end;
 
+{ Explorer reads the shortcuts of the Start menu now and then, and a file that is being read stays }
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Old: String;
+  N: Integer;
+begin
+  if CurStep <> ssPostInstall then
+    Exit;
+  Old := ExpandConstant('{group}\Uninstall {#AppName}.lnk');
+  for N := 1 to 20 do
+  begin
+    if not FileExists(Old) or DeleteFile(Old) then
+      Break;
+    Sleep(250);
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
