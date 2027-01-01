@@ -86,6 +86,23 @@ pub fn running_from(path: &Path) -> Option<PathBuf> {
     found
 }
 
+/// A OneDrive file that is not on this disk: moving it would download it first and delete it in the cloud.
+pub fn lives_in_the_cloud(md: &Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const OFFLINE: u32 = 0x1000;
+        const RECALL_ON_OPEN: u32 = 0x4_0000;
+        const RECALL_ON_DATA_ACCESS: u32 = 0x40_0000;
+        md.file_attributes() & (OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS) != 0
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = md;
+        false
+    }
+}
+
 /// Not touched since `limit`; a folder counts as touched when anything inside it was, however deep.
 pub fn older_than(path: &Path, limit: SystemTime) -> bool {
     let old = |md: &Metadata| md.modified().is_ok_and(|t| t < limit);

@@ -38,6 +38,7 @@ pub mod restore_point;
 pub mod services;
 pub mod settings;
 pub mod shortcut;
+pub mod space;
 pub mod startup;
 pub mod sys;
 pub mod text;

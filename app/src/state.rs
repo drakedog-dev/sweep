@@ -24,11 +24,12 @@ use crate::own::Own;
 use crate::pc::programs::Watch;
 use crate::pc::{Done, Overall, Part, Pc};
 use crate::peek::Peek;
+use crate::space::Places;
 use crate::tray::Corner;
 use crate::wipe::Wipe;
 use crate::words::Words;
 use crate::{
-    Act, Ask, Block, Column, Fact, Finder, Main, Mark, Nav, Note, Overview, Page, Pair, Row, Run, Section, Share,
+    Act, Ask, Block, Column, Fact, Finder, Main, Mark, Nav, Note, Overview, Page, Pair, Row, Run, Section, Share, Tile,
     Toggle, Tool, pages,
 };
 
@@ -54,10 +55,11 @@ pub enum Tab {
     Updates,
     Install,
     Guard,
+    Space,
 }
 
 /// The names the menu knows them by.
-pub const TABS: [(Tab, &str); 20] = [
+pub const TABS: [(Tab, &str); 21] = [
     (Tab::Overview, "overview"),
     (Tab::Junk, "junk"),
     (Tab::Drives, "drives"),
@@ -78,6 +80,7 @@ pub const TABS: [(Tab, &str); 20] = [
     (Tab::Updates, "updates"),
     (Tab::Install, "install"),
     (Tab::Guard, "guard"),
+    (Tab::Space, "space"),
 ];
 
 pub struct Drive {
@@ -170,6 +173,8 @@ pub struct App {
     pub installed: Installed,
     /// The page with the files behind a row, on top of this one.
     pub peek: Option<Peek>,
+    /// What takes the room on the drives.
+    pub places: Places,
     pub market: Market,
     pub watch: Option<Watch>,
     pub own: Own,
@@ -252,6 +257,7 @@ impl App {
             more: More::default(),
             installed: Installed::default(),
             peek: None,
+            places: Places::default(),
             market: Market::default(),
             watch: None,
             own: Own::default(),
@@ -286,6 +292,7 @@ impl App {
         // An installer at work is waited for, the ones after it are not started
         self.market.stop();
         self.installed.cancel();
+        self.places.stop();
         if let Some(Busy::Cleaning { job, .. }) = &self.busy {
             job.cancel();
         } else if !self.is_working() {
@@ -349,6 +356,10 @@ impl App {
         if id == "new-version" {
             return self.show_new_version();
         }
+        // A drive on the page that shows what takes the room
+        if let Some(letter) = id.strip_prefix("space-").and_then(|l| l.chars().next()) {
+            return self.space_choose(letter);
+        }
         let Some((to, _)) = TABS.iter().find(|(_, name)| *name == id) else { return };
         if *to == self.tab {
             self.peek_close(); // the menu leads to the page itself
@@ -378,6 +389,7 @@ impl App {
         match self.tab {
             Tab::Updates => return self.check_updates(),
             Tab::Install => return self.look_here(),
+            Tab::Space => return self.space_look(),
             _ => {}
         }
         if !matches!(self.tab, Tab::Overview | Tab::Junk | Tab::Drives) {
@@ -556,7 +568,7 @@ impl App {
         free && known && !self.parts().is_empty()
     }
 
-    fn take_volumes(&mut self, volumes: Vec<Volume>) {
+    pub fn take_volumes(&mut self, volumes: Vec<Volume>) {
         let mut old = std::mem::take(&mut self.drives);
         self.drives = volumes
             .into_iter()
@@ -747,6 +759,7 @@ impl App {
                     || self.own_act(other)
                     || self.market_act(other)
                     || self.watch_act(other)
+                    || self.space_act(other)
                     || {
                         self.list_act(other);
                         true
@@ -1051,6 +1064,7 @@ impl App {
     }
 
     pub fn cleaned(&mut self, tab: Tab, parts: &[(Part, u64)], done: Done) {
+        self.places.forget();
         let nothing = done.moved.items == 0 && done.emptied == 0;
         // What was cleaned is gone from the lists; the next look tells about files that were in use
         let through = if nothing { 0 } else { done.through };
@@ -1105,6 +1119,7 @@ impl App {
             };
             later(move |a| {
                 a.busy = None;
+                a.places.forget();
                 if matches!(a.tab, Tab::Overview | Tab::Junk | Tab::Drives) {
                     a.look();
                 } else {
@@ -1135,6 +1150,7 @@ impl App {
                     }
                 }
                 a.busy = None;
+                a.places.forget();
                 a.outcome = Some((tab, outcome));
                 a.show();
             });
@@ -1165,7 +1181,7 @@ impl App {
             return self.find_open();
         }
         if key == "back" {
-            return self.peek_close();
+            return if self.tab == Tab::Space { self.space_out() } else { self.peek_close() };
         }
         if self.tab == Tab::Overview {
             return self.overview_key(key);
@@ -1188,6 +1204,7 @@ impl App {
                 Some(r) if matches!(r.tick, 0 | 1) => self.tick(self.chosen),
                 _ => {}
             },
+            "enter" if self.tab == Tab::Space => self.space_into(self.chosen),
             "enter" => self.pick(self.chosen),
             "refresh" => self.look(),
             _ => {}
@@ -1210,9 +1227,18 @@ impl App {
         }
     }
 
+    /// Pressed twice.
+    pub fn open(&mut self, row: usize) {
+        if self.tab == Tab::Space {
+            self.space_into(row);
+        }
+    }
+
     pub fn field_width(&mut self, width: f32) {
-        if (width - self.field).abs() >= 1.0 && width > 100.0 {
-            self.field = width;
+        let low = self.ui.upgrade().is_some_and(|ui| ui.global::<Page>().get_row_height() < 36.0);
+        let height = crate::space::HEIGHTS[usize::from(!low)];
+        if ((width - self.field).abs() >= 1.0 || height != self.places.height) && width > 100.0 {
+            (self.field, self.places.height) = (width, height);
             if !matches!(self.busy, Some(Busy::Cleaning { .. })) {
                 self.show();
             }
@@ -1314,6 +1340,7 @@ pub struct Shown {
     pub rows: Rc<VecModel<Row>>,
     pub pairs: Rc<VecModel<Pair>>,
     pub pane_acts: Rc<VecModel<Act>>,
+    pub twins: Rc<VecModel<Act>>,
     pub facts: Rc<VecModel<Pair>>,
     pub tabs: Rc<VecModel<crate::Tab>>,
     pub drives: Rc<VecModel<crate::DriveBox>>,
@@ -1324,6 +1351,7 @@ pub struct Shown {
     pub menu: Rc<VecModel<Act>>,
     pub toggles: Rc<VecModel<Toggle>>,
     pub blocks: Rc<VecModel<Block>>,
+    pub tiles: Rc<VecModel<Tile>>,
 }
 
 impl Shown {
@@ -1347,6 +1375,7 @@ impl Shown {
             rows: made(|m| page.set_rows(m)),
             pairs: made(|m| page.set_pane_pairs(m)),
             pane_acts: made(|m| page.set_pane_acts(m)),
+            twins: made(|m| page.set_pane_twins(m)),
             facts: made(|m| page.set_facts(m)),
             tabs: made(|m| page.set_tabs(m)),
             drives: made(|m| page.set_drives(m)),
@@ -1357,6 +1386,7 @@ impl Shown {
             menu: made(|m| page.set_menu(m)),
             toggles: made(|m| page.set_pane_toggles(m)),
             blocks: made(|m| page.set_blocks(m)),
+            tiles: made(|m| page.set_tiles(m)),
         }
     }
 }
@@ -1392,6 +1422,13 @@ impl Same for Row {
         let plain = |r: &Self| (r.tick, r.flip, r.head, r.busy, r.leads, r.bin, r.icon.clone(), r.name.clone());
         let pictures = self.pictured == other.pictured && self.picture == other.picture;
         plain(self) == plain(other) && pictures && self.cells.iter().eq(other.cells.iter())
+    }
+}
+
+impl Same for Tile {
+    fn same(&self, other: &Self) -> bool {
+        let plain = |t: &Self| (t.x, t.y, t.w, t.h, t.name.clone(), t.size.clone(), t.tone, t.opens);
+        plain(self) == plain(other) && self.inner.iter().eq(other.inner.iter())
     }
 }
 

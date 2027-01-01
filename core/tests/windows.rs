@@ -10,7 +10,7 @@ use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 use sweep_core::registry::{Registry, Value};
-use sweep_core::{Ctx, Env, Job, drives, fsx, junk, programs, quarantine, regclean, sys};
+use sweep_core::{Ctx, Env, Job, drives, fsx, junk, programs, quarantine, regclean, space, sys};
 
 const RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 const APP_PATHS: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths";
@@ -408,6 +408,40 @@ fn a_scheduled_task_comes_back_from_its_backup() {
     assert_eq!(done, 1);
     assert!(there());
     run("schtasks.exe", &["/Delete", "/TN", name, "/F"]);
+}
+
+#[test]
+fn what_takes_the_room() {
+    let (t, _) = sandbox();
+    let root = t.path().join("room");
+    let deep = (0..30).fold(root.clone(), |path, n| path.join(format!("a folder with a long name {n}")));
+    let file = |path: PathBuf, mb: u64| {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::File::create(&path).unwrap().set_len(mb << 20).unwrap();
+        path
+    };
+    file(deep.join("deep.bin"), 3); // its path is longer than 260 letters
+    let film = file(root.join("film.mkv"), 5);
+    let outside = file(t.path().join("outside").join("other.bin"), 7);
+    let link = root.join("link");
+    run("cmd", &["/c", "mklink", "/J", link.to_str().unwrap(), outside.parent().unwrap().to_str().unwrap()]);
+    assert!(link.join("other.bin").exists(), "the junction works");
+    let found = space::look(&root, &Job::silent(), || ()).unwrap();
+    assert_eq!((found.root.bytes, found.root.files), (8 << 20, 2), "what a junction leads to lies somewhere else");
+    assert_eq!(found.largest[0], (film, 5 << 20));
+    assert!(found.largest[1].0.ends_with("deep.bin"));
+
+    let used = sys::volumes().iter().find(|v| v.letter == 'C').map(|v| v.total - v.free).unwrap();
+    let start = std::time::Instant::now();
+    let c = space::look(Path::new(r"C:\"), &Job::silent(), || ()).unwrap();
+    println!("C: {} files, {} GB of {} GB used, {:?}", c.root.files, c.root.bytes >> 30, used >> 30, start.elapsed());
+    for (n, node) in c.root.inside.iter().enumerate().take(12) {
+        let about = space::about(&c.path(&[n])).map(|a| a.whose);
+        println!("  {:>7} MB  {}  {about:?}", node.bytes >> 20, node.name);
+    }
+    c.largest.iter().take(8).for_each(|(path, bytes)| println!("  {:>7} MB  {}", bytes >> 20, path.display()));
+    assert!(c.root.bytes > used / 2, "most of the drive is seen");
+    assert!(c.root.inside.iter().any(|n| n.name == "Windows" && n.bytes > 5 << 30));
 }
 
 #[test]

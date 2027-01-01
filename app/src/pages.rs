@@ -8,8 +8,8 @@ use sweep_core::quarantine::Moved;
 use crate::state::{App, Busy, Outcome, TABS, Tab, list, sync};
 use crate::words::{Text, Words, cell_size, narrow};
 use crate::{
-    Act, Block, Cell, Column, DriveBox, Finder, Main, Mark, Nav, Page, Pair, Row, Run, Section, Toggle, Tool, icons,
-    lists, overview,
+    Act, Block, Cell, Column, DriveBox, Finder, Main, Mark, Nav, Page, Pair, Row, Run, Section, Tile, Toggle, Tool,
+    icons, lists, overview,
 };
 
 /// Pages that belong together stand under one name in the menu and next to each other above the page. The first one opens.
@@ -92,6 +92,8 @@ pub struct View {
     pub block_columns: usize,
     pub block_lines: usize,
     pub blocks_press: bool,
+    /// A drive as a map, instead of the field of cells.
+    pub tiles: Vec<Tile>,
     /// Rows end with a button that removes.
     pub bins: bool,
     /// Rows begin with pictures of programs.
@@ -118,6 +120,8 @@ pub struct Pane {
     pub pairs: Vec<Pair>,
     pub note: String,
     pub acts: Vec<Act>,
+    /// Short ones next to each other, above the others.
+    pub twins: Vec<Act>,
     pub picture: Option<slint::Image>,
     pub toggles: Vec<Toggle>,
 }
@@ -146,9 +150,13 @@ pub fn show(app: &mut App, ui: &Main) {
         _ if app.peek.is_some() => app.peek.as_ref().map(|p| crate::peek::page(app, p)).unwrap_or_default(),
         Tab::Junk => junk(app),
         Tab::Drives => drives(app),
+        Tab::Space => crate::space::page(app),
         _ => lists::view(app),
     };
     tabs(app, v.title.is_empty());
+    if app.tab == Tab::Space {
+        sync(&app.shown.tabs, crate::space::drives(app));
+    }
     if !v.title.is_empty() {
         page.set_title(v.title.into());
     }
@@ -161,6 +169,7 @@ pub fn show(app: &mut App, ui: &Main) {
     sync(&app.shown.acts, v.acts);
     sync(&app.shown.marks, v.marks);
     sync(&app.shown.runs, v.runs);
+    sync(&app.shown.tiles, v.tiles);
     page.set_average(v.average);
     page.set_marks_room(!v.blocks.is_empty() || matches!(app.tab, Tab::Privacy | Tab::Boot | Tab::Programs));
     page.set_block_columns(v.block_columns.max(1) as i32);
@@ -197,6 +206,7 @@ pub fn show(app: &mut App, ui: &Main) {
     }
     sync(&app.shown.columns, v.columns);
     page.set_has_flips(v.flips);
+    page.set_has_leads(v.rows.iter().any(|r| r.leads));
     sync(&app.shown.rows, v.rows);
     page.set_chosen_row(v.chosen.map_or(-1, |n| n as i32));
     page.set_empty(v.empty.into());
@@ -210,6 +220,7 @@ pub fn show(app: &mut App, ui: &Main) {
     sync(&app.shown.pairs, pane.pairs);
     page.set_pane_note(narrow(&pane.note).into());
     sync(&app.shown.pane_acts, pane.acts);
+    sync(&app.shown.twins, pane.twins);
     sync(&app.shown.facts, v.facts);
     page.set_remark(v.remark.into());
 }
@@ -268,6 +279,7 @@ fn menu(app: &App, ui: &Main) -> String {
         head("Очистка", "Clean-up"),
         item(Tab::Junk, icons::TRASH_2, "Мусор", "Junk", size(app.junk_bytes())),
         item(Tab::Drives, icons::HARD_DRIVE, "Диски", "Drives", size(app.drive_bytes(false))),
+        item(Tab::Space, icons::LAYOUT_PANEL_LEFT, "Место", "Space", none()),
         item(Tab::Registry, icons::FOLDER_X, "Остатки", "Leftovers", number(app.overall.registry)),
         head("Программы", "Programs"),
         item(Tab::Programs, icons::BOX, "Установленные", "Installed", number(app.installed.count())),
@@ -302,7 +314,7 @@ fn menu(app: &App, ui: &Main) -> String {
 }
 
 /// Every page and what people may call it, for the search.
-const PLACES: [(Tab, &str, Text, &str); 20] = [
+const PLACES: [(Tab, &str, Text, &str); 21] = [
     (
         Tab::Overview,
         icons::LAYOUT_GRID,
@@ -320,6 +332,12 @@ const PLACES: [(Tab, &str, Text, &str); 20] = [
         icons::HARD_DRIVE,
         Text::new("Диски", "Drives"),
         "место старые файлы выбрать диск windows.old disk space old files choose drive",
+    ),
+    (
+        Tab::Space,
+        icons::LAYOUT_PANEL_LEFT,
+        Text::new("Место на диске", "Disk space"),
+        "папки большие файлы размер карта что занимает folders large files size map what takes room",
     ),
     (Tab::Registry, icons::DATABASE, Text::new("Реестр", "Registry"), "остатки ошибки записи leftovers entries errors"),
     (

@@ -109,6 +109,7 @@ impl App {
     pub fn read(&mut self, tab: Tab) {
         match tab {
             Tab::Overview | Tab::Junk | Tab::Drives => return,
+            Tab::Space => return self.space_begin(),
             // These ask the catalogue on the internet: once, and then when the user wants it
             Tab::Updates if self.knows_updates() => return,
             Tab::Updates => return self.check_updates(),

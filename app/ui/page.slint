@@ -2,7 +2,7 @@ import { Theme } from "theme.slint";
 import { Icon, Label, Line, ToolButton, Button, Check, Scroll, Search } from "parts.slint";
 import { OverviewView } from "overview.slint";
 
-import { Page, Row, Block, Run } from "model.slint";
+import { Page, Row, Block, Run, Tile } from "model.slint";
 
 component CellBox inherits Rectangle {
     in property <int> kind;
@@ -43,7 +43,7 @@ component Blocks inherits Rectangle {
             height: 20px;
             width: wide - 3px;
             text: b.label;
-            font-size: wide < 80px ? 11.5px : 14px;
+            font-size: wide < 80px ? 12px : 14px;
             font-weight: b.strong ? 600 : Theme.weight;
             color: b.strong || over.has-hover ? Theme.ink : Theme.sub;
         }
@@ -134,8 +134,96 @@ component Runs inherits Rectangle {
     }
 }
 
+component TileBox inherits Rectangle {
+    in property <Tile> data;
+    in property <bool> chosen;
+    callback pressed();
+    callback opened();
+    // Dark words on the light shades and light ones on the dark
+    private property <bool> dark-words: Theme.light ? (root.data.tone >= 2) : root.data.tone <= 2;
+    private property <color> words: root.data.tone == 5 ? Theme.ink : self.dark-words ? #131315 : #ffffff;
+    private property <bool> named: self.width > 52px && self.height > 25px;
+    border-radius: min(5px, self.width / 5, self.height / 5);
+    background: root.data.tone == 5 ? Theme.cell-off : Theme.shares[root.data.tone];
+    accessible-role: button;
+    accessible-label: root.data.name + ", " + root.data.size;
+    accessible-action-default => { root.opened(); }
+    for p in root.data.inner: Rectangle {
+        x: round(p.x * root.width / 1px) * 1px;
+        y: round(p.y * root.height / 1px) * 1px;
+        width: round((p.x + p.w) * root.width / 1px) * 1px - self.x - 2px;
+        height: round((p.y + p.h) * root.height / 1px) * 1px - self.y - 2px;
+        border-radius: min(3px, self.width / 4, self.height / 4);
+        background: root.words.with-alpha(0.12);
+    }
+    if root.named: Label {
+        x: 10px;
+        y: root.height > 46px ? 6px : (root.height - 18px) / 2;
+        width: root.width - 18px;
+        height: 18px;
+        text: root.data.name;
+        color: root.words;
+        font-size: 13.5px;
+        font-weight: 600;
+    }
+    if root.named && root.height > 46px: Label {
+        x: 10px;
+        y: 23px;
+        width: root.width - 18px;
+        height: 17px;
+        text: root.data.size;
+        color: root.words;
+        font-size: 13px;
+    }
+    if over.has-hover && !root.chosen: Rectangle {
+        border-radius: root.border-radius;
+        background: root.words.with-alpha(0.1);
+    }
+    if root.chosen: Rectangle {
+        x: -2px;
+        y: -2px;
+        width: parent.width + 4px;
+        height: parent.height + 4px;
+        border-radius: root.border-radius + 2px;
+        border-width: 2px;
+        border-color: Theme.ink;
+        // On the brightest shade the frame alone would not be seen
+        Rectangle {
+            x: 2px;
+            y: 2px;
+            width: parent.width - 4px;
+            height: parent.height - 4px;
+            border-radius: root.border-radius;
+            border-width: 2px;
+            border-color: Theme.dialog;
+        }
+    }
+    over := TouchArea {
+        mouse-cursor: root.data.opens ? pointer : default;
+        clicked => { root.pressed(); }
+        double-clicked => { root.opened(); }
+    }
+}
+
+// A drive as a map: the area of a tile is the size of a folder
+component Tiles inherits Rectangle {
+    height: Page.row-height > 36px ? 214px : 146px;
+    changed height => { Page.field-width(self.width); }
+    for t[i] in Page.tiles: TileBox {
+        visible: self.width > 3px && self.height > 3px;
+        x: round(t.x * (root.width + 3px) / 1px) * 1px;
+        y: round(t.y * (root.height + 3px) / 1px) * 1px;
+        width: max(1px, round((t.x + t.w) * (root.width + 3px) / 1px) * 1px - self.x - 3px);
+        height: max(1px, round((t.y + t.h) * (root.height + 3px) / 1px) * 1px - self.y - 3px);
+        data: t;
+        chosen: Page.chosen-row == i;
+        pressed => { Page.keys-back += 1; Page.cell(i); }
+        opened => { Page.open(i); }
+    }
+}
+
 component Hero inherits Rectangle {
-    private property <length> picture: Page.runs.length > 0 ? 146px : Page.blocks.length > 0 ? groups.height : field.height;
+    private property <length> picture: Page.tiles.length > 0 ? map.height : Page.runs.length > 0 ? 146px : Page.blocks.length > 0 ? groups.height : field.height;
     private property <length> top: Page.row-height > 36px ? 92px : 80px;
     height: root.top + self.picture + (Page.marks-room ? 29px : 0px) + 20px;
     HorizontalLayout {
@@ -190,6 +278,11 @@ component Hero inherits Rectangle {
         y: root.top;
         width: root.width - 2 * Page.gutter;
     }
+    map := Tiles {
+        x: Page.gutter;
+        y: root.top;
+        width: root.width - 2 * Page.gutter;
+    }
     if Page.runs.length > 0: Runs { x: Page.gutter; y: root.top; width: root.width - 2 * Page.gutter; }
     for m in Page.marks: HorizontalLayout {
         x: min(Page.gutter + field.width * m.at, root.width - Page.gutter - self.width);
@@ -224,6 +317,7 @@ component Head inherits Rectangle {
             horizontal-alignment: c.right ? right : left;
         }
         if Page.has-flips: Rectangle { width: 32px; }
+        if Page.has-leads: Rectangle { width: 15px; }
         if Page.has-bins: Rectangle { width: 16px; }
     }
     Line { y: parent.height - 1px; height: 1px; }
@@ -265,7 +359,10 @@ component ListRow inherits Rectangle {
         enabled: !root.data.head;
         mouse-cursor: root.data.leads ? pointer : default;
         clicked => { Page.keys-back += 1; Page.pick(root.index); }
-        double-clicked => { if (root.data.tick == 0 || root.data.tick == 1) { Page.tick(root.index); } }
+        double-clicked => {
+            if (root.data.tick == 0 || root.data.tick == 1) { Page.tick(root.index); }
+            if (root.data.leads) { Page.open(root.index); }
+        }
     }
     HorizontalLayout {
         padding-left: Page.gutter - 10px;
@@ -325,9 +422,22 @@ component ListRow inherits Rectangle {
             horizontal-alignment: Page.columns[i + 1].right ? right : left;
             if c.tone == 3: TouchArea { mouse-cursor: pointer; clicked => { Page.link(root.index, i); } }
         }
-        if root.data.leads: VerticalLayout {
+        if Page.has-leads: VerticalLayout {
             alignment: center;
-            Icon { size: 15px; commands: "M9 18l6-6-6-6"; stroke: touch.has-hover ? Theme.ink : Theme.dim; }
+            Rectangle {
+                width: 15px;
+                height: 15px;
+                if root.data.leads: Icon { size: 15px; commands: "M9 18l6-6-6-6"; stroke: touch.has-hover || in.has-hover ? Theme.ink : Theme.dim; }
+                in := TouchArea {
+                    x: -10px;
+                    y: -10px;
+                    width: 37px;
+                    height: 35px;
+                    enabled: root.data.leads;
+                    mouse-cursor: pointer;
+                    clicked => { Page.keys-back += 1; Page.open(root.index); }
+                }
+            }
         }
         if root.data.bin: VerticalLayout {
             alignment: center;
@@ -452,6 +562,11 @@ component Pane inherits Rectangle {
             vertical-stretch: 1;
             min-height: 0px;
         }
+        if Page.pane-twins.length > 0: HorizontalLayout {
+            vertical-stretch: 0;
+            spacing: 6px;
+            for a in Page.pane-twins: Button { horizontal-stretch: 1; tight: true; text: a.text; size: 33px; clicked => { Page.act(a.id); } }
+        }
         for a in Page.pane-acts: Button { text: a.text; main: a.main; size: 33px; clicked => { Page.act(a.id); } }
     }
 }
@@ -469,7 +584,7 @@ export component PageView inherits Rectangle {
             if (e.text == " ") { Page.key("space"); return accept; }
             if (e.text == Key.Return) { Page.key("enter"); return accept; }
             if (e.text == Key.F5) { Page.key("refresh"); return accept; }
-            if (e.text == Key.Escape) { Page.key("back"); return accept; }
+            if (e.text == Key.Escape || e.text == Key.Backspace) { Page.key("back"); return accept; }
             if (e.modifiers.control && (e.text == "f" || e.text == "а")) { Page.search-now += 1; return accept; }
             if (e.modifiers.control && (e.text == "k" || e.text == "л")) { Page.key("find"); return accept; }
             reject
@@ -526,7 +641,7 @@ export component PageView inherits Rectangle {
                                     padding-right: 13px;
                                     spacing: 7px;
                                     Label { text: t.text; font-size: 13.5px; font-weight: t.on ? 600 : 400; color: t.on ? Theme.ink : Theme.sub; }
-                                    if t.count != "": Label { text: t.count; font-size: 12.5px; color: Theme.dim; }
+                                    if t.count != "": Label { text: t.count; font-size: 13px; color: Theme.dim; }
                                 }
                                 tap := TouchArea { clicked => { Page.tab(t.id); } }
                             }
@@ -651,7 +766,7 @@ export component PageView inherits Rectangle {
         }
         Rectangle {
             // Without the pane its buttons stand here, so nothing is out of reach in a small window
-            private property <bool> with-acts: !root.pane && Page.pane-acts.length > 0 && Page.pane-acts.length < 4;
+            private property <bool> with-acts: !root.pane && Page.pane-acts.length + Page.pane-twins.length > 0 && Page.pane-acts.length < 4;
             height: self.with-acts ? 46px : Page.row-height > 36px ? 40px : 33px;
             Line { y: 0px; height: 1px; }
             HorizontalLayout {
@@ -672,6 +787,7 @@ export component PageView inherits Rectangle {
                     spacing: 8px;
                     padding-top: 7px;
                     padding-bottom: 7px;
+                    for a in Page.pane-twins: Button { text: a.text; size: 28px; clicked => { Page.act(a.id); } }
                     for a in Page.pane-acts: Button { text: a.text; size: 28px; clicked => { Page.act(a.id); } }
                 }
             }

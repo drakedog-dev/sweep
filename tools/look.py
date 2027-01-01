@@ -167,6 +167,15 @@ def press(hwnd: int, x: int, y: int, wait: float = 0.6) -> None:
     time.sleep(wait)
 
 
+# Where the sections of the menu stand
+MENU = {"overview": 132, "junk": 213, "drives": 251, "space": 289, "registry": 327, "programs": 407, "updates": 445, "install": 483,
+        "boot": 564, "privacy": 602, "guard": 640, "speed": 678, "quarantine": 731, "settings": 769}
+
+
+def go(hwnd: int, page: str, wait: float = 0.6) -> None:
+    press(hwnd, 100, MENU[page], wait)
+
+
 def write(text: str) -> None:
     """Into the field that has the focus; "\x1b" empties a search, and leaves it when it is empty."""
     for c in text:
@@ -226,13 +235,13 @@ def said_in(log: Path, words: str, seconds: float) -> bool:
 
 def programs(hwnd: int, log: Path) -> None:
     """Looks for updates, installs two programs and removes them again, all with the mouse."""
-    press(hwnd, 100, 423, 1.5)                               # Updates
+    go(hwnd, "updates", 1.5)                               # Updates
     shot("real-updates-looking")
     check("winget lists updates", said_in(log, "updates: Exit", 300))
     time.sleep(45)
     shot("real-updates")
 
-    press(hwnd, 100, 463, 30)                                # Install
+    go(hwnd, "install", 30)                                # Install
     for name in ("sumatra", "notepad++"):
         search(hwnd, name)
         press(hwnd, 284, 387)
@@ -250,7 +259,7 @@ def programs(hwnd: int, log: Path) -> None:
     check("Windows draws no bright line over the window", max(line[:3]) < 90, str(line))
     press(hwnd, -90, 159, 8)                                 # Done
 
-    press(hwnd, 100, 383, 4)                                 # Installed
+    go(hwnd, "programs", 4)                                 # Installed
     shot("real-programs")
     press(hwnd, -110, 159)                                   # Choose several
     for name in ("sumatra", "notepad++"):
@@ -297,7 +306,7 @@ def yours() -> tuple[list[Path], list[Path]]:
 def files(hwnd: int, log: Path) -> None:
     """The list behind a row: one file is never touched from now on, and then it is an ordinary one again."""
     kept = lambda: json.loads((log.parent / "settings.json").read_text("utf-8")).get("keep", [])
-    press(hwnd, 100, 218, 1.5)                               # Junk, its first row
+    go(hwnd, "junk", 1.5)                               # Junk, its first row
     press(hwnd, 1089, 723, 3)                                # Show the files
     shot("real-files")
     press(hwnd, 1089, 723, 2)                                # Never touch
@@ -307,7 +316,7 @@ def files(hwnd: int, log: Path) -> None:
     check("and its path is the long one", "~" not in "".join(found), str(found))
     press(hwnd, 309, 88, 1)                                  # Back
     shot("real-files-back")
-    press(hwnd, 100, 768, 1)                                 # Settings
+    go(hwnd, "settings", 1)                                 # Settings
     press(hwnd, 700, 429, 1)                                 # Never touch
     press(hwnd, 1089, 723, 1.5)                              # Open the list
     shot("real-kept")
@@ -398,16 +407,27 @@ def one_back(hwnd: int, log: Path) -> None:
 def drives(hwnd: int, log: Path) -> None:
     """The box in front of drive C: off and on again."""
     chosen = lambda: json.loads((log.parent / "settings.json").read_text("utf-8")).get("searchDrives", {}).get("C")
-    press(hwnd, 100, 258, 1.5)                               # Drives
+    go(hwnd, "drives", 1.5)                               # Drives
     press(hwnd, 355, 88, 1)
     shot("real-drives-without-c")
     check("drive C is left out", chosen() is False, str(chosen()))
-    press(hwnd, 100, 133, 1)
+    go(hwnd, "overview", 1)
     shot("real-overview-without-c")
-    press(hwnd, 100, 258, 1.5)
+    go(hwnd, "drives", 1.5)
     press(hwnd, 355, 88, 1)
     shot("real-drives-with-c")
     check("and is looked at again", chosen() is True, str(chosen()))
+
+
+def space(hwnd: int, name: str) -> None:
+    """Into the largest folder with two presses on the map, and out again with Escape."""
+    number = lambda img: img.crop((rect(hwnd)[0] + 270, rect(hwnd)[1] + 128, rect(hwnd)[0] + 480, rect(hwnd)[1] + 190)).tobytes()
+    top = number(shot(f"{name}-space"))
+    press(hwnd, 400, 320, 0.05)
+    press(hwnd, 400, 320, 1)
+    check("two presses open a folder", number(shot(f"{name}-space-folder")) != top)
+    write("\x1b")
+    check("Escape leads out of it", number(shot(f"{name}-space-back")) == top)
 
 
 def registry(hwnd: int) -> None:
@@ -418,7 +438,7 @@ def registry(hwnd: int) -> None:
     here = next(Path(os.environ["ProgramFiles"]).glob("*/*.exe")).with_suffix("")
     winreg.SetValueEx(run, "SweepLook here", 0, winreg.REG_SZ, f"{here} -tray")    # no quotes and no .exe
     winreg.SetValueEx(run, "SweepLook gone", 0, winreg.REG_SZ, r"C:\Program Files (x86)\Sweep Gone\gone one.exe -tray")
-    press(hwnd, 100, 298, 4)                                 # Leftovers, the registry
+    go(hwnd, "registry", 4)                                 # Leftovers, the registry
     shot("real-registry-found")
     press(hwnd, -90, 159, 1.5)                               # Clean
     shot("real-registry-cleaning")
@@ -441,7 +461,7 @@ def registry(hwnd: int) -> None:
 
 
 def guard(hwnd: int, log: Path) -> None:
-    press(hwnd, 100, 628, 2)
+    go(hwnd, "guard", 2)
     press(hwnd, 1183, 305, 4)                                # on
     shot("real-guard-on")
     check("Guard is on", said_in(log, "guard: on", 5))
@@ -495,7 +515,7 @@ def main() -> None:
     time.sleep(2)
     shot("demo-notice-pressed")
     check("a press on the notification opens the new version", is_main(hwnd, 1020, 724))
-    press(hwnd, 100, 133, 1)                                 # Overview
+    go(hwnd, "overview", 1)                                 # Overview
     left, top, right, bottom = rect(hwnd)
     print("window", (right - left, bottom - top), "dpi", user32.GetDpiForWindow(hwnd))
     time.sleep(4.5)
@@ -519,8 +539,14 @@ def main() -> None:
     shot("demo-cleaning")
     time.sleep(3.5)
     shot("demo-stored")
-    press(hwnd, 100, 218)                                    # Junk
+    go(hwnd, "junk")                                    # Junk
     shot("demo-junk")
+    go(hwnd, "space", 5)
+    space(hwnd, "demo")
+    top = shot("demo-space-before")
+    press(hwnd, 715, 88, 1)                                  # Largest files
+    check("the largest files are shown", shot("demo-space-files").tobytes() != top.tobytes())
+    go(hwnd, "junk")
     press(hwnd, -178, 31, 1.8)                               # white
     shot("demo-light")
     press(hwnd, -69, 31, 1.6)                                # maximise
@@ -553,24 +579,29 @@ def main() -> None:
     user32.SetCursorPos(left + 400, top + 505)               # only the pointer over a share, its blocks rise
     time.sleep(0.7)
     shot("real-pointed")
-    for name, y in {"guard": 628, "junk": 218, "drives": 258, "registry": 298, "programs-first": 383, "boot": 548, "privacy": 588, "speed": 668,
-                    "quarantine": 728, "settings": 768}.items():
-        press(hwnd, 100, y, 1.5)
-        shot(f"real-{name}")
+    for name in ("guard", "junk", "drives", "registry", "programs", "boot", "privacy", "speed", "quarantine", "settings"):
+        go(hwnd, name, 1.5)
+        shot(f"real-first-{name}")
     for name, words in {"gone": "traces", "builtin": "built", "startup": "startup", "services": "windows serv", "backups": "registry b",
                         "history": "history", "system": "about this"}.items():
         find(words)
         shot(f"real-{name}")
+    go(hwnd, "space", 2)
+    shot("real-space-looking")
+    check("drive C is looked through", said_in(log, "space on C:", 400))
+    time.sleep(1.5)
+    space(hwnd, "real")
+    memory(p.pid)
     press(hwnd, 207, 31, 1)                                  # the menu folds
     shot("real-folded")
     press(hwnd, 32, 31, 1)                                   # and unfolds
     if os.environ.get("SWEEP_SYSTEM_TESTS") == "1":
-        press(hwnd, 100, 588, 1.5)
+        go(hwnd, "privacy", 1.5)
         press(hwnd, 920, 439, 3)                             # the advertising ID off, and back on
         shot("real-privacy-switched")
         press(hwnd, 920, 439, 3)
         files(hwnd, log)
-        press(hwnd, 100, 133, 1)
+        go(hwnd, "overview", 1)
         check("the overview offers to clean", can_clean(hwnd))
         press(hwnd, 347, 286, 0.8)                           # Clean
         shot("real-cleaning")
@@ -580,10 +611,10 @@ def main() -> None:
         shot("real-stored")
         check("nothing of the user is gone", all(f.exists() and f.read_text("utf-8") == str(f) for f in keep), str([str(f) for f in keep if not f.exists()]))
         print("      junk that is still there:", [str(f) for f in junk if f.exists()] or "none")
-        press(hwnd, 100, 728, 2)
+        go(hwnd, "quarantine", 2)
         shot("real-quarantine-full")
         one_back(hwnd, log)
-        press(hwnd, 100, 133, 1)
+        go(hwnd, "overview", 1)
         press(hwnd, 455, 286, 30)                            # Put back
         shot("real-returned")
         find("history")

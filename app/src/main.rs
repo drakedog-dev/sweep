@@ -15,6 +15,7 @@ mod pc;
 mod peek;
 mod relief;
 mod shots;
+mod space;
 mod state;
 mod tray;
 mod wall;
@@ -37,8 +38,8 @@ use slint::winit_030::WinitWindowAccessor;
 use sweep_core::host::ThisPc;
 use sweep_core::{Ctx, automatic, guard, sys, tuning};
 use ui::{
-    Act, Ask, Block, Cell, Column, DriveBox, Fact, Finder, Main, Mark, Nav, Note, Overview, Page, Pair, Row, Run,
-    Section, Share, Tab, Theme, Toggle, Tool,
+    Act, Ask, Block, Cell, Column, DriveBox, Fact, Finder, Inner, Main, Mark, Nav, Note, Overview, Page, Pair, Row,
+    Run, Section, Share, Tab, Theme, Tile, Toggle, Tool,
 };
 
 use crate::pc::Pc;
@@ -274,6 +275,9 @@ fn setup(ui: &Main) {
     // A cell stands for the row with the same number
     page.on_cell(|n| {
         state::with(|a| a.pick(n as usize));
+    });
+    page.on_open(|n| {
+        state::with(|a| a.open(n as usize));
     });
     page.on_block(|n| {
         state::with(|a| a.choose_group(n as usize));

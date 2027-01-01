@@ -159,6 +159,9 @@ fn left_rows(items: &[Left]) -> Vec<Option<usize>> {
 impl App {
     pub fn take_programs(&mut self, found: Vec<Program>) {
         self.installed.ticks.retain(|key| found.iter().any(|p| p.key == *key));
+        if self.installed.flow.is_some() {
+            self.places.forget();
+        }
         self.load_pictures(found.iter().map(|p| p.icon.clone()).collect());
         if let Some(flow) = self.installed.flow.as_mut().filter(|f| matches!(f.step, Step::Over(_))) {
             // The list of Windows has the last word on what is gone

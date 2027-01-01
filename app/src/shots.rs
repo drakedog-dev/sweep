@@ -125,6 +125,17 @@ pub fn take(
         shot(&format!("{tag}-drives-many"), full, 1.0)?;
         shot(&format!("{tag}-drives-many-small"), (900, 600), 1.0)?;
         state::with(|a| a.many_drives(0));
+        // What takes the room: while it looks, in a folder, the largest files, a low window
+        state::with(|a| a.tab = Tab::Space);
+        state::with(App::space_half);
+        shot(&format!("{tag}-space-looking"), full, 1.0)?;
+        state::with(|a| a.space_now('C', &[2], false));
+        shot(&format!("{tag}-space-folder"), full, 1.0)?;
+        state::with(|a| a.space_now('D', &[], false));
+        shot(&format!("{tag}-space-drive"), full, 1.0)?;
+        state::with(|a| a.space_now('C', &[], true));
+        shot(&format!("{tag}-space-files"), full, 1.0)?;
+        state::with(|a| a.space_now('C', &[], false));
         // Every page but the three above, so a new one cannot be forgotten
         for (tab, _) in state::TABS.into_iter().skip(3) {
             state::with(|a| a.pc.read(tab).map(|r| a.take(r)));
@@ -207,7 +218,15 @@ pub fn take(
         shot(&format!("{tag}-close-ask"), full, 1.0)?;
         state::with(App::no_answer);
         ui.global::<Theme>().set_light(true);
-        for (name, tab, chosen) in [("overview", Tab::Overview, 0), ("junk", Tab::Junk, 6)] {
+        for (name, tab, chosen) in [
+            ("overview", Tab::Overview, 0),
+            ("junk", Tab::Junk, 6),
+            ("space", Tab::Space, 1),
+            ("programs", Tab::Programs, 3),
+            ("updates", Tab::Updates, 1),
+            ("privacy", Tab::Privacy, 1),
+            ("settings", Tab::Settings, 2),
+        ] {
             show(tab, chosen);
             shot(&format!("{tag}-{name}-light"), full, 1.0)?;
         }

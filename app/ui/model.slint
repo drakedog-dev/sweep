@@ -27,6 +27,11 @@ export struct Block { label: string, strong: bool, cells: [int] }
 // One start of Windows as a column of 50 cells: how many until the desktop, how many after it
 export struct Run { label: string, first: int, second: int, chosen: bool }
 
+// A folder or a file on the map of a drive; the place and the size are shares of the map. tone: 0 to 4 as in Theme.shares,
+// 5 what is not one thing. inner: what lies in the folder, as shares of the tile
+export struct Inner { x: float, y: float, w: float, h: float }
+export struct Tile { x: float, y: float, w: float, h: float, name: string, size: string, tone: int, opens: bool, inner: [Inner] }
+
 // What the page shows. Every page is the same frame: tools, one big number with a field of cells, a list, a pane, a line below.
 export global Page {
     // Set for a moment when another page is opened
@@ -69,6 +74,8 @@ export global Page {
     // Columns instead of the field, and the average as a share of their height
     in property <[Run]> runs;
     in property <float> average;
+    // The map of a drive instead of the field
+    in property <[Tile]> tiles;
     in property <bool> eraser;
     in property <float> eraser-x;
     in property <float> eraser-y;
@@ -99,8 +106,12 @@ export global Page {
     in property <[Pair]> pane-pairs;
     in property <string> pane-note;
     in property <[Act]> pane-acts;
+    // Two short ones next to each other, above the others
+    in property <[Act]> pane-twins;
     in property <bool> has-flips;
     in property <bool> has-bins;
+    // Some rows lead on: the others keep the same room, so the columns stay in line
+    in property <bool> has-leads;
 
     in property <[Pair]> facts;
     in property <string> remark;
@@ -110,6 +121,8 @@ export global Page {
     callback tick(int);
     callback flip(int);
     callback pick(int);
+    // Pressed twice, or the arrow at its end
+    callback open(int);
     callback link(int, int);
     callback run(int);
     // Raised to give the keyboard back to the page

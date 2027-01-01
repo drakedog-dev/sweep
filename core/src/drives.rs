@@ -200,7 +200,7 @@ pub(crate) fn scan_folder(root: &Path, keep: &Keep, homes: &Homes, job: &Job) ->
             }
             return !NEVER.contains(&name.as_str()) && !games::is_library(&name) && !homes.has(path);
         }
-        if lives_in_the_cloud(md) {
+        if fsx::lives_in_the_cloud(md) {
             return false;
         }
         let ext = name.rsplit_once('.').map_or("", |(_, e)| e);
@@ -252,23 +252,6 @@ fn is_crash_dump(path: &Path, ext: &str) -> bool {
 fn is_piece(name: &str) -> bool {
     let number = name.strip_prefix("file").and_then(|n| n.strip_suffix(".chk"));
     number.is_some_and(|n| n.len() == 4 && n.bytes().all(|b| b.is_ascii_digit()))
-}
-
-/// A OneDrive file that is not on this disk: moving it would download it first and delete it in the cloud.
-fn lives_in_the_cloud(md: &Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const OFFLINE: u32 = 0x1000;
-        const RECALL_ON_OPEN: u32 = 0x4_0000;
-        const RECALL_ON_DATA_ACCESS: u32 = 0x40_0000;
-        md.file_attributes() & (OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS) != 0
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = md;
-        false
-    }
 }
 
 /// Clean one pile of a drive that was scanned before.

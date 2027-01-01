@@ -11,8 +11,8 @@ use sweep_core::uninstall::leftovers::{self, Traces};
 use sweep_core::winget::updates::Around;
 use sweep_core::winget::{self, Winget};
 use sweep_core::{
-    Ctx, Env, Job, apps, boot, drives, junk, pc, privacy, programs, quarantine, regclean, services, settings, startup,
-    sys, tuning,
+    Ctx, Env, Job, apps, boot, drives, junk, pc, privacy, programs, quarantine, regclean, services, settings, space,
+    startup, sys, tuning,
 };
 
 const HELP: &str = "sweep-cli [--data FOLDER] COMMAND
@@ -22,6 +22,7 @@ const HELP: &str = "sweep-cli [--data FOLDER] COMMAND
   registry         registry entries that cleaning would remove
   volumes          drives of this PC
   drive LETTER     junk on one drive, with the files
+  space FOLDER     what takes the room in a folder or on a drive, the largest files
   sessions         quarantine and registry backups
   programs         installed programs and Store apps
   leftovers        what every installed program would leave behind
@@ -101,6 +102,15 @@ fn answer(ctx: &Ctx, args: &[&str]) -> Option<Value> {
             let letter = letter.chars().next().filter(char::is_ascii_alphabetic)?.to_ascii_uppercase();
             let junk = drives::scan(ctx, letter, &Job::silent());
             json!({ "seconds": took(), "bytes": junk.bytes(), "piles": junk })
+        }
+        ["space", folder] => {
+            let found = space::look(folder.as_ref(), &Job::silent(), || ())?;
+            let one = |(n, node): (usize, &space::Node)| {
+                let about = space::about(&found.path(&[n])).map(|a| a.text.en);
+                json!({ "name": node.name, "bytes": node.bytes, "files": node.files, "folder": node.is_folder, "about": about })
+            };
+            let inside: Vec<Value> = found.root.inside.iter().enumerate().map(one).collect();
+            json!({ "seconds": took(), "bytes": found.root.bytes, "files": found.root.files, "rest": found.root.rest, "inside": inside, "largest": found.largest })
         }
         ["sessions"] => json!({ "quarantine": quarantine::sessions(ctx), "registry": regclean::backups(ctx) }),
         ["programs"] => {

@@ -11,9 +11,10 @@ export global Theme {
     out property <string> text-font: "Sweep Text";
     out property <string> number-font: "Sweep Display";
 
-    out property <color> ink: root.light ? #131315 : #f6f5f3;
-    out property <color> sub: root.light ? #3f3f44 : #cbcac7;
-    out property <color> dim: root.light ? #606066 : #a2a19e;
+    // All three can be read on the brightest and on the darkest wallpaper behind the glass: 4.5 to 1 and more
+    out property <color> ink: root.light ? #131315 : #f8f7f5;
+    out property <color> sub: root.light ? #333338 : #dad9d6;
+    out property <color> dim: root.light ? #505056 : #b6b5b2;
     // Lines, the window's own edge, and the edges of buttons
     out property <color> line: root.light ? #1414181c : #ffffff17;
     out property <color> edge: root.light ? #ffffffd8 : #ffffff38;
@@ -32,8 +33,8 @@ export global Theme {
     out property <color> on-primary: root.light ? #ffffff : #131315;
     out property <color> check: root.light ? #1c1c1f : #efede9;
     out property <color> icon: root.light ? #48484e : #c3c2bf;
-    out property <color> warn: root.light ? #8a4b00 : #f0bd76;
-    out property <color> good: root.light ? #1c6b3a : #8fd6a8;
+    out property <color> warn: root.light ? #7c4200 : #f4c482;
+    out property <color> good: root.light ? #17592f : #9ae0b2;
     out property <color> link: root.light ? #131315 : #ffffff;
 
     out property <int> weight: 400;

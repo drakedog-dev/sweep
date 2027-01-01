@@ -15,6 +15,7 @@ use sweep_core::quarantine::{self, Moved, Restored};
 use sweep_core::regclean::{Backup, Found};
 use sweep_core::services::{self, SERVICES};
 use sweep_core::settings::{self, Settings};
+use sweep_core::space::{self, Space};
 use sweep_core::sys::Volume;
 use sweep_core::tuning::{self, Effects, Power};
 use sweep_core::uninstall::leftovers::{self, Gone, Traces};
@@ -28,6 +29,7 @@ use crate::lists::Read;
 use crate::peek::{Item, Of};
 use crate::state::Tab;
 
+mod disk;
 pub mod programs;
 
 #[derive(Clone)]
@@ -292,6 +294,22 @@ impl Pc {
         }
     }
 
+    /// What takes the room on a drive. `None`: cancelled.
+    pub fn space(&self, letter: char, job: &Job) -> Option<Space> {
+        match self {
+            Self::This(ctx) => {
+                let start = std::time::Instant::now();
+                let found = space::look(Path::new(&format!(r"{letter}:\")), job, crate::win::give_way);
+                if let Some(s) = &found {
+                    let (gb, seconds) = (s.root.bytes >> 30, start.elapsed().as_secs());
+                    ctx.log(&format!("space on {letter}: {gb} GB in {} files, {seconds} s", s.root.files));
+                }
+                found
+            }
+            Self::Demo { slow } => disk::look(letter, *slow, job),
+        }
+    }
+
     pub fn overall(&self) -> Overall {
         let Self::This(ctx) = self else {
             self.wait(300);
@@ -492,7 +510,7 @@ impl Pc {
             Tab::Programs => Read::Programs(installed::installed(&reg)),
             Tab::Guard => Read::Guard(Box::new(self.guard(false))),
             Tab::Settings => Read::Weekly(self.weekly()),
-            Tab::Overview | Tab::Junk | Tab::Drives | Tab::Updates | Tab::Install => return None,
+            Tab::Overview | Tab::Junk | Tab::Drives | Tab::Updates | Tab::Install | Tab::Space => return None,
         })
     }
 
@@ -929,7 +947,9 @@ impl Demo {
             Tab::Speed => Read::Speed(self.speed),
             Tab::Programs => Read::Programs(self.programs.clone()),
             Tab::Settings => Read::Weekly(self.weekly),
-            Tab::Overview | Tab::Junk | Tab::Drives | Tab::Updates | Tab::Install | Tab::Guard => return None,
+            Tab::Overview | Tab::Junk | Tab::Drives | Tab::Updates | Tab::Install | Tab::Guard | Tab::Space => {
+                return None;
+            }
         })
     }
 }
