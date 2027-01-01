@@ -144,14 +144,38 @@ pub fn fix(ctx: &Ctx, drift: &Drift, reg: &impl Registry, host: &impl Host) -> V
     failed
 }
 
+/// What Guard may put back without asking, and what only the user knows. An app that is there again although Windows was
+/// not updated since the last look was most likely installed by the user: nobody wants it to disappear every noon.
+pub fn without_asking(found: &Found) -> (Found, Drift) {
+    if found.build_changed {
+        return (found.clone(), Drift::default());
+    }
+    let (Drift { privacy, apps, build }, build_changed) = (found.drift.clone(), found.build_changed);
+    let asked = Drift { privacy: Vec::new(), apps, build: build.clone() };
+    (Found { drift: Drift { privacy, apps: Vec::new(), build }, build_changed }, asked)
+}
+
+/// The user wants it the way it is now: Guard does not watch these any more.
+pub fn leave(state: &mut State, drift: &Drift) {
+    if let Some(watched) = &mut state.privacy {
+        watched.retain(|id| !drift.privacy.contains(id));
+    }
+    state.apps.retain(|id| !drift.apps.contains(id));
+    state.pending = None;
+}
+
+/// The user has been told about this and has not answered yet.
+pub fn is_known(state: &State, drift: &Drift) -> bool {
+    state.pending.as_ref().is_some_and(|p| (&p.privacy, &p.apps) == (&drift.privacy, &drift.apps))
+}
+
 /// Write the look down.
 pub fn record(state: &mut State, found: &Found, fixed: bool) {
     state.last_run = settings::now();
     state.last_build.clone_from(&found.drift.build);
     state.looks.insert(0, Look { t: state.last_run.clone(), back: found.drift.count() });
     state.looks.truncate(LOOKS);
-    let same = |a: &Drift, b: &Drift| (&a.privacy, &a.apps) == (&b.privacy, &b.apps);
-    let known = state.pending.as_ref().is_some_and(|p| same(p, &found.drift));
+    let known = is_known(state, &found.drift);
     let drifted = found.drift.count() > 0;
     if drifted && (!known || fixed) {
         let event =
@@ -240,11 +264,26 @@ mod tests {
         record(&mut s, &again, false);
         assert_eq!((s.events.len(), s.pending.as_ref().map(Drift::count)), (1, Some(2)), "the same news only once");
 
+        let mut left = s.clone();
+        leave(&mut left, &found.drift);
+        assert!(left.pending.is_none() && look(&c, &mut left, &r, &h).drift.count() == 0, "left the way it is");
+        assert!(left.privacy.as_ref().unwrap().contains("adid"), "the rest is still watched");
+
         assert!(fix(&c, &found.drift, &r, &h).is_empty());
         assert_eq!(h.packages(), ["Microsoft.BingNews"], "an app nobody removed stays");
         record(&mut s, &found, true);
         assert!(s.pending.is_none() && s.events[0].fixed);
         assert_eq!(look(&c, &mut s, &r, &h).drift.count(), 0);
+    }
+
+    #[test]
+    fn an_app_the_user_installed_again_is_asked_about() {
+        let drift = Drift { privacy: vec!["tips".into()], apps: vec!["Microsoft.GamingApp".into()], build: "1".into() };
+        let (own, asked) = without_asking(&Found { drift: drift.clone(), build_changed: true });
+        assert_eq!((own.drift.count(), asked.count()), (2, 0), "Windows was updated and brought both back");
+        let (own, asked) = without_asking(&Found { drift, build_changed: false });
+        assert_eq!((own.drift.apps.len(), own.drift.privacy.len()), (0, 1));
+        assert_eq!((asked.apps.len(), asked.privacy.len()), (1, 0));
     }
 
     #[test]

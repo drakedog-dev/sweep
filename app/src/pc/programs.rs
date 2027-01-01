@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use sweep_core::apps;
 use sweep_core::games;
 use sweep_core::guard::{self, Drift};
 use sweep_core::history::{self, Entry};
@@ -516,6 +517,23 @@ impl Pc {
         failed.len()
     }
 
+    /// What came back may stay.
+    pub fn guard_leave(&self) {
+        let Self::This(ctx) = self else {
+            self.wait(200);
+            if let Ok(mut d) = DEMO.lock() {
+                let back = std::mem::take(&mut d.watch.back);
+                guard::leave(&mut d.watch.state, &back);
+            }
+            return;
+        };
+        let (reg, mut settings) = (sys::registry(), settings::load(ctx));
+        let found = guard::look(ctx, &mut settings.guard, &reg, &ThisPc::new(ctx));
+        guard::leave(&mut settings.guard, &found.drift);
+        settings::save(ctx, &settings);
+        ctx.log(&format!("guard: left as it is {:?}", found.drift));
+    }
+
     /// The scheduled tasks lead to this program, also after it was moved to another folder.
     pub fn keep_tasks(&self) {
         let (Self::This(ctx), Ok(program)) = (self, std::env::current_exe()) else { return };
@@ -529,6 +547,7 @@ impl Pc {
         for result in renew.into_iter().flatten() {
             ctx.log(&format!("a scheduled task leads to {program} now: {result:?}"));
         }
+        apps::give_capture_back(ctx, &sys::registry(), &host);
     }
 
     /// Whether the weekly cleaning is on.

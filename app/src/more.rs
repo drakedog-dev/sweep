@@ -104,15 +104,15 @@ impl App {
         self.chosen = n;
         match n {
             0 => {
-                let to = if now.effects == Effects::Fast { Effects::Balanced } else { Effects::Fast };
+                let fast = now.effects != Effects::Fast;
                 self.work(Some(n), move |pc| {
-                    pc.set_effects(to).err().map(|e| refused(w.0, &w.t("Визуальные эффекты", "Visual effects"), &e))
+                    pc.set_effects(fast).err().map(|e| refused(w.0, &w.t("Визуальные эффекты", "Visual effects"), &e))
                 });
             }
             1 => {
-                let to = if now.power == Power::High { Power::Balanced } else { Power::High };
+                let high = now.power != Power::High;
                 self.work(Some(n), move |pc| {
-                    pc.set_power(to).err().map(|e| refused(w.0, &w.t("Электропитание", "Power plan"), &e))
+                    pc.set_power(high).err().map(|e| refused(w.0, &w.t("Электропитание", "Power plan"), &e))
                 });
             }
             _ => {}
@@ -479,10 +479,10 @@ pub fn speed_page(app: &App) -> View {
         once(2, w.t("Оптимизировать диски", "Optimise the drives")),
     ];
     let hints = [
-        w.t("Окна открываются без анимации, теней и прозрачности. На слабом компьютере это заметно, на мощном почти нет.",
-            "Windows open without animation, shadows and transparency. Noticeable on a modest PC, hardly on a fast one."),
-        w.t("Процессор не сбавляет частоту. Подходит для настольного компьютера, ноутбук будет быстрее разряжаться.",
-            "The processor does not slow down. For a desktop PC; a laptop's battery empties faster."),
+        w.t("Окна открываются без анимации, теней и прозрачности. На слабом компьютере это заметно, на мощном почти нет. Выключите, и всё станет как было.",
+            "Windows open without animation, shadows and transparency. Noticeable on a modest PC, hardly on a fast one. Switch it off, and everything is as it was."),
+        w.t("Процессор не сбавляет частоту. Подходит для настольного компьютера, ноутбук будет быстрее разряжаться. Если выключить, вернётся прежний план.",
+            "The processor does not slow down. For a desktop PC; a laptop's battery empties faster. Switch it off, and the earlier plan is back."),
         w.t("TRIM для SSD, дефрагментация для жёсткого диска. То же раз в неделю делает сама Windows. Может занять несколько минут.",
             "TRIM for an SSD, defragmentation for a hard disk. Windows does the same once a week. It may take a few minutes."),
     ];

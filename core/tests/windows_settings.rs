@@ -44,6 +44,11 @@ fn real() -> (tempfile::TempDir, Ctx) {
     (t, c)
 }
 
+fn run(program: &str, args: &[&str]) -> String {
+    let out = std::process::Command::new(program).args(args).output().unwrap();
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
 fn text(s: &str) -> Value {
     Value::Text(s.to_string())
 }
@@ -57,6 +62,8 @@ fn privacy_goes_off_and_back() {
     let h = ThisPc::new(&c);
     let before: Vec<bool> = privacy::ITEMS.iter().map(|i| privacy::is_protected(i, &r)).collect();
     println!("off already: {}", before.iter().filter(|b| **b).count());
+    let values = |i: &privacy::Item| i.switches.iter().map(|s| r.value(s.key, s.name)).collect::<Vec<_>>();
+    let was: Vec<_> = privacy::ITEMS.iter().map(values).collect();
     for item in &privacy::ITEMS {
         assert_eq!(privacy::set(&c, &r, &h, item, true), Vec::<String>::new(), "{} off", item.id);
         assert!(privacy::is_protected(item, &r), "{}", item.id);
@@ -66,9 +73,10 @@ fn privacy_goes_off_and_back() {
         let state = powershell(&format!("(Get-ScheduledTask | ? {{ $_.TaskPath + $_.TaskName -eq '{task}' }}).State"));
         assert_eq!(state, "Disabled", "{task}");
     }
-    for (item, before) in privacy::ITEMS.iter().zip(before) {
+    for ((item, before), was) in privacy::ITEMS.iter().zip(before).zip(was) {
         if !before {
             assert_eq!(privacy::set(&c, &r, &h, item, false), Vec::<String>::new(), "{} on", item.id);
+            assert_eq!(values(item), was, "{}: exactly the way it was", item.id);
         }
     }
     println!("{}", fs::read_to_string(c.dirs.root.join("log.txt")).unwrap_or_default());
@@ -553,21 +561,39 @@ fn tuning_goes_there_and_back() {
     if !may_change_the_system("tuning") {
         return;
     }
-    let r = sys::registry();
-    let (effects, power) = (tuning::effects(&r), tuning::power(&r));
-    for to in [tuning::Effects::Fast, tuning::Effects::Pretty, effects] {
-        tuning::set_effects(&r, to).unwrap();
-        assert_eq!(tuning::effects(&r), to);
-    }
-    for to in [tuning::Power::High, tuning::Power::Balanced] {
-        match tuning::set_power(to) {
-            Ok(()) => assert_eq!(tuning::power(&r), to),
-            Err(e) => println!("{to:?}: {e}"),
+    let ((_t, c), r) = (real(), sys::registry());
+    let explorer = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer";
+    let looks = || {
+        [
+            r.value(r"HKCU\Control Panel\Desktop", "UserPreferencesMask"),
+            r.value(r"HKCU\Control Panel\Desktop\WindowMetrics", "MinAnimate"),
+            r.value(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency"),
+            r.value(&format!(r"{explorer}\VisualEffects"), "VisualFXSetting"),
+        ]
+    };
+    let was = looks();
+    tuning::set_effects(&c, &r, true).unwrap();
+    assert_eq!(tuning::effects(&r), tuning::Effects::Fast);
+    tuning::set_effects(&c, &r, false).unwrap();
+    assert_eq!(looks(), was, "the way it was");
+
+    // A plan of the user's own, which is neither of the two that Windows has names for
+    let plan = || run("powercfg.exe", &["/getactivescheme"]);
+    let first = plan();
+    let made = run("powercfg.exe", &["/duplicatescheme", "381b4222-f694-41f0-9685-ff5bb260df2e"]);
+    let guid = |text: &str| text.split_whitespace().find(|w| w.len() == 36 && w.contains('-')).unwrap().to_string();
+    run("powercfg.exe", &["/setactive", &guid(&made)]);
+    assert_eq!(tuning::power(&r), tuning::Power::Other);
+    match tuning::set_power(&c, &r, true) {
+        Ok(()) => {
+            assert_eq!(tuning::power(&r), tuning::Power::High);
+            tuning::set_power(&c, &r, false).unwrap();
+            assert_eq!(guid(&plan()), guid(&made), "the plan from before");
         }
+        Err(e) => println!("no plan for full power here: {e}"),
     }
-    if power != tuning::Power::Other {
-        tuning::set_power(power).unwrap();
-    }
+    run("powercfg.exe", &["/setactive", &guid(&first)]);
+    run("powercfg.exe", &["/delete", &guid(&made)]);
 }
 
 /// A program that leaves something everywhere, with an uninstaller that removes nothing.

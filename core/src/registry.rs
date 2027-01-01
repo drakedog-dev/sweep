@@ -7,7 +7,9 @@ use std::io;
 use std::path::Path;
 use std::sync::Mutex;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Value {
     Text(String),
     /// Text with `%VARIABLES%` that whoever reads it fills in.

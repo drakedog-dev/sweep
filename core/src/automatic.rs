@@ -57,12 +57,42 @@ pub fn watch(ctx: &Ctx, reg: &impl Registry, host: &impl Host) -> Option<Notice>
         return None;
     }
     let found = guard::look(ctx, &mut settings.guard, reg, host);
-    let n = found.drift.count();
-    let fixed = n > 0 && settings.guard.auto && sys::is_admin() && guard::fix(ctx, &found.drift, reg, host).is_empty();
-    guard::record(&mut settings.guard, &found, fixed);
+    let lang = if settings.lang == "en" { Lang::En } else { Lang::Ru };
+    let notice = act(ctx, &mut settings.guard, reg, host, found, sys::is_admin(), lang);
     settings::save(ctx, &settings);
+    notice
+}
+
+/// Puts back what may be put back without asking, writes the look down and says what has happened.
+fn act(
+    ctx: &Ctx,
+    state: &mut guard::State,
+    reg: &impl Registry,
+    host: &impl Host,
+    found: guard::Found,
+    admin: bool,
+    lang: Lang,
+) -> Option<Notice> {
+    let (own, asked) = guard::without_asking(&found);
+    let may = state.auto && admin && own.drift.count() > 0;
+    let fixed = may && guard::fix(ctx, &own.drift, reg, host).is_empty();
     ctx.log(&format!("guard: {found:?}, fixed: {fixed}"));
-    (n > 0).then(|| notice(if settings.lang == "en" { Lang::En } else { Lang::Ru }, &found, fixed))
+    // One question is asked once, not at every look
+    if !fixed {
+        let news = found.drift.count() > 0 && !guard::is_known(state, &found.drift);
+        guard::record(state, &found, false);
+        return news.then(|| notice(lang, &found, false));
+    }
+    let known = guard::is_known(state, &asked);
+    guard::record(state, &own, true);
+    if asked.count() == 0 {
+        return Some(notice(lang, &own, true));
+    }
+    state.pending = Some(asked.clone());
+    Some(match known {
+        true => notice(lang, &own, true),
+        false => notice(lang, &guard::Found { drift: asked, build_changed: false }, false),
+    })
 }
 
 fn notice(lang: Lang, found: &guard::Found, fixed: bool) -> Notice {
@@ -103,6 +133,29 @@ mod tests {
         looks.set(0);
         wait_while(&|| looks.replace(looks.get() + 1) < 99, Duration::ZERO, 10, &c);
         assert_eq!(looks.get(), 10, "but not for ever");
+    }
+
+    #[test]
+    fn guard_asks_before_it_removes_an_app_again() {
+        let t = tempfile::tempdir().unwrap();
+        let c = Ctx::at(Env::sandbox(t.path()), t.path().join("data")).unwrap();
+        let r = MemoryRegistry::default();
+        let h = FakeHost::default().with_packages(&["Microsoft.GamingApp"]);
+        let mut s = guard::State { auto: true, ..guard::State::default() };
+        guard::remember(&mut s, "adid", true);
+        s.apps.insert("Microsoft.GamingApp".into());
+        let look = |s: &mut guard::State, build_changed| {
+            let found = guard::Found { build_changed, ..guard::look(&c, s, &r, &h) };
+            act(&c, s, &r, &h, found, true, Lang::En)
+        };
+        let said = look(&mut s, false).unwrap();
+        assert!(privacy::is_protected(privacy::item("adid").unwrap(), &r), "the switch goes back by itself");
+        assert_eq!(h.packages(), ["Microsoft.GamingApp"], "the app waits for an answer");
+        assert!(said.text.contains("Click") && s.pending.as_ref().unwrap().apps.len() == 1 && s.events[0].fixed);
+        assert!(look(&mut s, false).is_none(), "one question is asked once");
+        assert!(look(&mut s, true).unwrap().text.contains("switched it off again"));
+        assert!(h.packages().is_empty() && s.pending.is_none(), "after an update of Windows nobody has to ask");
+        assert!(look(&mut s, false).is_none());
     }
 
     #[test]

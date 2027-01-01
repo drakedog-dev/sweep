@@ -33,26 +33,22 @@ And puts everything back if you change your mind.</p>
 <a name="news"></a>
 
 <!-- news: made by tools/readme_news.py from CHANGELOG.md -->
-## What is new in 2.3
+## What is new in 2.4
 
-Sweep tells about a new version by itself, and its window can wait next to the clock.
+See what takes the room on your drives, and get every setting back exactly the way it was.
 
-- **Notifications about new versions.** You open Sweep, a newer one is out, and a notification of Windows says so. Press it to read what is new and to update with one button.
-- **An icon next to the clock.** The cross asks once: close Sweep, or keep it in the tray. From there the window opens at once, and the icon has a short menu. The choice is in Settings under "When the window is closed".
-- **A word when the work is over.** Hide the window while programs are cleaned, updated or removed, and a notification tells when it is done.
-- **What is new, in your language.** After an update the About page tells in Russian or English what has changed.
-- **2.3.1:** A notification about a new version is no longer lost while "Do not disturb" is on.
-- **2.3.2:** Games are left alone: Sweep looks for no junk in their folders, and their saves are yours to decide about.
-- **2.3.3:** Sweep stays out of the way of games and other programs.
+- **A map of the drive.** The new page Space shows a drive as tiles, and the size of a tile is the size of a folder. Press a folder twice to go into it, Back or Escape leads out again. The page only shows: nothing can be deleted there.
+- **What a folder is for.** Windows, WinSxS, the page file, AppData, a Steam library: a few words next to the map say what it is, whether Windows needs it, and where it can be cleaned or removed safely.
+- **The largest files.** One button lists the two hundred largest files of the drive, wherever they lie, and shows each of them in Explorer.
 
-![Sweep 2.3.0: Sweep tells about a new version by itself, and its window can wait next to the clock.](docs/news.webp)
+![Sweep 2.4.0: See what takes the room on your drives, and get every setting back exactly the way it was.](docs/news.webp)
 
 | Before that | |
 |---|---|
+| **2.3.2** | Games are left alone: Sweep looks for no junk in their folders, and their saves are yours to decide about. |
+| **2.3.1** | A notification about a new version is no longer lost while "Do not disturb" is on. |
+| **2.3.0** | Sweep tells about a new version by itself, and its window can wait next to the clock. |
 | **2.2.0** | See every file before it goes, take back a single one, and tell Sweep what it must never touch. |
-| **2.1.0** | A program that hangs is no longer a dead end, your own files are guarded twice, and the menu is shorter. |
-| **2.0.1** | Your own work is never taken for junk, and you choose the drives to look at. |
-| **2.0.0** | Sweep is written anew in Rust, with a new look. It installs over 1.x and keeps your settings, quarantine, history and schedule. |
 
 Everything that was added, improved and fixed in every version stands in the [changelog](CHANGELOG.md).
 <!-- /news -->
@@ -86,6 +82,12 @@ The program is frozen, its uninstaller does not answer or is broken? Sweep notic
 New versions come from the makers' own sites through winget, the package manager of Windows, and every file is checked against its SHA-256. You see the real progress in megabytes. On a new PC, tick what you need or take a ready-made set.
 
 ![Updating four programs one after another](docs/updates.webp)
+
+### Shows what takes the room
+
+A drive as a map: the larger the tile, the larger the folder. Go into it with two presses, or list the two hundred largest files of the drive. Well-known folders say what they are for, so nobody deletes half of Windows by mistake. The page only shows, nothing can be deleted there.
+
+![The map of a drive: folders as tiles, a list and an explanation](docs/space.webp)
 
 ### Switches off tracking and ads, and watches that they stay off
 
@@ -133,7 +135,7 @@ Two looks without decoration. The menu is glass that takes its colour from *your
 | | |
 |---|---|
 | **Nothing without your click** | Sweep looks first and tells you. Only what you turn on yourself runs on a schedule. |
-| **Everything can be undone** | Quarantine for files, `.reg` backups for the registry, a restore point before big changes. The two exceptions, emptying the Recycle Bin and deleting quarantined files, always ask first. |
+| **Everything can be undone** | Quarantine for files, `.reg` backups for the registry, a restore point before big changes. A switch brings back exactly the setting that was there before. The two exceptions, emptying the Recycle Bin and deleting quarantined files, always ask first. |
 | **Your things stay yours** | Projects, documents, photos, passwords and bookmarks are never junk. Cookies and history go only if you tick them. |
 | **Checked twice** | A last look before every move stops anything that lies among your files, whatever a rule has chosen. Each version is tried on a PC full of projects, documents, games and their saves, and all of them have to be there afterwards. |
 | **Nothing leaves the PC** | No telemetry, no account, no ads. Every connection Sweep makes is listed in the [privacy policy](PRIVACY.md). |
@@ -201,7 +203,7 @@ By what lies in it: `.git`, `.vscode`, a Visual Studio solution, `package.json`,
 
 <br>
 
-The search for junk never enters the folder of a game, and the caches of shaders that Windows and the graphics driver keep stay too. Remove a launcher, and the games in its folder are not ticked. Remove a game, and its saves, mods and settings are shown for you to decide. The services that Xbox games and controllers need are switched off only by your own hand.
+The search for junk never enters the folder of a game, and the caches of shaders that Windows and the graphics driver keep stay too. Remove a launcher, and the games in its folder are not ticked. Remove a game, and its saves, mods and settings are shown for you to decide. The services that Xbox games and controllers need are switched off only by your own hand. And while a game takes the whole screen, Sweep starts nothing by itself.
 
 </details>
 

@@ -5,7 +5,7 @@ use chrono::{Days, Local};
 use sweep_core::{apps, privacy};
 
 use crate::lists::row;
-use crate::pages::{BlockOf, DIM, GOOD, Pane, View, WARN, act, cell, column, day, pair, tool};
+use crate::pages::{BlockOf, DIM, GOOD, Pane, View, WARN, act, cell, column, day, pair, quiet, tool};
 use crate::pc::programs::Watch;
 use crate::state::{App, Tab, later, list};
 use crate::words::{Lang, Words};
@@ -34,6 +34,13 @@ impl App {
                     w.t("Не удалось вернуть: ", "Could not put back: ") + &failed.to_string()
                 })
             }),
+            "guard-leave" => self.work(None, move |pc| {
+                pc.guard_leave();
+                Some(w.t(
+                    "Остаётся как есть, Страж больше не напомнит",
+                    "It stays the way it is, Guard will not remind you",
+                ))
+            }),
             "to-privacy" => self.go("privacy"),
             _ => return false,
         }
@@ -56,14 +63,20 @@ impl App {
     }
 }
 
-/// What Guard keeps an eye on: its name and whether it has come back.
-fn protected(w: Words, watch: &Watch) -> Vec<(String, bool)> {
+/// What Guard keeps an eye on: its name, whether it has come back, and what that means for it.
+fn protected(w: Words, watch: &Watch) -> Vec<(String, bool, String)> {
     let settings = watch.state.privacy.iter().flatten().filter_map(|id| privacy::item(id));
-    let settings = settings.map(|i| (w.of(&i.name).to_string(), watch.back.privacy.iter().any(|b| b == i.id)));
+    let settings = settings.map(|i| {
+        let back = watch.back.privacy.iter().any(|b| b == i.id);
+        (w.of(&i.name).to_string(), back, w.t("снова включено", "on again"))
+    });
     let removed = watch.state.apps.iter().filter_map(|id| apps::app(id));
-    let removed = removed.map(|a| (a.name.to_string(), watch.back.apps.iter().any(|b| b == a.id)));
-    let mut out: Vec<(String, bool)> = settings.chain(removed).collect();
-    out.sort_by_key(|(_, back)| !back);
+    let removed = removed.map(|a| {
+        let back = watch.back.apps.iter().any(|b| b == a.id);
+        (a.name.to_string(), back, w.t("снова установлено", "installed again"))
+    });
+    let mut out: Vec<(String, bool, String)> = settings.chain(removed).collect();
+    out.sort_by_key(|(_, back, _)| !back);
     out
 }
 
@@ -109,7 +122,7 @@ pub fn page(app: &App) -> View {
     let Some(watch) = &app.watch else { return v };
     let state = &watch.state;
     let items = protected(w, watch);
-    let back = items.iter().filter(|(_, back)| *back).count();
+    let back = items.iter().filter(|(_, back, _)| *back).count();
     v.blocks = looks(watch);
     let day_of = |ago: u64| day(w, &(Local::now() - Days::new(ago)).format("%Y-%m-%dT%H:%M:%S").to_string());
     v.marks = vec![
@@ -131,7 +144,10 @@ pub fn page(app: &App) -> View {
     if back > 0 {
         v.say = w.t("Windows вернула своё", "Windows changed things back");
         v.say_more = w.t("вы это отключали", "you had switched this off");
-        v.acts = vec![act("guard-fix", w.t("Вернуть как было", "Put it back"), idle)];
+        v.acts = vec![
+            quiet("guard-leave", w.t("Оставить так", "Leave it"), ""),
+            act("guard-fix", w.t("Вернуть как было", "Put it back"), idle),
+        ];
     } else if items.is_empty() {
         v.number_tail = String::new();
         v.say = w.t("Пока нечего охранять", "Nothing to protect yet");
@@ -151,9 +167,9 @@ pub fn page(app: &App) -> View {
     }
     v.rows = items
         .iter()
-        .map(|(name, back)| {
+        .map(|(name, back, what)| {
             let (text, tone) = if *back {
-                (w.t("Windows включила", "switched on by Windows"), WARN)
+                (what.clone(), WARN)
             } else if state.enabled {
                 (w.t("без изменений", "no changes"), GOOD)
             } else {

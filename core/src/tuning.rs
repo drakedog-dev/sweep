@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::host::{self, Host, OwnTask};
 use crate::registry::{Registry, Value};
-use crate::{Ctx, Job, ctx, sys};
+use crate::{Ctx, Job, before, ctx, sys};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -36,18 +36,45 @@ pub fn effects(reg: &impl Registry) -> Effects {
     }
 }
 
-pub fn set_effects(reg: &impl Registry, to: Effects) -> io::Result<()> {
+/// What `set_effects` changes.
+const LOOKS: [before::Place; 5] = [
+    (DESKTOP, "UserPreferencesMask"),
+    (WINDOWS, "MinAnimate"),
+    (THEME, "EnableTransparency"),
+    (EXPLORER, "TaskbarAnimations"),
+    (EFFECTS, "VisualFXSetting"),
+];
+
+/// Less animation and transparency, or everything the way it was before.
+pub fn set_effects(ctx: &Ctx, reg: &impl Registry, fast: bool) -> io::Result<()> {
     // The mask is the set of ticks in "Performance Options"
-    let (setting, transparent, taskbar, animate, mask) = match to {
-        Effects::Fast => (2, 0, 0, "0", [0x90, 0x12, 0x03, 0x80, 0x10, 0, 0, 0]),
-        Effects::Balanced => (3, 0, 1, "1", [0x90, 0x32, 0x07, 0x80, 0x12, 0, 0, 0]),
-        Effects::Pretty => (1, 1, 1, "1", [0x9E, 0x3E, 0x07, 0x80, 0x12, 0, 0, 0]),
+    let like = |setting, mask: [u8; 8], animate: &str, on| {
+        let number = |n| Some(Value::Number(n));
+        [
+            Some(Value::Bytes(3, mask.to_vec())),
+            Some(Value::Text(animate.into())),
+            number(on),
+            number(on),
+            number(setting),
+        ]
     };
-    reg.set(DESKTOP, "UserPreferencesMask", &Value::Bytes(3, mask.to_vec()))?;
-    reg.set(WINDOWS, "MinAnimate", &Value::Text(animate.into()))?;
-    reg.set(THEME, "EnableTransparency", &Value::Number(transparent))?;
-    reg.set(EXPLORER, "TaskbarAnimations", &Value::Number(taskbar))?;
-    reg.set(EFFECTS, "VisualFXSetting", &Value::Number(setting))?;
+    let want = if fast {
+        if effects(reg) != Effects::Fast {
+            before::note(ctx, reg, &LOOKS)?;
+        }
+        like(2, [0x90, 0x12, 0x03, 0x80, 0x10, 0, 0, 0], "0", 0)
+    } else {
+        // Nobody knows what was before: the way a new Windows looks
+        let new = like(1, [0x9E, 0x3E, 0x07, 0x80, 0x12, 0, 0, 0], "1", 1);
+        let notes = LOOKS.map(|p| before::noted(ctx, p));
+        if notes.iter().all(Option::is_some) { notes.map(Option::flatten) } else { new }
+    };
+    for (place, value) in LOOKS.into_iter().zip(&want) {
+        before::put(reg, place, value.as_ref())?;
+    }
+    if !fast {
+        before::forget(ctx, &LOOKS);
+    }
     sys::refresh_desktop();
     Ok(())
 }
@@ -64,23 +91,35 @@ pub enum Power {
 const HIGH: &str = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
 const BALANCED: &str = "381b4222-f694-41f0-9685-ff5bb260df2e";
 
+const PLAN: before::Place = (r"HKLM\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes", "ActivePowerScheme");
+
 pub fn power(reg: &impl Registry) -> Power {
-    let plan = reg.value(r"HKLM\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes", "ActivePowerScheme");
-    match plan.as_ref().and_then(Value::text).map(str::to_ascii_lowercase).as_deref() {
+    match reg.value(PLAN.0, PLAN.1).as_ref().and_then(Value::text).map(str::to_ascii_lowercase).as_deref() {
         Some(HIGH) => Power::High,
         Some(BALANCED) | None => Power::Balanced,
         Some(_) => Power::Other,
     }
 }
 
-/// Fails on laptops where Windows offers no high-performance plan.
-pub fn set_power(to: Power) -> io::Result<()> {
-    let plan = match to {
-        Power::High => HIGH,
-        Power::Balanced => BALANCED,
-        Power::Other => return Err(io::ErrorKind::InvalidInput.into()),
-    };
-    sys::run_hidden("powercfg.exe", &["/setactive", plan])
+/// Full power, or the plan that was there before. Fails on laptops where Windows offers no high-performance plan.
+pub fn set_power(ctx: &Ctx, reg: &impl Registry, high: bool) -> io::Result<()> {
+    let choose = |plan: &str| sys::run_hidden("powercfg.exe", &["/setactive", plan]);
+    if high {
+        if power(reg) != Power::High {
+            before::note(ctx, reg, &[PLAN])?;
+        }
+        return choose(HIGH);
+    }
+    let plan = plan_before(ctx).unwrap_or_else(|| BALANCED.into());
+    // The maker of the PC or the user may have deleted it since
+    choose(&plan).or_else(|e| if plan == BALANCED { Err(e) } else { choose(BALANCED) })?;
+    before::forget(ctx, &[PLAN]);
+    Ok(())
+}
+
+fn plan_before(ctx: &Ctx) -> Option<String> {
+    let plan = before::noted(ctx, PLAN)??.text()?.to_ascii_lowercase();
+    (plan.len() == 36 && plan.chars().all(|c| c.is_ascii_hexdigit() || c == '-')).then_some(plan)
 }
 
 /// What Windows does itself once a week: TRIM for an SSD, defragmentation for a hard disk. Returns the drives done.
@@ -153,18 +192,47 @@ mod tests {
     use crate::registry::MemoryRegistry;
 
     #[test]
-    fn effects_and_power_are_read_back() {
+    fn effects_come_back_the_way_they_were() {
+        let t = tempfile::tempdir().unwrap();
+        let c = Ctx::at(crate::Env::sandbox(t.path()), t.path().join("data")).unwrap();
         let r = MemoryRegistry::default();
-        assert_eq!((effects(&r), power(&r)), (Effects::Balanced, Power::Balanced));
-        for to in [Effects::Fast, Effects::Pretty, Effects::Balanced] {
-            set_effects(&r, to).unwrap();
-            assert_eq!(effects(&r), to);
+        let now = || LOOKS.map(|(key, name)| r.value(key, name));
+        assert_eq!(effects(&r), Effects::Balanced);
+        // Nothing is there, and then a choice of the user's own
+        for _ in 0..2 {
+            let was = now();
+            set_effects(&c, &r, true).unwrap();
+            assert_eq!(effects(&r), Effects::Fast);
+            set_effects(&c, &r, true).unwrap();
+            set_effects(&c, &r, false).unwrap();
+            assert_eq!(now(), was);
+            r.set(EFFECTS, "VisualFXSetting", &Value::Number(3)).unwrap();
+            r.set(DESKTOP, "UserPreferencesMask", &Value::Bytes(3, vec![0x98, 1, 2, 3])).unwrap();
+            r.set(THEME, "EnableTransparency", &Value::Number(1)).unwrap();
         }
-        let key = r"HKLM\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes";
-        for (plan, is) in [(HIGH, Power::High), (BALANCED, Power::Balanced), ("a1841308-3541", Power::Other)] {
-            r.set(key, "ActivePowerScheme", &Value::Text(plan.to_uppercase())).unwrap();
+        // Switched on by an older Sweep or in Windows itself
+        r.set(EFFECTS, "VisualFXSetting", &Value::Number(2)).unwrap();
+        set_effects(&c, &r, false).unwrap();
+        assert_eq!((effects(&r), r.value(THEME, "EnableTransparency")), (Effects::Pretty, Some(Value::Number(1))));
+    }
+
+    #[test]
+    fn the_power_plan_from_before() {
+        let t = tempfile::tempdir().unwrap();
+        let c = Ctx::at(crate::Env::sandbox(t.path()), t.path().join("data")).unwrap();
+        let r = MemoryRegistry::default();
+        assert_eq!(power(&r), Power::Balanced);
+        let own = "a1841308-3541-4fab-bc81-f71556f20b4a";
+        for (plan, is) in [(HIGH, Power::High), (BALANCED, Power::Balanced), (own, Power::Other)] {
+            r.set(PLAN.0, PLAN.1, &Value::Text(plan.to_uppercase())).unwrap();
             assert_eq!(power(&r), is);
         }
+        assert!(plan_before(&c).is_none());
+        before::note(&c, &r, &[PLAN]).unwrap();
+        assert_eq!(plan_before(&c).as_deref(), Some(own));
+        r.set(PLAN.0, PLAN.1, &Value::Text("/delete something that is 36 letters".into())).unwrap();
+        before::note(&c, &r, &[PLAN]).unwrap();
+        assert!(plan_before(&c).is_none());
     }
 
     #[test]

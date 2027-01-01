@@ -623,19 +623,23 @@ impl Pc {
         failed
     }
 
-    pub fn set_effects(&self, to: Effects) -> std::io::Result<()> {
-        if let Self::This(_) = self {
-            return tuning::set_effects(&sys::registry(), to);
+    /// Less animation, or the way it was before.
+    pub fn set_effects(&self, fast: bool) -> std::io::Result<()> {
+        if let Self::This(ctx) = self {
+            return tuning::set_effects(ctx, &sys::registry(), fast);
         }
         self.wait(200);
+        let to = if fast { Effects::Fast } else { Effects::Pretty };
         DEMO.lock().map(|mut d| d.speed.effects = to).map_err(|_| std::io::ErrorKind::Other.into())
     }
 
-    pub fn set_power(&self, to: Power) -> std::io::Result<()> {
-        if let Self::This(_) = self {
-            return tuning::set_power(to);
+    /// Full power, or the plan from before.
+    pub fn set_power(&self, high: bool) -> std::io::Result<()> {
+        if let Self::This(ctx) = self {
+            return tuning::set_power(ctx, &sys::registry(), high);
         }
         self.wait(200);
+        let to = if high { Power::High } else { Power::Balanced };
         DEMO.lock().map(|mut d| d.speed.power = to).map_err(|_| std::io::ErrorKind::Other.into())
     }
 

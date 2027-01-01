@@ -13,6 +13,7 @@
 pub mod actions;
 pub mod apps;
 pub mod automatic;
+pub mod before;
 pub mod boot;
 pub mod catalog;
 pub mod ctx;

@@ -118,7 +118,7 @@ pub fn apply_recommendations(
         }
     }
     if class == Class::Weak
-        && let Err(e) = tuning::set_effects(reg, tuning::Effects::Fast)
+        && let Err(e) = tuning::set_effects(ctx, reg, true)
     {
         ctx.log(&format!("recommendations: visual effects: {e}"));
     }

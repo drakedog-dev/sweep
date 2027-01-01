@@ -40,6 +40,10 @@ Repository: `drakedog-dev/sweep`. Version 1.x (Python, PySide6) lives in the bra
   then put together from sprites; `overview.rs` decides what every block shows.
 - `tray.rs` (window) and `core/src/win/tray.rs` (Windows): the icon next to the clock, its menu, notifications, and the word of a
   second copy or an installer. `App::say` shows a notification, `say_if_hidden` only when nobody sees the window.
+- `core/src/space.rs`: what takes the room on a drive, and `about`, the words for well-known folders; `app/src/space.rs`: its page with the map. It only
+  shows: nothing may ever be deleted from there.
+- `core/src/before.rs`: what stood in the registry before a switch changed it. Whatever changes a setting of Windows notes it there first and brings
+  exactly that back.
 - `peek.rs`: the files behind a row, a page on top of the one it was opened from.
 - `installed.rs` removal in six steps (`core/src/uninstall/watch.rs` notices an uninstaller that hangs), `market.rs` updates, installs and their queue, `watch.rs` Guard, `own.rs` Sweep's own updates.
 - `app/fonts/` are cuts of Inter made by `tools/fonts.py`; `app/sweep.ico` and `docs/logo.png` by `tools/app_icon.py`;

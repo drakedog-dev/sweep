@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::host::Host;
 use crate::registry::{Registry, Value};
-use crate::{Ctx, Text};
+use crate::{Ctx, Text, before};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct App {
@@ -160,15 +160,33 @@ pub fn opened_by(reg: &impl Registry) -> BTreeMap<String, Vec<String>> {
 
 /// Without Game Bar, Windows still calls it when a game starts and asks for "an app for ms-gamingoverlay".
 /// With game capture off nothing calls it.
-const GAME_CAPTURE: [(&str, &str); 2] = [
+const GAME_CAPTURE: [before::Place; 2] = [
     (r"HKCU\System\GameConfigStore", "GameDVR_Enabled"),
     (r"HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled"),
 ];
 
+const GAME_BAR: &str = "Microsoft.XboxGamingOverlay";
+
+/// The user has installed Game Bar again: game capture works the way it did before.
+pub fn give_capture_back(ctx: &Ctx, reg: &impl Registry, host: &impl Host) {
+    let notes = GAME_CAPTURE.map(|p| before::noted(ctx, p));
+    if notes.iter().all(Option::is_none) || !host.packages().iter().any(|p| p.eq_ignore_ascii_case(GAME_BAR)) {
+        return;
+    }
+    for (place, value) in GAME_CAPTURE.into_iter().zip(notes) {
+        if let Some(Err(e)) = value.map(|v| before::put(reg, place, v.as_ref())) {
+            ctx.log(&format!("game capture: {}: {e}", place.1));
+        }
+    }
+    before::forget(ctx, &GAME_CAPTURE);
+}
+
 /// Remove an app from the list for every user. Fails when it is still there afterwards.
 pub fn remove(ctx: &Ctx, reg: &impl Registry, host: &impl Host, id: &str) -> io::Result<()> {
     let app = app(id).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, format!("{id} is not on the list")))?;
-    if app.id == "Microsoft.XboxGamingOverlay" {
+    if app.id == GAME_BAR {
+        let on = GAME_CAPTURE.into_iter().filter(|p| reg.value(p.0, p.1) != Some(Value::Number(0)));
+        before::note(ctx, reg, &on.collect::<Vec<_>>())?;
         for (key, name) in GAME_CAPTURE {
             if let Err(e) = reg.set(key, name, &Value::Number(0)) {
                 ctx.log(&format!("game capture: {name}: {e}"));
@@ -221,7 +239,13 @@ mod tests {
         assert!(remove(&c, &r, &h, "Microsoft.WindowsStore").is_err());
         remove(&c, &r, &h, "Microsoft.XboxGamingOverlay").unwrap();
         assert_eq!(h.packages(), ["Microsoft.WindowsStore"]);
-        assert_eq!(r.value(GAME_CAPTURE[0].0, GAME_CAPTURE[0].1), Some(Value::Number(0)));
+        let capture = || GAME_CAPTURE.map(|(key, name)| r.value(key, name));
+        assert_eq!(capture(), [Some(Value::Number(0)), Some(Value::Number(0))]);
+        give_capture_back(&c, &r, &h);
+        assert!(capture()[0].is_some(), "Game Bar is not there");
+        let h = h.with_packages(&["Microsoft.XboxGamingOverlay"]);
+        give_capture_back(&c, &r, &h);
+        assert_eq!(capture(), [None, None], "the way it was");
         let h = FakeHost { protected: vec!["Microsoft.BingNews".into()], ..h.with_packages(&["Microsoft.BingNews"]) };
         assert!(remove(&c, &r, &h, "Microsoft.BingNews").is_err());
     }

@@ -15,27 +15,24 @@ pub const ABOUT: usize = 10;
 
 /// What is new in the version at hand, for people who use it. The whole list is in `CHANGELOG.md`.
 const NEWS: (&str, [Text; 5]) = (
-    "2.3",
+    "2.4",
     [
         Text::new(
-            "В папках игр и программ мусор больше не ищется, где бы они ни стояли.",
-            "Folders of games and programs are not searched for junk, wherever they are.",
+            "Новый раздел «Место»: карта папок диска и самые большие файлы. Она только показывает.",
+            "The new page Space: a map of the folders on a drive, and its largest files. It only shows.",
         ),
         Text::new(
-            "Сохранения и моды удалённой игры видны в списке, но не отмечены.",
-            "Saves and mods of a removed game are in the list, but not ticked.",
+            "У известных папок написано, для чего они и можно ли их трогать.",
+            "Well-known folders say what they are for, and whether they may be touched.",
+        ),
+        Text::new("Текст стал заметнее, в чёрном и в белом виде.", "Text is easier to read, in black and in white."),
+        Text::new(
+            "Настройки Windows, которые меняет Sweep, возвращаются точно такими, какими были.",
+            "Settings of Windows that Sweep changes come back exactly the way they were.",
         ),
         Text::new(
-            "Игру из Steam и других лаунчеров Sweep удаляет через них и ждёт, пока она исчезнет.",
-            "Steam and other launchers remove their games themselves, and Sweep waits until the game is gone.",
-        ),
-        Text::new(
-            "Службы Xbox остаются включёнными: они нужны геймпаду, Game Pass и Minecraft. Проверьте их в разделе «Система», «Службы».",
-            "The services of Xbox stay on: controllers, Game Pass and Minecraft need them. Have a look at them under System, Services.",
-        ),
-        Text::new(
-            "Поиск по разделам (Ctrl+K) понимает оба языка и буквы в чужой раскладке.",
-            "The search over all pages (Ctrl+K) understands both languages and the wrong keyboard layout.",
+            "Пока на весь экран открыта игра или фильм, Sweep сам ничего не начинает.",
+            "While a game or a film takes the whole screen, Sweep starts nothing by itself.",
         ),
     ],
 );

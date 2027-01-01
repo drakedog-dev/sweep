@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::host::Host;
 use crate::registry::{Registry, Value};
-use crate::{Ctx, Text, services};
+use crate::{Ctx, Text, before, services};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -414,23 +414,37 @@ pub fn is_protected(item: &Item, reg: &impl Registry) -> bool {
     off >= item.switches.len().div_ceil(2) || item.also.iter().any(|s| s.is_off(reg))
 }
 
-/// Switch one feature off (`protect`) or on. Nothing stops halfway: what Windows refused, or took back at once, is in
+/// Switch one feature off (`protect`) or on; on means the way it was before. Nothing stops halfway: what Windows refused, or took back at once, is in
 /// the answer, and the rest is done.
 pub fn set(ctx: &Ctx, reg: &impl Registry, host: &impl Host, item: &Item, protect: bool) -> Vec<String> {
     let mut refused = Vec::new();
+    let places: Vec<before::Place> = item.switches.iter().map(|s| (s.key, s.name)).collect();
+    if protect {
+        // What is off already was switched off by the user, or by Sweep, and then there is a note of what was before
+        let fresh = !is_protected(item, reg);
+        let old = |s: &&Switch| !s.is_off(reg) || fresh && before::noted(ctx, (s.key, s.name)).is_none();
+        let old: Vec<before::Place> = item.switches.iter().filter(old).map(|s| (s.key, s.name)).collect();
+        if let Err(e) = before::note(ctx, reg, &old) {
+            ctx.log(&format!("privacy {}: nothing is changed, what was before cannot be written down: {e}", item.id));
+            return item.switches.iter().map(|s| format!(r"{}\{}", s.key, s.name)).collect();
+        }
+    }
     for s in item.switches {
-        let want = if protect { Some(s.off) } else { s.on }.map(Value::Number);
-        let done = match &want {
-            Some(value) => reg.set(s.key, s.name, value),
-            None if reg.value(s.key, s.name).is_none() => Ok(()),
-            None => reg.delete_value(s.key, s.name),
+        let want = if protect {
+            Some(Value::Number(s.off))
+        } else {
+            before::noted(ctx, (s.key, s.name)).unwrap_or_else(|| s.on.map(Value::Number))
         };
+        let done = before::put(reg, (s.key, s.name), want.as_ref());
         let got = reg.value(s.key, s.name);
         if done.is_err() || got != want {
             // "Done" with nothing written means something, usually an antivirus, dropped the change
             ctx.log(&format!("privacy {}: {}\\{}: {done:?}, wanted {want:?}, found {got:?}", item.id, s.key, s.name));
             refused.push(format!(r"{}\{}", s.key, s.name));
         }
+    }
+    if !protect {
+        before::forget(ctx, &places);
     }
     for name in item.services.iter().filter(|n| host.start_type(n).is_some()) {
         if let Err(e) = services::set(ctx, host, name, !protect) {
@@ -469,6 +483,42 @@ mod tests {
             assert!(set(&c, &r, &h, item, false).is_empty() && !is_protected(item, &r), "{}", item.id);
             assert!(set(&c, &r, &h, item, false).is_empty(), "{} twice", item.id);
         }
+    }
+
+    #[test]
+    fn it_comes_back_exactly_the_way_it_was() {
+        let t = tempfile::tempdir().unwrap();
+        let (c, r, h) = (ctx(t.path()), MemoryRegistry::default(), FakeHost::default());
+        // An administrator has asked for all diagnostics, and the user for some of the tips only
+        let telemetry = item("telemetry").unwrap();
+        r.set(telemetry.switches[0].key, "AllowTelemetry", &Value::Number(3)).unwrap();
+        let tips = item("tips").unwrap();
+        r.set(tips.switches[0].key, tips.switches[0].name, &Value::Number(0)).unwrap();
+        for item in [telemetry, tips] {
+            let now = || item.switches.iter().map(|s| r.value(s.key, s.name)).collect::<Vec<_>>();
+            let was = now();
+            for _ in 0..2 {
+                assert!(set(&c, &r, &h, item, true).is_empty() && is_protected(item, &r));
+                assert!(set(&c, &r, &h, item, true).is_empty(), "Guard does it again");
+                assert!(set(&c, &r, &h, item, false).is_empty() && !is_protected(item, &r));
+            }
+            assert_eq!(now(), was, "{}", item.id);
+        }
+        // A big update brings half of it back, Guard switches it off again
+        assert!(set(&c, &r, &h, tips, true).is_empty());
+        for s in &tips.switches[3..] {
+            r.set(s.key, s.name, &Value::Number(1)).unwrap();
+        }
+        assert!(!is_protected(tips, &r));
+        set(&c, &r, &h, tips, true);
+        set(&c, &r, &h, tips, false);
+        let one = |n: usize| r.value(tips.switches[n].key, tips.switches[n].name);
+        assert_eq!((one(0), one(1), one(5)), (Some(Value::Number(0)), None, Some(Value::Number(1))));
+        // Without a place for the note nothing is changed
+        std::fs::remove_file(c.dirs.root.join("registry-before.json")).unwrap();
+        std::fs::create_dir(c.dirs.root.join("registry-before.json.new")).unwrap();
+        assert_eq!(set(&c, &r, &h, telemetry, true).len(), 1);
+        assert!(!is_protected(telemetry, &r));
     }
 
     #[test]
