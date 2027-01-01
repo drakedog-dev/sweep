@@ -43,6 +43,7 @@ Sweep tells about a new version by itself, and its window can wait next to the c
 - **What is new, in your language.** After an update the About page tells in Russian or English what has changed.
 - **2.3.1:** A notification about a new version is no longer lost while "Do not disturb" is on.
 - **2.3.2:** Games are left alone: Sweep looks for no junk in their folders, and their saves are yours to decide about.
+- **2.3.3:** Sweep stays out of the way of games and other programs.
 
 ![Sweep 2.3.0: Sweep tells about a new version by itself, and its window can wait next to the clock.](docs/news.webp)
 

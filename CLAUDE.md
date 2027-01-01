@@ -15,6 +15,8 @@ Repository: `drakedog-dev/sweep`. Version 1.x (Python, PySide6) lives in the bra
   a whole folder asks it.
 - Games are left alone: `core/src/games.rs` knows the folders of programs and games, their launchers and the caches of
   shaders. Nothing searches for junk in them, and saves are shown but never ticked.
+- Nobody is disturbed: what Sweep does by itself waits while something takes the whole screen (`sys::is_screen_taken`), and
+  the folder of a running program is no junk (`fsx::running_from`). Windows lets go of such a folder, so do not count on it.
 - No telemetry. A new network connection must be described in `PRIVACY.md` and in the first question of the window
   (`ask_for_terms` in `app/src/state.rs`), and `TERMS` there is raised so users are asked again.
 - Never touch Windows activation or licensing.
@@ -87,4 +89,6 @@ git fetch origin +refs/builds/window:refs/builds/window && git archive refs/buil
 - Kaspersky silently blocks registry writes of unsigned programs; Sweep names the antivirus when a change did not stick.
 - winget holds back its progress when its output goes to a pipe; `core/src/win/conpty.rs` runs it in a hidden console.
 - winget sometimes links a fork to the original (FlClash X to chen08209.FlClash): `winget/identity.rs` compares name and author.
+- The Restart Manager closes everything that has a file open, also those who only look at it. On the PC of CI that is the
+  watchman of GitHub, and the run stands still for ever. So `installer/Sweep.iss` asks Sweep itself to close.
 - Some installers refuse administrator rights (Spotify): `winget/user.rs` starts winget as the signed-in user.

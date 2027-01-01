@@ -2,7 +2,8 @@ use std::collections::HashSet;
 use std::io;
 use std::ptr::null;
 
-use windows_sys::Win32::Foundation::{FILETIME, HWND, LPARAM, WAIT_TIMEOUT};
+use windows_sys::Win32::Foundation::{FILETIME, HWND, LPARAM, RECT, WAIT_TIMEOUT};
+use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
@@ -12,11 +13,11 @@ use windows_sys::Win32::System::Threading::{
     QueryFullProcessImageNameW, STARTUPINFOW, TerminateProcess, WaitForSingleObject,
 };
 use windows_sys::Win32::UI::Shell::{
-    QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
+    QUNS_BUSY, QUNS_NOT_PRESENT, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    ASFW_ANY, AllowSetForegroundWindow, EnumWindows, GetWindowThreadProcessId, IsHungAppWindow, IsWindowVisible,
-    PostMessageW, WM_CLOSE,
+    ASFW_ANY, AllowSetForegroundWindow, EnumWindows, GWL_STYLE, GetClassNameW, GetForegroundWindow, GetWindowLongW,
+    GetWindowRect, GetWindowThreadProcessId, IsHungAppWindow, IsWindowVisible, PostMessageW, WM_CLOSE, WS_CAPTION,
 };
 
 use super::{Handle, narrow, ok, wide};
@@ -150,7 +151,43 @@ pub fn is_screen_taken() -> bool {
     let mut state = 0;
     // SAFETY: the number lives through the call
     let said = unsafe { SHQueryUserNotificationState(&mut state) };
-    said >= 0 && matches!(state, QUNS_BUSY | QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_PRESENTATION_MODE)
+    match state {
+        // The screen is locked or shows the screen saver: nobody is disturbed
+        QUNS_NOT_PRESENT if said >= 0 => false,
+        QUNS_BUSY | QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_PRESENTATION_MODE if said >= 0 => true,
+        _ => is_front_covering(),
+    }
+}
+
+/// The desktop, the taskbar, the Start menu, all windows side by side.
+const SHELL: [&str; 5] =
+    ["Progman", "WorkerW", "Shell_TrayWnd", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow"];
+
+/// The window in front covers its screen without a title. While Windows keeps quiet for another reason, it does not say
+/// that there is a game.
+fn is_front_covering() -> bool {
+    // SAFETY: plain questions about a window; one that is gone meanwhile answers with zeros
+    unsafe {
+        let window = GetForegroundWindow();
+        if window.is_null() {
+            return false;
+        }
+        let mut class = [0u16; 32];
+        GetClassNameW(window, class.as_mut_ptr(), class.len() as i32);
+        let has_title = GetWindowLongW(window, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION;
+        if has_title || SHELL.contains(&narrow(&class).as_str()) {
+            return false; // an ordinary window, or the desktop itself
+        }
+        let mut place = RECT::default();
+        let mut screen = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if GetWindowRect(window, &mut place) == 0
+            || GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mut screen) == 0
+        {
+            return false;
+        }
+        let all = screen.rcMonitor;
+        place.left <= all.left && place.top <= all.top && place.right >= all.right && place.bottom >= all.bottom
+    }
 }
 
 /// The next window of another program may come to the front. Works while the user is in ours.

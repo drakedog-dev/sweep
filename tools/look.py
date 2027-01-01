@@ -96,8 +96,8 @@ def notice_place() -> bytes:
 
 
 def clear_desk() -> None:
-    """The program that runs all of this on the PC of CI has a console window behind ours. A click that misses marks text
-    in it, and then it stands still for ever, and the whole PC with it: twice a run ended so. It is made small."""
+    """The program that runs all of this on the PC of CI has a console window behind ours. A click that misses would mark
+    text in it, and then it stands still. It is made small."""
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     def each(hwnd, _):
         name = ctypes.create_unicode_buffer(64)

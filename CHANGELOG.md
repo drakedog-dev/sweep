@@ -2,6 +2,17 @@
 
 All notable changes to Sweep. The newest version is at the top; every version has its date, a line about what matters most, and what is new, better, fixed and removed. The release notes on GitHub and the ones inside Sweep are made from this file. Versions up to 1.0.31 were written in Python, their code is in the branch [`1.x`](https://github.com/drakedog-dev/sweep/tree/1.x).
 
+## 2.3.3 - 2027-01-01
+Sweep stays out of the way of games and other programs.
+
+### Better
+- While a game, a film or a presentation takes the whole screen, whatever Sweep does by itself waits: the look of Guard, the weekly cleaning, the search for updates
+- An update asks Sweep itself to close. Until now Windows did that, and it closed everything that had the file of Sweep open at that moment, be it only to look at it
+- The uninstaller closes Sweep first when it is open or waits next to the clock
+
+### Fixed
+- Some programs unpack themselves into the Temp folder and run from there. After a day their folder counted as junk, and Windows lets go of it even while the program is running. Now the folder of a running program stays
+
 ## 2.3.2 - 2027-01-01
 Games are left alone: Sweep looks for no junk in their folders, and their saves are yours to decide about.
 

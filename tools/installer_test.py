@@ -99,18 +99,40 @@ def fresh(setup: Path, version: str) -> None:
     stop()
     closing()
     a_game()
+    p = subprocess.Popen([str(APP / "Sweep.exe")])
+    look.window_of(p.pid)
+    time.sleep(3)
     uninstall()
+    check("the uninstaller closes the open Sweep", p.poll() is not None)
+
+
+class User(ctypes.Structure):
+    """Who uses a file, as the Restart Manager says."""
+    _fields_ = [("pid", wintypes.DWORD), ("since", wintypes.DWORD * 2), ("name", ctypes.c_wchar * 256), ("service", ctypes.c_wchar * 64),
+                ("kind", ctypes.c_int), ("status", wintypes.ULONG), ("session", wintypes.DWORD), ("restartable", wintypes.BOOL)]
 
 
 def close_by_windows() -> tuple[int, float]:
-    """Asks the Restart Manager to close whatever holds Sweep.exe, the way installers do. Its answer (0 is good) and the time."""
+    """Asks the Restart Manager to close whatever holds Sweep.exe, the way installers do. Its answer (0 is good) and the time.
+
+    A watchman of GitHub looks into every program that has just been started. For as long as he does, the Restart Manager
+    would close him as well, and with him the connection of this PC: so it is asked again until Sweep is alone."""
     rm = ctypes.windll.rstrtmgr
-    session, key = wintypes.DWORD(), ctypes.create_unicode_buffer(64)
-    rm.RmStartSession(ctypes.byref(session), 0, key)
-    files = (ctypes.c_wchar_p * 1)(str(APP / "Sweep.exe"))
-    rm.RmRegisterResources(session, 1, files, 0, None, 0, None)
-    needed, count, why = wintypes.UINT(), wintypes.UINT(0), wintypes.DWORD()
-    rm.RmGetList(session, ctypes.byref(needed), ctypes.byref(count), None, ctypes.byref(why))
+    for _ in range(40):
+        session, key = wintypes.DWORD(), ctypes.create_unicode_buffer(64)
+        rm.RmStartSession(ctypes.byref(session), 0, key)
+        files = (ctypes.c_wchar_p * 1)(str(APP / "Sweep.exe"))
+        rm.RmRegisterResources(session, 1, files, 0, None, 0, None)
+        needed, count, why, users = wintypes.UINT(), wintypes.UINT(20), wintypes.DWORD(), (User * 20)()
+        rm.RmGetList(session, ctypes.byref(needed), ctypes.byref(count), users, ctypes.byref(why))
+        others = [u.name for u in users[:count.value] if not u.name.lower().startswith("sweep")]
+        if not others:
+            break
+        print("      also looks at Sweep.exe:", others)
+        rm.RmEndSession(session)
+        time.sleep(0.25)
+    else:
+        return -1, 0.0
     t = time.time()
     said = rm.RmShutdown(session, 0, None)
     took = time.time() - t

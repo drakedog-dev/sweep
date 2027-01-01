@@ -33,7 +33,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
 DisableWelcomePage=yes
-; A window that is open closes by itself; files on their way to quarantine get there first
+; Sweep is asked to close by CloseSweep below. This is for Sweep 1.x and for whatever else holds the file
 CloseApplications=yes
 RestartApplications=no
 
@@ -71,6 +71,43 @@ Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Sweep Guard"" /F"; Fl
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Sweep Auto Clean"" /F"; Flags: runhidden; RunOnceId: "DelAutoTask"
 
 [Code]
+const
+  WM_CLOSE = 16;
+
+{ Asks the open Sweep to close and waits for it: files on their way to quarantine get there first. Windows could do that
+  too, but it closes everything that has the file open at that moment, be it only to look at it }
+procedure CloseSweep;
+var
+  Window: HWND;
+  N: Integer;
+begin
+  for N := 0 to 150 do
+  begin
+    Window := FindWindowByClassName('SweepTray');
+    if Window = 0 then
+      Window := FindWindowByClassName('SweepEars');
+    if Window = 0 then
+      Break;
+    if N mod 25 = 0 then
+      PostMessage(Window, WM_CLOSE, 0, 0);
+    Sleep(200);
+  end;
+  if N > 0 then
+    Sleep(300);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  CloseSweep;
+  Result := '';
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    CloseSweep;
+end;
+
 function OpenAgain: Boolean;
 begin
   Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
