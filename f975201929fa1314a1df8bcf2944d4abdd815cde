@@ -1,0 +1,76 @@
+release: success
+run: https://github.com/drakedog-dev/sweep/actions/runs/53144595514
+commit: f975201929fa1314a1df8bcf2944d4abdd815cde
+
+--- build.txt (last 33 of 33 lines)
+version 2.4.0, nothing to release: False
+![Sweep 2.4.0](https://raw.githubusercontent.com/drakedog-dev/sweep/v2.4.0/docs/news.webp)
+
+See what takes the room on your drives, and get every setting back exactly the way it was.
+
+### New
+- **A map of the drive.** The new page Space shows a drive as tiles, and the size of a tile is the size of a folder. Press a folder twice to go into it, Back or Escape leads out again. Sweep reads the file table of the drive, so a million files take seconds. The page only shows: nothing can be deleted there
+- **What a folder is for.** Windows, WinSxS, the page file, AppData, a Steam library: a few words next to the map say what it is, whether Windows needs it, and where it can be cleaned or removed safely
+- **The largest files.** One button lists the two hundred largest files of the drive, wherever they lie, and shows each of them in Explorer
+
+### Better
+- Text is easier to read, in black and in white: the pale shades are stronger and the smallest letters are larger. It keeps a contrast of 4.5 to 1 and more, whatever wallpaper lies behind the glass
+- "Less animation and transparency", "Full power" and every switch under Tracking and ads bring back exactly what was there before, also your own power plan or a setting made by an administrator. Until now they came back with the values of a new Windows
+- "Set Windows up" leaves the index of Windows Search on, also on a modest PC: Start and Outlook search through it
+- Guard no longer removes an app that you have installed again yourself: it asks. "Leave it" ends the question, and one question is asked once, not every day
+- Install Xbox Game Bar again after removing it here, and recording of games works the way it did before
+- While a game, a film or a presentation takes the whole screen, whatever Sweep does by itself waits: the look of Guard, the weekly cleaning, the search for updates
+- An update asks Sweep itself to close. Until now Windows did that, and it closed everything that had the file of Sweep open at that moment, be it only to look at it
+- The uninstaller closes Sweep first when it is open or waits next to the clock
+
+### Fixed
+- After "Less animation and transparency" was switched off again, windows stayed without transparency
+- Some programs unpack themselves into the Temp folder and run from there. After a day their folder counted as junk, and Windows lets go of it even while the program is running. Now the folder of a running program stays
+
+### Download
+
+| File | Size | SHA-256 |
+|---|---|---|
+| [Sweep-Setup-2.4.0.exe](https://github.com/drakedog-dev/sweep/releases/download/v2.4.0/Sweep-Setup-2.4.0.exe) | 8.4 MB | `5c8913b46857c0f0c6145aa43898a8b9873222c95a4ca2e603c0d61d421e0c9c` |
+
+Windows 10 and 11, 64-bit. Installer not signed yet. Check the file in PowerShell: `Get-FileHash .\Sweep-Setup-2.4.0.exe`
+
+Sweep tells about this update by itself when it starts, and your settings, quarantine and history stay. Earlier versions: [changelog](https://github.com/drakedog-dev/sweep/blob/main/CHANGELOG.md)
+
+--- installer.txt (last 36 of 36 lines)
+      made small: CASCADIA_HOSTING_WINDOW_CLASS
+ok    it installs
+ok    it is in the Start menu
+ok    Windows lists it once  (['2.4.0'])
+ok    the installed program opens
+ok    the first start asks about the terms
+ok    an update closes it
+ok    and opens it again
+ok    an installer closes it at any moment
+ok    and next to the clock too  (hidden: True, answer 0 after 0.0 s)
+ok    Sweep waits while a game takes the screen  (Windows says 6)
+ok    an installer closes the one that waits  (answer 0 after 0.0 s)
+ok    and goes on when the game is over  (waited: True, 0)
+ok    it uninstalls
+ok    the uninstaller closes the open Sweep
+ok    Sweep 1.0.31 is downloaded
+ok    Sweep 1.0.31 installs
+ok    Sweep 1.0.31 took the file to quarantine
+ok    the new version installs over it
+ok    the old window is closed
+ok    the files of Python and Qt are gone  (['LICENSE.txt', 'Sweep.exe', 'THIRD-PARTY.txt', 'unins000.dat', 'unins000.exe'])
+ok    Windows lists one Sweep, the new one  (['2.4.0'])
+ok    one shortcut in the Start menu  (['Sweep.lnk'])
+ok    the tasks of Guard and the weekly cleaning stay
+ok    it opens by itself  ([7164])
+ok    its window is there
+ok    no terms to accept again, junk is counted
+ok    the light theme is the white look
+ok    the file that 1.x cleaned goes back
+ok    the settings are kept  ([])
+ok    Guard looks without a window
+ok    it uninstalls
+ok    its tasks are gone
+ok    its folder is gone
+ok    quarantine and settings stay
+failed: nothing
