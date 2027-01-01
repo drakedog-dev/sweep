@@ -4235,7 +4235,7 @@ dependencies = [
 
 [[package]]
 name = "sweep-app"
-version = "2.3.1"
+version = "2.3.2"
 dependencies = [
  "chrono",
  "image",
@@ -4249,7 +4249,7 @@ dependencies = [
 
 [[package]]
 name = "sweep-cli"
-version = "2.3.1"
+version = "2.3.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -4258,7 +4258,7 @@ dependencies = [
 
 [[package]]
 name = "sweep-core"
-version = "2.3.1"
+version = "2.3.2"
 dependencies = [
  "chrono",
  "regex-lite",
