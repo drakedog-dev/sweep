@@ -1,0 +1,13 @@
+windows: cancelled
+run: https://github.com/drakedog-dev/sweep/actions/runs/53150439320
+commit: e21fa7fc3b33407e5fccd15fec9111baf9ea872e
+
+--- unit.txt (last 4 of 4 lines)
+error: process didn't exit successfully: `rustc -vV` (exit code: 1)
+--- stderr
+error: the 'rustc.exe' binary, normally provided by the 'rustc' component, is not applicable to the 'stable-x86_64-pc-windows-msvc' toolchain
+
+--- tests.txt (last 4 of 4 lines)
+error: process didn't exit successfully: `rustc -vV` (exit code: 1)
+--- stderr
+error: the 'rustc.exe' binary, normally provided by the 'rustc' component, is not applicable to the 'stable-x86_64-pc-windows-msvc' toolchain
