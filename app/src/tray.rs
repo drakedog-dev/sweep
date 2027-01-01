@@ -173,8 +173,12 @@ impl App {
 
     // ---- once an hour ----
 
-    /// Sweep may stay open for days.
-    pub fn every_hour(&mut self) {
+    /// Sweep may stay open for days. Once an hour it asks what is new, but not in the middle of a game.
+    pub fn every_ten_minutes(&mut self) {
+        if self.hour.elapsed() < Duration::from_secs(3500) || self.pc.is_screen_taken() {
+            return;
+        }
+        self.hour = Instant::now();
         self.ask_for_new_version(false);
         let updates = &self.settings.prog_updates;
         if updates.auto && settings::is_older(&updates.last_check, 24) && !self.needs_terms() {

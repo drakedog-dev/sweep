@@ -336,6 +336,47 @@ fn a_program_that_hangs_together_with_its_uninstaller() {
     r.delete_key(entry).unwrap();
 }
 
+/// Some programs unpack themselves into Temp and work there for days. Windows lets go of the folder of a running program.
+#[test]
+fn a_program_that_runs_from_temp_keeps_its_folder() {
+    let (t, c) = real();
+    let start = |name: &str| {
+        let folder = t.path().join(name);
+        fs::create_dir_all(folder.join("inner")).unwrap();
+        fs::write(folder.join("settings.ini"), "x").unwrap();
+        let program = folder.join("inner").join("app.exe");
+        fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
+        let child = Command::new(&program).args(["--exact", "hangs", "--ignored"]).current_dir(r"C:\").spawn().unwrap();
+        std::thread::sleep(Duration::from_secs(1));
+        (folder, child)
+    };
+    let (folder, mut child) = start("first");
+    println!("Windows renames the folder of a running program: {:?}", fs::rename(&folder, t.path().join("renamed")));
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let (folder, mut child) = start("second");
+    let began = std::time::Instant::now();
+    let found = sweep_core::fsx::running_from(&folder);
+    println!("{found:?} in {:?}", began.elapsed());
+    assert_eq!(found, Some(folder.join("inner").join("app.exe")));
+    assert!(
+        sys::is_in_use(Path::new(r"C:\Windows\System32\ntdll.dll")) && !sys::is_in_use(&folder.join("settings.ini"))
+    );
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let end = std::time::Instant::now() + Duration::from_secs(20);
+    while sweep_core::fsx::running_from(&folder).is_some() && std::time::Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    assert_eq!(sweep_core::fsx::running_from(&folder), None, "it is over, an antivirus has looked at it too");
+    let began = std::time::Instant::now();
+    let temp = fs::read_dir(std::env::temp_dir()).unwrap().flatten();
+    let busy: Vec<PathBuf> = temp.filter_map(|e| sweep_core::fsx::running_from(&e.path())).collect();
+    println!("at work in Temp: {busy:?}, all of it looked through in {:?}", began.elapsed());
+    println!("something takes the whole screen: {}", sys::is_screen_taken());
+    drop(c);
+}
+
 /// Steam gets the order, its process ends at once, and the game goes a few seconds later.
 #[test]
 fn a_game_that_its_launcher_removes() {

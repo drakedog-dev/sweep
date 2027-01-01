@@ -23,6 +23,8 @@ sha2.workspace = true
 # Only for the list of Store apps, which has no other official way
 windows = { workspace = true, features = ["ApplicationModel", "ApplicationModel_Core", "Management_Deployment", "Storage_Search", "Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
 windows-sys = { workspace = true, features = [
+    "Wdk_Storage_FileSystem",
+    "Wdk_System_SystemServices",
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Gdi",
@@ -52,6 +54,8 @@ windows-sys = { workspace = true, features = [
 
 [target.'cfg(not(windows))'.dependencies]
 windows-sys = { workspace = true, optional = true, features = [
+    "Wdk_Storage_FileSystem",
+    "Wdk_System_SystemServices",
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Gdi",

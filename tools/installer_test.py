@@ -98,6 +98,7 @@ def fresh(setup: Path, version: str) -> None:
     check("and opens it again", bool(running()))
     stop()
     closing()
+    a_game()
     uninstall()
 
 
@@ -146,6 +147,33 @@ def closing(times: int = 2) -> None:
     check("and next to the clock too", hidden and p.poll() is not None, f"hidden: {hidden}, answer {said} after {took:.1f} s")
     if p.poll() is None:
         p.kill()
+
+
+def a_game() -> None:
+    """A window on the whole screen: what the scheduled tasks start waits until it is over, and an installer can still close it."""
+    game = subprocess.Popen([sys.executable, "-c", "import tkinter; w = tkinter.Tk(); w.attributes('-fullscreen', True, '-topmost', True); "
+                                                   "w.configure(bg='#203040'); w.after(500, w.focus_force); w.mainloop()"])
+    time.sleep(6)
+    state = ctypes.c_int()
+    ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state))
+    guard = subprocess.Popen([str(APP / "Sweep.exe"), "--guard"])
+    time.sleep(8)
+    shot("game")
+    check("Sweep waits while a game takes the screen", guard.poll() is None, f"Windows says {state.value}")
+    said, took = close_by_windows()
+    time.sleep(1)
+    check("an installer closes the one that waits", guard.poll() is not None, f"answer {said} after {took:.1f} s")
+    if guard.poll() is None:
+        guard.kill()
+    guard = subprocess.Popen([str(APP / "Sweep.exe"), "--guard"])
+    time.sleep(3)
+    waited = guard.poll() is None
+    game.kill()
+    try:
+        guard.wait(40)
+    except subprocess.TimeoutExpired:
+        guard.kill()
+    check("and goes on when the game is over", waited and guard.returncode == 0, f"waited: {waited}, {guard.returncode}")
 
 
 def uninstall() -> None:

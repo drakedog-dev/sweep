@@ -11,6 +11,9 @@ use windows_sys::Win32::System::Threading::{
     PROCESS_INFORMATION, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
     QueryFullProcessImageNameW, STARTUPINFOW, TerminateProcess, WaitForSingleObject,
 };
+use windows_sys::Win32::UI::Shell::{
+    QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     ASFW_ANY, AllowSetForegroundWindow, EnumWindows, GetWindowThreadProcessId, IsHungAppWindow, IsWindowVisible,
     PostMessageW, WM_CLOSE,
@@ -140,6 +143,14 @@ pub fn end(id: u32) -> io::Result<()> {
     let process = Handle::new(unsafe { OpenProcess(PROCESS_TERMINATE, 0, id) })?;
     // SAFETY: the process is open with the right to end it
     ok(unsafe { TerminateProcess(process.0, 1) })
+}
+
+/// A game, a film or a presentation takes the whole screen, also without a border.
+pub fn is_screen_taken() -> bool {
+    let mut state = 0;
+    // SAFETY: the number lives through the call
+    let said = unsafe { SHQueryUserNotificationState(&mut state) };
+    said >= 0 && matches!(state, QUNS_BUSY | QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_PRESENTATION_MODE)
 }
 
 /// The next window of another program may come to the front. Works while the user is in ours.

@@ -31,6 +31,8 @@ use super::{ok, wide};
 use crate::sys::Press;
 
 const CLASS: &str = "SweepTray";
+/// A second copy never takes this one for the open Sweep.
+const EARS: &str = "SweepEars";
 /// What the icon reports, and "there are orders".
 const SAID: u32 = WM_APP + 1;
 const ORDERS: u32 = WM_APP + 2;
@@ -292,8 +294,8 @@ fn named(message: &str) -> u32 {
 const OPEN: &str = "Sweep, come to the front";
 
 /// The window behind the icon and its messages, for as long as the program runs.
-fn run(line: Line, made: &Sender<io::Result<usize>>) {
-    let class = wide(CLASS);
+fn run(line: Line, class: &str, made: &Sender<io::Result<usize>>) {
+    let class = wide(class);
     let names = [SAID, line.taskbar, line.open];
     LINE.with(|l| *l.borrow_mut() = Some(Rc::new(line)));
     // SAFETY: the strings and structures outlive the calls they are given to; the window belongs to this thread, which
@@ -329,6 +331,15 @@ fn run(line: Line, made: &Sender<io::Result<usize>>) {
 impl Tray {
     /// `tell` is called in the thread of the icon.
     pub fn new(tell: impl Fn(Press) + Send + 'static) -> io::Result<Self> {
+        Self::with(CLASS, tell)
+    }
+
+    /// Never shown: it only hears that an installer or Windows wants the program to close.
+    pub fn only_ears(tell: impl Fn(Press) + Send + 'static) -> io::Result<Self> {
+        Self::with(EARS, tell)
+    }
+
+    fn with(class: &'static str, tell: impl Fn(Press) + Send + 'static) -> io::Result<Self> {
         let orders = Orders::default();
         let (made, window) = channel();
         let theirs = Arc::clone(&orders);
@@ -336,7 +347,7 @@ impl Tray {
             let now = RefCell::default();
             let line =
                 Line { orders: theirs, tell: Box::new(tell), now, taskbar: named("TaskbarCreated"), open: named(OPEN) };
-            run(line, &made);
+            run(line, class, &made);
         })?;
         let window = window.recv().map_err(io::Error::other)??;
         Ok(Self { window, orders })

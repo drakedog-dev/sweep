@@ -238,6 +238,8 @@ pub fn items(ctx: &Ctx, category: &Category, reg: &impl Registry) -> Vec<PathBuf
             _ => false,
         });
         found.retain(|p| !games::holds_shaders(p));
+        // Some programs unpack themselves there and go on for days
+        found.retain(|p| fsx::running_from(p).is_none());
     }
     let pending = sys::pending_renames(reg);
     found.retain(|p| !waits_for_restart(p, &pending));

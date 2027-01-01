@@ -199,21 +199,31 @@ pub struct OwnTask<'a> {
 impl OwnTask<'_> {
     pub fn xml(&self) -> String {
         let level = if self.admin { "HighestAvailable" } else { "LeastPrivilege" };
+        let limit = match self.minutes {
+            0 => "PT0S".to_string(),
+            m if m % 60 == 0 => format!("PT{}H", m / 60),
+            m => format!("PT{m}M"),
+        };
         format!(
             r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Triggers>{}</Triggers>
   <Principals><Principal id="User"><UserId>{}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>{level}</RunLevel></Principal></Principals>
-  <Settings><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>PT{}M</ExecutionTimeLimit></Settings>
+  <Settings><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>{limit}</ExecutionTimeLimit></Settings>
   <Actions Context="User"><Exec><Command>{}</Command><Arguments>{}</Arguments></Exec></Actions>
 </Task>"#,
             self.triggers,
             escaped(self.user),
-            self.minutes,
             escaped(self.program),
             escaped(self.arguments)
         )
     }
+}
+
+/// The task starts this program and has time to wait until a game is over. Tasks of Sweep 2.3 had ten minutes or thirty.
+pub fn is_up_to_date(xml: &str, program: &str) -> bool {
+    let short = ["PT10M", "PT30M"].iter().any(|t| xml.contains(&format!("<ExecutionTimeLimit>{t}<")));
+    xml.contains(&escaped(program)) && !short
 }
 
 /// Start a program with the rights of the signed-in user. Sweep is an administrator, and so would be everything it starts:
@@ -385,7 +395,11 @@ mod tests {
         }
         .xml();
         assert!(xml.contains(r"PC\Tom &amp; Co") && xml.contains(r"C:\a &lt;b&gt;\sweep.exe"));
-        assert!(xml.contains("&quot;C:\\a b&quot;") && xml.contains("LeastPrivilege") && xml.contains("PT60M"));
+        assert!(
+            xml.contains("&quot;C:\\a b&quot;")
+                && xml.contains("LeastPrivilege")
+                && xml.contains("<ExecutionTimeLimit>PT1H<")
+        );
     }
 
     #[test]

@@ -430,6 +430,11 @@ impl Pc {
         }
     }
 
+    /// A game or a film on the whole screen.
+    pub fn is_screen_taken(&self) -> bool {
+        matches!(self, Self::This(_)) && sys::is_screen_taken()
+    }
+
     /// The icon next to the clock. There is none where Windows does not draw one.
     pub fn tray(&self, tell: impl Fn(sys::Press) + Send + 'static) -> Option<sys::Tray> {
         sys::Tray::new(tell).inspect_err(|e| self.log(&format!("no icon next to the clock: {e}"))).ok()

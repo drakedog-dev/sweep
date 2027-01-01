@@ -1,9 +1,24 @@
 //! What Sweep does without its window, started by the scheduled tasks the user switched on.
 
+use std::time::Duration;
+
 use crate::host::Host;
 use crate::quarantine::Moved;
 use crate::registry::Registry;
 use crate::{Ctx, Job, Lang, guard, history, junk, quarantine, settings, sys};
+
+/// A game or a film on the whole screen is not disturbed: what the scheduled tasks start waits until it is over, three hours
+/// at most.
+pub fn wait_for_the_screen(ctx: &Ctx) {
+    wait_while(&sys::is_screen_taken, Duration::from_secs(20), 3 * 180, ctx);
+}
+
+fn wait_while(taken: &dyn Fn() -> bool, pause: Duration, times: usize, ctx: &Ctx) {
+    let waited = (0..times).take_while(|_| taken()).inspect(|_| std::thread::sleep(pause)).count();
+    if waited > 0 {
+        ctx.log(&format!("something took the whole screen, waited {} s", waited as u64 * pause.as_secs()));
+    }
+}
 
 /// `sweep.exe --auto`: the weekly cleaning, with the ticks of the Junk page. The Recycle Bin is never emptied here:
 /// it does not go through quarantine.
@@ -76,6 +91,19 @@ mod tests {
     use crate::host::fake::FakeHost;
     use crate::registry::MemoryRegistry;
     use crate::{Env, privacy};
+
+    #[test]
+    fn a_game_is_not_disturbed() {
+        let t = tempfile::tempdir().unwrap();
+        let c = Ctx::at(Env::sandbox(t.path()), t.path().join("data")).unwrap();
+        let looks = std::cell::Cell::new(0);
+        let for_three_looks = || looks.replace(looks.get() + 1) < 3;
+        wait_while(&for_three_looks, Duration::ZERO, 10, &c);
+        assert_eq!(looks.get(), 4, "until it is over");
+        looks.set(0);
+        wait_while(&|| looks.replace(looks.get() + 1) < 99, Duration::ZERO, 10, &c);
+        assert_eq!(looks.get(), 10, "but not for ever");
+    }
 
     #[test]
     fn the_weekly_cleaning_keeps_to_the_ticks() {

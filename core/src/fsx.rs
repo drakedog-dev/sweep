@@ -64,6 +64,28 @@ pub fn walk_folders(root: &Path, visit: &mut VisitFolder) {
     }
 }
 
+/// The program in this folder, or this very file, that is at work now. Windows lets go of the folder of a running program,
+/// and the program fails later, when it looks for the rest of its files.
+pub fn running_from(path: &Path) -> Option<PathBuf> {
+    let is_program = |p: &Path| {
+        let end = p.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+        // Installers unpack programs that are called .tmp, those made of Python and Electron bring .pyd and .node
+        ["exe", "dll", "tmp", "pyd", "node", "ocx"].contains(&end.as_str())
+    };
+    let works = |p: &Path| is_program(p) && crate::sys::is_in_use(p);
+    if fs::symlink_metadata(path).is_ok_and(|md| md.is_file()) {
+        return works(path).then(|| path.to_path_buf());
+    }
+    let mut found = None;
+    walk(path, &mut |p, md| {
+        if found.is_none() && md.is_file() && works(p) {
+            found = Some(p.to_path_buf());
+        }
+        found.is_none()
+    });
+    found
+}
+
 /// Not touched since `limit`; a folder counts as touched when anything inside it was, however deep.
 pub fn older_than(path: &Path, limit: SystemTime) -> bool {
     let old = |md: &Metadata| md.modified().is_ok_and(|t| t < limit);

@@ -91,6 +91,10 @@ per_system! {
     pub fn processes() -> Vec<Process> = crate::win::process::all, else Vec::new();
     /// Ask the windows of these processes to close, the way the cross in the corner does.
     pub fn close_windows(processes: &[u32]) -> () = crate::win::process::close_windows, else ();
+    /// A game, a film or a presentation takes the whole screen: whatever Sweep does by itself waits.
+    pub fn is_screen_taken() -> bool = crate::win::process::is_screen_taken, else false;
+    /// Another program has this file open or runs from it.
+    pub fn is_in_use(file: &Path) -> bool = crate::win::disk::is_in_use, else false;
     /// The next window of another program may come to the front.
     pub fn let_others_in_front() -> () = crate::win::process::let_others_in_front, else ();
     pub fn pulse(processes: &[u32]) -> Pulse = crate::win::process::pulse, else Pulse::default();
@@ -257,6 +261,18 @@ impl Tray {
     pub fn new(tell: impl Fn(Press) + Send + 'static) -> io::Result<Self> {
         #[cfg(any(windows, feature = "wincheck"))]
         return Ok(Self { icon: crate::win::tray::Tray::new(tell)? });
+        #[cfg(not(any(windows, feature = "wincheck")))]
+        {
+            let _ = tell;
+            Err(io::ErrorKind::Unsupported.into())
+        }
+    }
+
+    /// For a Sweep without a window that waits for something: it only hears [`Press::End`]. An installer could not replace
+    /// the program otherwise.
+    pub fn only_ears(tell: impl Fn(Press) + Send + 'static) -> io::Result<Self> {
+        #[cfg(any(windows, feature = "wincheck"))]
+        return Ok(Self { icon: crate::win::tray::Tray::only_ears(tell)? });
         #[cfg(not(any(windows, feature = "wincheck")))]
         {
             let _ = tell;

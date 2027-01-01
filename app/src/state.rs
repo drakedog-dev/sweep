@@ -185,6 +185,8 @@ pub struct App {
     pub shown: Shown,
     timer: slint::Timer,
     clock: slint::Timer,
+    /// When Sweep last looked for new versions by itself.
+    pub hour: Instant,
     /// Number of the last look: an older one that is still on its way out has nothing to say any more.
     look: u64,
     /// The window is closed and only waits for work that must not be cut in half.
@@ -260,13 +262,14 @@ impl App {
             cells,
             timer: slint::Timer::default(),
             clock: slint::Timer::default(),
+            hour: Instant::now(),
             look: 0,
             leaving: false,
             pc,
         };
         app.tell_search();
-        app.clock.start(slint::TimerMode::Repeated, Duration::from_secs(3600), || {
-            with(Self::every_hour);
+        app.clock.start(slint::TimerMode::Repeated, Duration::from_secs(600), || {
+            with(Self::every_ten_minutes);
         });
         APP.with(|a| *a.borrow_mut() = Some(app));
     }

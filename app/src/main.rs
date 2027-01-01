@@ -99,6 +99,14 @@ fn main() -> ExitCode {
 fn without_a_window(what: &str) -> ExitCode {
     let Ok(ctx) = Ctx::system() else { return ExitCode::FAILURE };
     let reg = sys::registry();
+    {
+        let _ears = sys::Tray::only_ears(|press| {
+            if press == sys::Press::End {
+                win::end();
+            }
+        });
+        automatic::wait_for_the_screen(&ctx);
+    }
     if what == tuning::AUTO {
         automatic::clean(&ctx, &reg);
         return ExitCode::SUCCESS;

@@ -2,15 +2,19 @@ use std::io;
 use std::path::Path;
 use std::ptr::{null, null_mut};
 
+use windows_sys::Wdk::Storage::FileSystem::{FileProcessIdsUsingFileInformation, NtQueryInformationFile};
+use windows_sys::Win32::Foundation::STATUS_INFO_LENGTH_MISMATCH;
 use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
 use windows_sys::Win32::Storage::FileSystem::{
-    CreateDirectoryW, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
-    MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW,
+    CreateDirectoryW, CreateFileW, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW, MOVEFILE_DELAY_UNTIL_REBOOT,
+    MoveFileExW, OPEN_EXISTING,
 };
+use windows_sys::Win32::System::IO::IO_STATUS_BLOCK;
 use windows_sys::Win32::System::WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABLE};
 
 use super::security::Descriptor;
-use super::{narrow, ok, wide};
+use super::{Handle, narrow, ok, wide};
 use crate::sys::Volume;
 
 fn space(folder: &Path) -> Option<(u64, u64)> {
@@ -59,6 +63,34 @@ pub fn volumes() -> Vec<Volume> {
         out.push(Volume { letter, label: narrow(&label), total, free, fixed, ntfs });
     }
     out
+}
+
+/// Another program has this file open or runs from it. Windows is asked about the file, so no program is touched: those
+/// that guard games do not like it when somebody looks into them.
+pub fn is_in_use(file: &Path) -> bool {
+    let path = wide(file);
+    let share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+    // SAFETY: the path ends with a zero; only what stands in the list of files is asked for, not the contents
+    let raw = unsafe { CreateFileW(path.as_ptr(), FILE_READ_ATTRIBUTES, share, null(), OPEN_EXISTING, 0, null_mut()) };
+    let Ok(handle) = Handle::new(raw) else { return false };
+    // How many, then the number of every process that uses the file: this one among them
+    let mut answer = [0usize; 33];
+    let mut status = IO_STATUS_BLOCK::default();
+    // SAFETY: the file is open, the buffer is aligned for the structure and as long as stated
+    let code = unsafe {
+        NtQueryInformationFile(
+            handle.0,
+            &mut status,
+            answer.as_mut_ptr().cast(),
+            size_of_val(&answer) as u32,
+            FileProcessIdsUsingFileInformation,
+        )
+    };
+    if code == STATUS_INFO_LENGTH_MISMATCH {
+        return true; // more than thirty of them
+    }
+    let count = (answer[0] & 0xffff_ffff).min(answer.len() - 1);
+    code >= 0 && answer[1..=count].iter().any(|&id| id != std::process::id() as usize)
 }
 
 /// A folder that administrators and Windows own and write to; everyone may read. The rights are there from the first

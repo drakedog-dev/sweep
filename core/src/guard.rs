@@ -173,7 +173,7 @@ pub fn is_scheduled(host: &impl Host) -> bool {
 
 /// The task starts this program: a portable Sweep may have been moved to another folder.
 pub fn starts(host: &impl Host, program: &str) -> bool {
-    host.task(&task()).is_some_and(|xml| xml.contains(&host::escaped(program)))
+    host.task(&task()).is_some_and(|xml| host::is_up_to_date(&xml, program))
 }
 
 /// Three minutes after sign-in and every day at noon, with administrator rights.
@@ -189,7 +189,7 @@ pub fn schedule(host: &impl Host, program: &str, on: bool) -> io::Result<()> {
          <ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>",
         host::escaped(&user)
     );
-    let own = OwnTask { program, arguments: LOOK, user: &user, admin: true, triggers: &triggers, minutes: 10 };
+    let own = OwnTask { program, arguments: LOOK, user: &user, admin: true, triggers: &triggers, minutes: 4 * 60 };
     host.save_task(&name, &own.xml())
 }
 
@@ -273,6 +273,11 @@ mod tests {
         assert!(is_scheduled(&h));
         let xml = h.task(&task()).unwrap();
         assert!(starts(&h, r"C:\Program Files\Sweep\sweep.exe") && !starts(&h, r"D:\sweep.exe"));
+        h.save_task(&task(), &xml.replace("PT4H", "PT10M")).unwrap();
+        assert!(
+            !starts(&h, r"C:\Program Files\Sweep\sweep.exe"),
+            "the one of Sweep 2.3 has no time to wait for a game"
+        );
         assert!(xml.contains("<Delay>PT3M</Delay>") && xml.contains("<Arguments>--guard</Arguments>"));
         schedule(&h, "", false).unwrap();
         schedule(&h, "", false).unwrap();

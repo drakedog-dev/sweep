@@ -121,7 +121,7 @@ pub fn weekly(host: &impl Host) -> Option<DateTime<Local>> {
 
 /// The task starts this program, see [`crate::guard::starts`].
 pub fn weekly_starts(host: &impl Host, program: &str) -> bool {
-    host.task(&weekly_task()).is_some_and(|xml| xml.contains(&host::escaped(program)))
+    host.task(&weekly_task()).is_some_and(|xml| host::is_up_to_date(&xml, program))
 }
 
 fn next_sunday(now: DateTime<Local>) -> DateTime<Local> {
@@ -142,7 +142,7 @@ pub fn set_weekly(host: &impl Host, program: &str, on: bool) -> io::Result<()> {
     let trigger = "<CalendarTrigger><StartBoundary>2026-01-04T12:00:00</StartBoundary><ScheduleByWeek>\
                    <DaysOfWeek><Sunday /></DaysOfWeek><WeeksInterval>1</WeeksInterval></ScheduleByWeek></CalendarTrigger>";
     let user = host::current_user();
-    let task = OwnTask { program, arguments: AUTO, user: &user, admin: true, triggers: trigger, minutes: 30 };
+    let task = OwnTask { program, arguments: AUTO, user: &user, admin: true, triggers: trigger, minutes: 4 * 60 };
     host.save_task(&name, &task.xml())
 }
 
