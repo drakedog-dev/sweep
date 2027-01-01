@@ -18,24 +18,24 @@ const NEWS: (&str, [Text; 5]) = (
     "2.3",
     [
         Text::new(
-            "О новой версии говорит уведомление Windows, нажатие на него открывает обновление.",
-            "A notification of Windows tells about a new version, a press on it opens the update.",
+            "В папках игр и программ мусор больше не ищется, где бы они ни стояли.",
+            "Folders of games and programs are not searched for junk, wherever they are.",
         ),
         Text::new(
-            "Окно можно свернуть в трей. Что делает крестик, решаете вы: «Настройки», «При закрытии окна».",
-            "The window can wait next to the clock. You decide what the cross does: Settings, When the window is closed.",
+            "Сохранения и моды удалённой игры видны в списке, но не отмечены.",
+            "Saves and mods of a removed game are in the list, but not ticked.",
         ),
         Text::new(
-            "Когда окно свёрнуто, Sweep скажет, что закончились очистка, обновление или удаление программ.",
-            "While the window is away, Sweep tells when a cleaning, an update or a removal is over.",
+            "Игру из Steam и других лаунчеров Sweep удаляет через них и ждёт, пока она исчезнет.",
+            "Steam and other launchers remove their games themselves, and Sweep waits until the game is gone.",
         ),
         Text::new(
-            "Если Sweep запустить ещё раз, откроется уже запущенное окно на нужной странице.",
-            "Started once more, Sweep opens the window that is there already, on the right page.",
+            "Службы Xbox остаются включёнными: они нужны геймпаду, Game Pass и Minecraft. Проверьте их в разделе «Система», «Службы».",
+            "The services of Xbox stay on: controllers, Game Pass and Minecraft need them. Have a look at them under System, Services.",
         ),
         Text::new(
-            "Обновление Sweep больше не ждёт закрытия окна.",
-            "An update of Sweep no longer waits for its window to close.",
+            "Поиск по разделам (Ctrl+K) понимает оба языка и буквы в чужой раскладке.",
+            "The search over all pages (Ctrl+K) understands both languages and the wrong keyboard layout.",
         ),
     ],
 );
@@ -230,7 +230,7 @@ pub fn pane(app: &App) -> Pane {
         ],
         note,
         acts: vec![
-            act("own-folder", w.t("Папка с журналом", "Folder with the log"), false),
+            act("own-folder", w.t("Журнал", "Folder with the log"), false),
             act("own-page", w.t("Страница на GitHub", "Page on GitHub"), false),
             act("own-check", w.t("Проверить обновление", "Check for a new version"), false),
         ],
