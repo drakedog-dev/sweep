@@ -124,6 +124,9 @@ pub fn take(
         show(Tab::Drives, 1);
         shot(&format!("{tag}-drives-many"), full, 1.0)?;
         shot(&format!("{tag}-drives-many-small"), (900, 600), 1.0)?;
+        state::with(|a| (a.tab, a.chosen) = (Tab::Space, 0));
+        state::with(|a| a.space_now('C', &[], false));
+        shot(&format!("{tag}-space-many"), (900, 600), 1.0)?;
         state::with(|a| a.many_drives(0));
         // What takes the room: while it looks, in a folder, the largest files, a low window
         state::with(|a| a.tab = Tab::Space);

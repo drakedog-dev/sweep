@@ -449,8 +449,7 @@ fn what_takes_the_room() {
     }
     c.largest.iter().take(8).for_each(|(path, bytes)| println!("  {:>7} MB  {}", bytes >> 20, path.display()));
     let find = |path: &str| {
-        path.split('\\')
-            .fold(Some(&c.root), |node, name| node?.inside.iter().find(|n| n.name.eq_ignore_ascii_case(name)))
+        path.split('\\').try_fold(&c.root, |node, name| node.inside.iter().find(|n| n.name.eq_ignore_ascii_case(name)))
     };
     let windows = find("Windows").unwrap();
     println!(
@@ -463,10 +462,13 @@ fn what_takes_the_room() {
         assert_eq!(way, "file table");
         assert!(c.root.bytes.abs_diff(used) < used / 20, "the sum is what Windows calls used");
         assert!(start.elapsed() < Duration::from_secs(90), "and it does not take long");
-        let other = space::look(Path::new(r"C:\Program Files\Git"), &Job::silent(), || ()).unwrap();
-        let git = find(r"Program Files\Git").unwrap();
-        println!("  Git: {} and {} bytes, {} and {} files", git.bytes, other.root.bytes, git.files, other.root.files);
-        assert_eq!(git.files, other.root.files);
+        for (folder, links) in [(r"Program Files\Git", true), (r"Program Files\PowerShell", false)] {
+            let other = space::look(&Path::new(r"C:\").join(folder), &Job::silent(), || ()).unwrap().root;
+            let here = find(folder).unwrap();
+            println!("  {folder}: {} and {} bytes, {} and {} files", here.bytes, other.bytes, here.files, other.files);
+            // Git has one program under many names: in the table it is one file
+            assert!(if links { here.files <= other.files } else { here.files == other.files });
+        }
     }
 }
 
