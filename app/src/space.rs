@@ -418,6 +418,11 @@ fn share(w: Words, bytes: u64, of: u64) -> String {
     if share < 0.1 { w.t("меньше 0,1 %", "under 0.1 %") } else { format!("{} %", w.decimal(share, 1)) }
 }
 
+/// The name of a drive, as much of it as fits next to the others.
+fn short(label: &str) -> String {
+    if label.chars().count() > 16 { label.chars().take(15).chain(['…']).collect() } else { label.into() }
+}
+
 /// Drives to choose from, in place of pages that belong together.
 pub fn drives(app: &App) -> Vec<crate::Tab> {
     if app.drives.len() < 2 {
@@ -427,7 +432,7 @@ pub fn drives(app: &App) -> Vec<crate::Tab> {
     let one = |d: &Drive| crate::Tab {
         id: format!("space-{}", d.volume.letter).into(),
         text: format!("{}:", d.volume.letter).into(),
-        count: if many { String::new() } else { d.volume.label.chars().take(14).collect() }.into(),
+        count: if many { String::new() } else { short(&d.volume.label) }.into(),
         on: Some(d.volume.letter) == app.places.drive,
     };
     app.drives.iter().map(one).collect()
@@ -463,8 +468,8 @@ pub fn page(app: &App) -> View {
         v.cells = waiting(seen);
         v.remark.clear();
         v.empty = w.t(
-            "Большой диск занимает минуту или две. Можно уйти на другую страницу, работа продолжится.",
-            "A large drive takes a minute or two. You may go to another page meanwhile, the work goes on.",
+            "Обычно хватает нескольких секунд, большому жёсткому диску нужна минута. Можно уйти на другую страницу, работа продолжится.",
+            "It usually takes a few seconds, a large hard disk needs a minute. You may go to another page meanwhile, the work goes on.",
         );
         return v;
     }

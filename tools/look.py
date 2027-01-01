@@ -546,7 +546,7 @@ def main() -> None:
     go(hwnd, "space", 5)
     space(hwnd, "demo")
     top = shot("demo-space-before")
-    press(hwnd, 715, 88, 1)                                  # Largest files
+    press(hwnd, 632, 88, 1)                                  # Largest files
     check("the largest files are shown", shot("demo-space-files").tobytes() != top.tobytes())
     go(hwnd, "junk")
     press(hwnd, -178, 31, 1.8)                               # white
